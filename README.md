@@ -1,6 +1,6 @@
 # TikTok LIVE · Chốt nháp, quản lý đơn, cọc và phiếu soạn hàng
 
-Dùng trên máy Windows chạy ứng dụng. Các trang chỉ lắng nghe tại `127.0.0.1`. Bản [thực hành FIX-03 trên cổng 3003](http://127.0.0.1:3003/) có cả ORDER-02. Bảng dưới ghi các cổng mặc định.
+Dùng trên máy Windows chạy ứng dụng. Các trang chỉ lắng nghe tại `127.0.0.1`. Bản [thực hành FIX-04 trên cổng 3004](http://127.0.0.1:3004/) có cả ORDER-02. Bảng dưới ghi các cổng mặc định.
 
 | Trang | Dùng khi nào | Dữ liệu |
 |---|---|---|
@@ -9,9 +9,32 @@ Dùng trên máy Windows chạy ứng dụng. Các trang chỉ lắng nghe tại
 
 Chủ shop đã thấy bình luận trong một LIVE công khai. Ảnh bàn giao chưa cho biết tỷ lệ thiếu, trùng hoặc độ ổn định lâu dài. [Bằng chứng kiểm thử và giới hạn](docs/KIEM_THU_ORDER_01.md).
 
+## Nghiệm thu FIX-04
+
+Mở [bản thực hành 3004](http://127.0.0.1:3004/). Chọn **Phiên mới** rồi bấm **Thử FIX-04** một lần. Sáu bình luận của năm khách giả xuất hiện. Chưa có đơn hay khoản thu nào được tạo. Nếu phiên bàn giao đã có sáu tin, thử ngay ở các tin đó.
+
+| Khách | Kiểm tra với danh mục mẫu | Kết quả cần thấy |
+|---|---|---|
+| Thử đơn 01 | `N01 cho chị 2 bộ A01 hồng 90` | 1 nón và 2 bộ, tổng 165.000đ |
+| Thử đơn 02 | `A01 hồng 90 lấy 2 cái nón mây` | 1 bộ và 2 nón, tổng 135.000đ |
+| Thử đơn 03 | `N01 + nơ hồng` | Giữ nón, tạm tính 35.000đ và hỏi riêng nơ hồng |
+| Thử đơn 04 | `A01 hồng 90 + N01 + túi xanh` | Giữ bộ và nón, tạm tính 100.000đ. Túi xanh nằm ở dòng thứ ba |
+| Thử đơn 05 | Chốt tin `A01 hồng 100` trước, xác nhận đơn rồi thêm hai món từ tin còn lại | Ba dòng, tổng 165.000đ. Nếu đã cọc 50.000đ thì còn thu 115.000đ |
+
+Với tin 03 hoặc 04, thử chọn SKU, nhập hàng tạm có tên và giá, hoặc **Bỏ món** rồi xác nhận. Phiếu khóa lưu khi còn dòng chưa xử lý. Khi cách hiểu số lượng chưa rõ, kiểm tra từng ô số lượng. SKU đã nhận diện được giữ sẵn.
+
+**Thử cọc và thêm món cho khách 05**
+
+1. Chốt nháp bộ size 100 giá 65.000đ. Vào **Quản lý đơn**, chọn đơn này, nhập thông tin giao hàng giả, **Lưu thông tin** rồi **Xác nhận đơn**.
+2. Chọn **Ghi nhận tiền đã nhận**, nhập 50000, chọn chuyển khoản, nhập `Quỹ A` và một mã thử chưa dùng. Chỉ trong phiên giả, đánh dấu xác nhận rồi bấm **Lưu khoản thu**. Kiểm tra còn thu 15.000đ.
+3. Đóng cửa sổ quản lý. Ngay tại tin `A01 hồng 90 + N01` của khách 05, chọn **Quản lý đơn** → **Thêm món từ bình luận**. Kiểm tra hai SKU, tổng cũ, tiền đã nhận và số còn thu dự kiến. Điền lý do, bấm **Lưu món mới** rồi xác nhận. Mở lại kiểm tra một lần cọc, ba dòng hàng và phiên bản phiếu mới.
+4. Để thử chặn trùng, xác nhận thêm đơn của khách 01. Thử ghi 50.000đ với cùng mã vừa dùng, thêm khoảng trắng, đổi kiểu chữ và gõ `QUỸ A`. Lần thứ hai phải bị từ chối. Mã đã dùng vẫn bị chặn trong các phiên mới của cùng shop và quỹ. Dùng mã mới khi làm lại bài thử.
+
+Đơn đã xác nhận chỉ nhận SKU đang bán. Dòng trùng cần chọn **Mua thêm**. Một bình luận chỉ được dùng một lần. Xem [báo cáo FIX-04](docs/KIEM_THU_ORDER_FIX_04.md) để đối chiếu trường hợp mất phản hồi, hai tab và lỗi giữa lần lưu.
+
 ## Thử chốt nhiều món trong một bình luận
 
-Trên [trang thực hành](http://127.0.0.1:3003/), bấm **Phiên mới** rồi **Thử nhiều món** một lần. Web phát 9 tin của 9 khách giả. Nhận tin, bấm vào nội dung hoặc **Xem phiếu** đều giữ 0 đơn cho đến khi bạn bấm lưu. Mỗi dòng dưới đây ghi số tiền riêng của một khách, còn thanh đầu trang cộng cả phiên.
+Trên [trang thực hành](http://127.0.0.1:3004/), bấm **Phiên mới** rồi **Thử nhiều món** một lần. Web phát 9 tin của 9 khách giả. Nhận tin, bấm vào nội dung hoặc **Xem phiếu** đều giữ 0 đơn cho đến khi bạn bấm lưu. Mỗi dòng dưới đây ghi số tiền riêng của một khách, còn thanh đầu trang cộng cả phiên.
 
 | Khách thử | Thao tác | Kết quả với danh mục gốc |
 |---|---|---|
@@ -30,7 +53,7 @@ Khi tab khác thay đổi giá, kiểm tra dòng được đánh dấu. Nếu ha
 
 ## Thử ORDER-02 sau LIVE
 
-Bản 3003 giữ nút **Thử xác nhận và cọc** của [bản ORDER-02 trên cổng 3002](http://127.0.0.1:3002/). Cổng mặc định của bản thực hành vẫn là 3001. Dùng dữ liệu giả, không nhập thông tin người mua thật ở trang thực hành.
+Bản 3004 giữ nút **Thử xác nhận và cọc** của [bản ORDER-02 trên cổng 3002](http://127.0.0.1:3002/). Cổng mặc định của bản thực hành vẫn là 3001. Dùng dữ liệu giả, không nhập thông tin người mua thật ở trang thực hành.
 
 1. Bấm **Thử xác nhận và cọc**. Web tạo phiên mới có một nháp, hai dòng gồm 2 × 65.000đ và 1 × 110.000đ. Kiểm tra 3 món, tổng 240.000đ, chưa có cọc.
 2. Bấm **Kết thúc**, xác nhận rồi F5. **Phiên đã lưu** chỉ hiển thị nháp gốc. Bấm **Quản lý đơn phiên này** hoặc **Quản lý đơn** ở đầu trang. Chọn đúng phiên và khách. Khi chưa LIVE, có thể vào thẳng màn hình quản lý của kênh cấu hình trên máy.
@@ -132,9 +155,9 @@ notepad.exe .env
 - `PGUSER=shop_app` và `PGPASSWORD` dùng cho ứng dụng, kiểm tra và test. `PGDATABASE=da_banhang` dành cho đơn của shop. `PGTESTDATABASE=da_banhang_test` phải khác đích thật. Bộ test PostgreSQL dùng schema `shop_tests` và tên kênh ngẫu nhiên, tách khỏi `shop_practice`. Không có bước dọn DB.
 - Để bật bán hàng, đặt `SHOP_TIKTOK_ID` thành username của chính shop. Nên điền `SHOP_OWNER_ID` nếu có ID số ổn định của chủ kênh. Khi đã cấu hình, thiếu hoặc sai ID chủ kênh sẽ chặn bán. Để trống `SHOP_TIKTOK_ID` nếu máy chỉ dùng xem thử. Khởi động lại web sau khi sửa.
 
-### Nâng từ 001 lên 002 an toàn
+### Nâng an toàn từ 001 hoặc 002 lên 003
 
-Đợt bàn giao chỉ nâng `shop_tests` và `shop_practice` trong database thử. `shop_live` vẫn ở bản cũ. **Không chạy setup mặc định khi đang bán** vì lệnh không chọn đích sẽ xử lý cả ba schema. Không chạy bản server bán mới trên schema 001. Chỉ cần Node 24 và tài khoản ứng dụng để kiểm tra. Vai trò PGADMIN chỉ dùng cho setup.
+Đợt bàn giao chỉ nâng `shop_tests` và `shop_practice` trong database thử. `shop_live` vẫn ở bản cũ. **Không chạy setup mặc định khi đang bán** vì lệnh không chọn đích sẽ xử lý cả ba schema. Chỉ chuyển máy chủ bán sang bản này sau khi `shop_live` đạt migration 003. Chỉ cần Node 24 và tài khoản ứng dụng để kiểm tra. Vai trò PGADMIN chỉ dùng cho setup.
 
 ```powershell
 npm.cmd run db:setup -- --test --practice
@@ -143,14 +166,18 @@ npm.cmd test
 npm.cmd run test:pg
 ```
 
-Để chạy lại khi cổng 3003 đã trống, chọn Node 24 trong PowerShell, đặt `$env:PRACTICE_PORT = '3003'` rồi chạy `npm.cmd run practice`. Giữ nguyên các tiến trình đang phục vụ LIVE. Chỉ khởi động lại bản bán hàng sau LIVE và sau khi làm theo hướng dẫn nâng cấp bên dưới.
+Để chạy lại khi cổng 3004 đã trống, chọn Node 24 trong PowerShell, đặt `$env:PRACTICE_PORT = '3004'` rồi chạy `npm.cmd run practice`. Giữ nguyên các tiến trình đang phục vụ LIVE. Chỉ khởi động lại bản bán hàng sau LIVE và sau khi làm theo hướng dẫn nâng cấp bên dưới.
 
 **Khi hết LIVE và sẵn sàng chuyển bản bán**
 
 1. Dừng ghi sau khi kết thúc LIVE và đóng đúng tiến trình web bán cũ. Giữ PostgreSQL chạy. Ghi lại phiên bản mã nguồn cũ và số nháp, dòng, SKU, lịch sử, tổng giá trị đang hiệu lực. Trong DBeaver, kiểm tra đúng kết nối local và database theo `PGDATABASE`.
 2. Sao lưu database dự án bằng chức năng Backup của DBeaver với PostgreSQL dạng Custom hoặc `pg_dump -Fc`. Lưu ngoài repo ở thư mục được giới hạn quyền, bảo vệ cả cấu hình cục bộ. Kiểm tra danh sách bằng `pg_restore --list`. Xác minh khả năng phục hồi trong môi trường sao lưu riêng của shop. Giữ dữ liệu bán thật ngoài hệ thống thử.
-3. Trong thư mục dự án, chạy riêng `npm.cmd run db:setup -- --live`, tiếp theo `npm.cmd run db:check -- --live`. Đối chiếu đúng schema, vai trò ứng dụng, migration 002 và các số liệu trước/sau. Khi khớp, chạy `.\start-live.cmd` và tải lại trang bán.
+3. Trong thư mục dự án, chạy riêng `npm.cmd run db:setup -- --live`, tiếp theo `npm.cmd run db:check -- --live`. Đối chiếu đúng schema, vai trò ứng dụng, migration 003 và các số liệu trước/sau. Khi khớp, chạy `.\start-live.cmd` và tải lại trang bán.
 4. Nếu migration lỗi, giao dịch của schema đó được rollback. Kiểm tra phiên bản thực trước khi mở lại bằng mã cũ. Nếu đã nâng và phát hiện lỗi, dừng ghi, sao lưu tiếp bản hiện tại. Phục hồi bản Custom vào một database phục hồi riêng thuộc dự án, giữ nguyên bản gốc, xác minh quyền, đối chiếu mọi thay đổi sau thời điểm sao lưu, nhất là thu và hoàn. Chỉ chuyển cấu hình và mã nguồn sang bản đã đối chiếu. Không hạ phiên bản bằng cách xóa bảng hoặc ghi đè DB đang dùng.
+
+[Migration 003](migrations/003_transfer_keys.sql) chuẩn hóa tên quỹ và mã giao dịch bằng Unicode trên PostgreSQL UTF8 có collation `pg_catalog."unicode"`. Máy thử dùng PostgreSQL 17.9. Khóa bỏ khoảng trắng, đồng nhất chữ hoa thường và dạng gõ tổ hợp, giữ dấu tiếng Việt. Tên quỹ vẫn hiển thị riêng. Chỉ mục duy nhất chặn trùng theo shop, chiều thu hoặc hoàn, khóa quỹ và khóa mã chuyển khoản.
+
+Nếu nâng cấp báo trùng, ghi lại **các nhóm ID nội bộ** được báo để đối chiếu trong `managed_payments`. Giao dịch nâng cấp dừng ở schema đó. Giữ nguyên nhật ký và chứng từ. Không gộp, xóa, sửa mã hay tự ghi hoàn. Chưa chuyển máy chủ bán sang bản mới khi chưa xử lý xong xung đột.
 
 [Migration 001](migrations/001_drafts.sql) được giữ nguyên. [Migration 002](migrations/002_managed.sql) thêm đơn, nguồn, dòng theo phiên bản, liên hệ, khoản thu và hoàn, phiếu và nhật ký. Không tự chuyển nháp cũ thành đơn xác nhận. `db:check` kiểm tra phiên bản, cột, khóa, chỉ mục, khóa ghi nháp và quyền bảng, sequence. Bộ tích hợp chỉ ghi dữ liệu giả vào `shop_tests` với kênh riêng. Không dọn dữ liệu cũ. Trong DBeaver có thể xác minh kết nối bằng truy vấn sau.
 
@@ -213,7 +240,7 @@ Khi báo lỗi, gửi phiên bản Node và connector, giờ Việt Nam, các b�
 
 ## Cấu trúc và kiểm thử
 
-- [Bộ nhận diện nhóm](public/groups.js) dùng chung cho trình duyệt và [lớp lưu PostgreSQL](lib/orders/store.js). Bộ này dùng lại quy tắc một món trong `public/rules.js`. [Máy chủ mới](lib/server.js) ưu tiên `client/` trước `public/` để nạp [bảng đơn](client/orders.js), [phiếu nhóm](client/group-editor.js) và giao diện nhóm. Đưa cả hai thư mục khi sao chép dự án. Các tiến trình cũ tiếp tục dùng `public/orders.js` như trước.
+- [Bộ nhận diện nhóm](public/groups.js) dùng chung cho trình duyệt và [lớp lưu PostgreSQL](lib/orders/store.js). Bộ này dùng lại quy tắc một món trong `public/rules.js`. [Máy chủ mới](lib/server.js) ưu tiên `client/` trước `public/` để nạp [bảng đơn](client/orders.js), [phiếu nhóm](client/group-editor.js) và [phiếu bổ sung sau xác nhận](client/managed-view.js). Giao diện quản lý gốc được dùng lại qua `/managed-base.js`. Đưa cả hai thư mục khi sao chép dự án. Các tiến trình cũ tiếp tục dùng `public/orders.js` như trước.
 - [Bằng chứng FIX-03](docs/KIEM_THU_ORDER_01.md#order-01-fix-03) ghi các ca nhận diện, kiểm thử giao dịch, hai tab và màn hình nhỏ. Đặt `$env:LIVE_TEST_SCREENSHOTS = '1'` trước khi chạy `npm.cmd test` để lưu ảnh minh họa trong `test-results/` trên máy.
 
 - `server.js` và `lib/server.js` phục vụ trang và Socket.IO trong cùng tiến trình trên loopback. WebSocket chỉ nhận đúng nguồn. Mỗi tab có một phiên riêng.

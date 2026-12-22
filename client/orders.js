@@ -20,7 +20,10 @@ export function orderPanel(socket,manage) {
   const multi=button('Thử nhiều món',()=>socket.emit('practice:play','multi'));
   multi.id='play-multi';
   multi.disabled=true;
-  $('#try-manage').before(multi);
+  const fix=button('Thử FIX-04',()=>socket.emit('practice:play','fix04'));
+  fix.id='play-fix04';
+  fix.disabled=true;
+  $('#try-manage').before(multi,fix);
   const drawer = $('#drawer');
   const body = $('#order-body');
   const actions = $('#drawer-actions');
@@ -70,7 +73,12 @@ export function orderPanel(socket,manage) {
     drawer.classList.remove('open');
     if (state) listOrders(false);
   }
+  function disableSource() {
+    token=null;
+    $('#management').setAttribute('data-no-source','');
+  }
   function clear() {
+    disableSource();
     ended = false;
     $('#catalog').hidden = false;
     token = scope = state = selected = null;
@@ -89,12 +97,12 @@ export function orderPanel(socket,manage) {
     resetSelection();
   }
   function pause() {
-    token = null;
+    disableSource();
     if (scope) notice('Đã ngắt phiên. Chỉ có thể lưu sau khi xác minh lại đúng phòng.');
   }
   function finish(key) {
     if (scope !== key) return false;
-    token = null;
+    disableSource();
     ended = true;
     catalog.close();
     $('#catalog').hidden = true;
@@ -110,6 +118,7 @@ export function orderPanel(socket,manage) {
     if (scope !== data.scope || ended) clear();
     $('#refresh-orders').hidden = false;
     token = data.token;
+    $('#management').removeAttribute('data-no-source');
     scope = data.scope;
     drawer.hidden = tools.hidden = $('#filters').hidden = false;
     document.body.classList.add('selling');
@@ -217,7 +226,10 @@ export function orderPanel(socket,manage) {
     if (order?.managed && order.managed!=='draft' && !ended) {
       const openManaged=()=>{
         socket.emit('order:pin',{token,key:chat.key});
-        manage(scope.split(':').at(-1),customer,!processed && order.managed==='confirmed'?chat:null);
+        const current=scope;
+        const source=!processed && order.managed==='confirmed' && token ?
+          {...chat,isCurrent:()=>!!token && current===scope && !ended}:null;
+        manage(scope.split(':').at(-1),customer,source);
       };
       action.append(node('span',order.managed==='cancelled'?'Đã hủy':'Đã xác nhận','suggestion'),
         button('Quản lý đơn',openManaged,'small quick'));

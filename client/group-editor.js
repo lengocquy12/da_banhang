@@ -13,7 +13,7 @@ const signature=v=>v && [v.sku,v.name,v.code,v.color,v.size,v.active,shopPrice(v
 
 // Phiếu chỉ dựng một lần. Các cập nhật sau đó thay lựa chọn tại dòng liên quan,
 // không thay các input đã nhập hoặc thay kết quả của một dòng khác.
-export function groupEditor({lines,addButton,submit,guest,customer,initial,state,missingUser}) {
+export function groupEditor({lines,addButton,submit,guest,customer,initial,state,missingUser,onTotals}) {
   const omitted=[];
   const total=node('div','','group-total');
   total.setAttribute('aria-live','polite');
@@ -24,7 +24,7 @@ export function groupEditor({lines,addButton,submit,guest,customer,initial,state
   const rows=()=>[...lines.children];
   function update() {
     const list=rows();
-    const seen=new Set((previous?.lines||[]).filter(l=>l.active).map(l=>l.sku||'t:'+l.name));
+    const seen=new Set((previous?.lines||[]).filter(l=>l.active!==false).map(l=>l.sku||'t:'+l.name));
     let amount=0, count=0, pending=0;
     for (const row of list) {
       const result=row.validate(seen);
@@ -42,7 +42,8 @@ export function groupEditor({lines,addButton,submit,guest,customer,initial,state
       pending?'Tạm tính các món đã rõ · '+(count?money(amount):'—')+' · Còn '+pending+' dòng chưa xử lý':
       list.length+' dòng · '+count+' món · '+(previous?.total?'Tăng thêm ':'Tổng ')+money(amount);
     submit.disabled=structureChanged || !!pending || limit || !list.length || (missingUser && !guest.value);
-    submit.textContent=previous?.total?'Thêm vào đơn':'Tạo đơn nháp';
+    if (onTotals) onTotals(amount,!submit.disabled);
+    else submit.textContent=previous?.total?'Thêm vào đơn':'Tạo đơn nháp';
     addButton.disabled=list.length>=20;
   }
 
@@ -65,6 +66,11 @@ export function groupEditor({lines,addButton,submit,guest,customer,initial,state
     const qty=input('number',source?.quantity??1,'line-quantity');
     qty.max=999;
     const price=input('number',source?.shopPrice??'','line-price');
+    if (onTotals) {
+      sku.classList.add('manage-sku');
+      qty.classList.add('manage-qty');
+      price.classList.add('manage-price');
+    }
     price.max=100000000;
     const priceLabel=field('Đơn giá (đ)',price),qtyLabel=field('Số lượng',qty);
     const pair=node('div','','pair');
@@ -121,7 +127,7 @@ export function groupEditor({lines,addButton,submit,guest,customer,initial,state
       sku.ariaLabel='Chọn '+attr;
       sku.replaceChildren();
       option(sku,'Chọn '+attr+'…','?');
-      if (extra || source.unknown) option(sku,'Hàng tạm · Chưa gắn SKU','');
+      if (!onTotals && (extra || source.unknown)) option(sku,'Hàng tạm · Chưa gắn SKU','');
       if (attr==='size') items.sort((a,b)=>a.size.localeCompare(b.size,'vi',{numeric:true}));
       const filtered=new Set(searchCatalog(items,search.value));
       for(const v of items) {
@@ -188,6 +194,7 @@ export function groupEditor({lines,addButton,submit,guest,customer,initial,state
       amount.hidden=!priceOk || !quantityOk || !key;
       amount.textContent=amount.hidden?'':quantity+' × '+money(unit)+' = '+money(unit*quantity);
       hint.textContent=stale?'Danh mục hoặc giá đã thay đổi.':
+        !quantityOk && source?.unclearQuantity?'Xác minh số lượng của món này.':
         !quantityOk?'Số lượng phải từ 1 đến 999.':
         conflict?'Khách ghi '+money(offered)+' · Giá shop '+money(base):
         unresolved && !editing?warning(source):needNote?source.note:'';
@@ -244,7 +251,7 @@ export function groupEditor({lines,addButton,submit,guest,customer,initial,state
     update();
     row.focusMissing();
   };
-  guest.onchange=()=>{previous=customer();update();};
+  if (guest) guest.onchange=()=>{previous=customer();update();};
   update();
   if (missingUser) guest.focus();
   else rows().find(row=>row.classList.contains('needs-review'))?.focusMissing();

@@ -1,6 +1,6 @@
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash,randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { createStore, postgresDatabase } from '../lib/orders/database.js';
 import { testDatabase } from './engine.js';
@@ -238,4 +238,120 @@ test('11 • thu tiền mặt có cảnh báo, không hoàn vượt khoản thu 
   assert.notEqual(payments[0].reference,payments[1].reference);
   await a.act('cancel',{verified:true,reason:'Đổi ý'});
   await assert.rejects(a.act('refund',{...receipt(60000),receiptId:payments[0].id,reason:'Hoàn'}),{code:'LIMIT'});
+});
+
+test('FIX-04 • khóa giao dịch Unicode bảo toàn dấu, shop, chiều hoàn và ID yêu cầu',async()=>{
+  const a=await fixture(), b=await fixture({room:a.room,user:'22'}),other=await fixture();
+  for(const f of [a,b,other]) await f.confirm();
+  const transfer={...receipt(50000,' ck-Ấ 04 '),account:'Quỹ A'.normalize('NFD')};
+  const req=await a.request('receive',transfer);
+  const result=await a.write(req);
+  const same={...transfer,account:'  QUỸ\u00a0 A ',reference:'CK-Ấ04'.normalize('NFD')};
+  assert.deepEqual(await a.write({...req,data:same}),result);
+  await assert.rejects(b.act('receive',same),{code:'TRANSFER'});
+  await assert.rejects(a.write({...req,data:{...same,account:'Quy A'}}),{code:'KEY_CONFLICT'});
+  const {rows}=await db.transaction(tx=>tx.query('SELECT account,account_key,reference_key FROM managed_payments WHERE id=$1',[result.paymentId]),true);
+  assert.deepEqual(rows,[{account:'Quỹ A',account_key:'QUỸA',reference_key:'CK-Ấ04'}]);
+  await b.act('receive',{...same,account:'Quy A'});
+  await b.act('receive',{...same,reference:'CK-Ấ05'});
+  await other.act('receive',same);
+  assert.equal((await b.read()).net,100000);
+  assert.equal((await other.read()).net,50000);
+  await a.act('cancel',{verified:true,reason:'Khách đổi ý'});
+  const refund={...same,amount:20000,occurredAt:new Date().toISOString(),reason:'Trả khách',receiptId:result.paymentId};
+  const out=await a.request('refund',refund);
+  const returned=await a.write(out);
+  assert.deepEqual(await a.write(out),returned);
+  await assert.rejects(a.act('refund',{...refund,account:'quỹ a',reference:'ck-ấ04'}),{code:'TRANSFER'});
+  const order=await a.read();
+  assert.equal(order.refund,30000);
+  assert.equal(order.payments[1].receiptId,result.paymentId);
+  assert.equal(order.payments[0].remaining,30000);
+});
+
+test('FIX-04 • đối chiếu ID thu đã tạo từ 002 sau nâng cấp',async()=>{
+  const a=await fixture();
+  await a.confirm();
+  const data={account:'Quỹ A',amount:50000,method:'bank',occurredAt:'2025-01-01T00:00:00Z',reference:' tx-123 ',verified:true};
+  const request=await a.request('receive',data);
+  const previous=[a.room.roomId,a.customer,'receive',request.version,request.draftVersion,
+    {...data,account:'QUỸA',reference:'TX-123'}];
+  // Mô phỏng mã do tiến trình 002 ghi ngay từ INSERT, không sửa nhật ký đã lưu.
+  const legacy=createStore({transaction:fn=>db.transaction(tx=>fn({query(sql,args) {
+    if (sql.includes('INSERT INTO managed_journal')) {
+      args[4]=createHash('sha256').update(JSON.stringify(previous)).digest('hex');
+    }
+    return tx.query(sql,args);
+  }}))});
+  const saved=await legacy.manage(a.room,request);
+  assert.deepEqual(await a.write({...request,data:{...data,account:'QUỸ A',reference:'TX-123'}}),saved);
+  await assert.rejects(a.write({...request,data:{...data,amount:20000}}),{code:'KEY_CONFLICT'});
+  assert.equal((await a.read()).payments.length,1);
+});
+
+async function confirmedSource() {
+  const a=await fixture({lines:[{sku:'A100',price:65000,quantity:1}]});
+  for (const v of [
+    ...['90','100'].map(size=>({code:'A01',name:'Bộ Gấu',size,color:'Hồng',sku:'A'+size,price:65000})),
+    {code:'N01',sku:'N01',name:'Nón mây',size:'',color:'',price:35000}
+  ]) await store.write(a.room,cmd('catalog',{...v,aliases:[],active:true}));
+  await a.confirm();
+  await a.act('receive',receipt(50000));
+  const chat={...event('m:901'),messageId:'901',roomId:a.room.roomId,comment:'A01 hồng 90 + N01'};
+  const lines=[
+    {slot:'0-11-0',action:'keep',sku:'A90',quantity:1,price:65000},
+    {slot:'14-17-0',action:'keep',sku:'N01',quantity:1,price:35000}
+  ];
+  const data={key:chat.key,lines,verified:true,reason:'Khách xác nhận bổ sung'};
+  return {a,chat,lines,data};
+}
+test('FIX-04 • nhóm sau xác nhận, đúng khách, không ghi dở, cọc, phiếu cũ, xung đột và mất ACK',async()=>{
+  const {a,chat,lines,data}=await confirmedSource();
+  const before=await a.read(),old=await store.slip(a.room,a.customer);
+  for(const forged of [{userId:'99'},{roomId:'999'},{key:'m:902'}]){
+    await assert.rejects(a.act('add',data,{...chat,...forged}),{code:'SOURCE'});
+  }
+  for(const bad of [{verified:false},{lines:[lines[0]]},{lines:[lines[0],{...lines[1],price:0}]},
+    {lines:[lines[0],{...lines[1],sku:'A100'}]},{lines:[lines[0],{...lines[1],quantity:2}]},{reason:''}]){
+    await assert.rejects(a.act('add',{...data,...bad},chat));
+  }
+  await assert.rejects(a.act('add',{key:chat.key,...lines[0],reason:data.reason},chat));
+  const op=await a.request('add',data);
+  const broken=createStore({transaction:fn=>db.transaction(tx=>fn({query:async(sql,args)=>{
+    const r=await tx.query(sql,args);
+    if(sql.includes('INSERT INTO managed_lines') && args[2]===3) throw new Error('Lỗi dòng mới thứ hai');
+    return r;
+  }}))});
+  await assert.rejects(broken.manage(a.room,op,chat),/Lỗi dòng mới thứ hai/);
+  assert.deepEqual(await a.read(),before);
+  const b={...op,id:randomUUID()};
+  const race=await Promise.allSettled([a.write(op,chat),a.write(b,chat)]);
+  assert.equal(race.filter(r=>r.status==='fulfilled').length,1);
+  const winner=race[0].status==='fulfilled'?op:b;
+  assert.deepEqual(await a.write(winner,chat),race.find(r=>r.status==='fulfilled').value);
+  await assert.rejects(a.act('add',data,chat),{code:'SOURCE'});
+  const result=await a.read();
+  assert.deepEqual([result.total,result.net,result.due,result.version],[165000,50000,115000,before.version+1]);
+  assert.deepEqual(result.payments,before.payments);
+  assert.deepEqual(result.lines.map(l=>[l.sku,l.key]),[['A100','11'],['A90',chat.key],['N01',chat.key]]);
+  assert.equal(result.history.length,before.history.length+1);
+  assert.deepEqual(await store.slip(a.room,a.customer,old.version),{...old,currentVersion:result.version});
+  assert.equal((await store.slip(a.room,a.customer)).due,115000);
+  await store.finish(a.room);
+  const next={...chat,key:'m:902'};
+  await assert.rejects(a.act('add',{...data,key:next.key},next),{code:'ENDED'});
+});
+test('FIX-04 • nguồn mới sau xác nhận, chỉ bổ sung size, duyệt lặp theo dòng, không dùng đơn hủy',async()=>{
+  const {a,chat,data,lines}=await confirmedSource();
+  chat.comment='A01 + N01';
+  const small={...lines[0],slot:'0-3-0'},cap={...lines[1],slot:'6-9-0'};
+  const same={...small,sku:'A100'};
+  await assert.rejects(a.act('add',{...data,lines:[same,cap],more:true},chat),{code:'REPEAT'});
+  await a.act('add',{...data,lines:[{...same,more:true},cap]},chat);
+  const next={...chat,key:'m:902'};
+  await a.act('add',{...data,key:next.key,lines:[small],omitted:[{slot:cap.slot,confirmed:true}]},next);
+  assert.equal((await a.read()).total,230000);
+  await a.act('cancel',{verified:true,reason:'Khách hủy cả đơn'});
+  await assert.rejects(a.act('add',{...data,key:'m:903'},{...chat,key:'m:903'}),{code:'STATUS'});
+  assert.equal((await a.read()).refund,50000);
 });

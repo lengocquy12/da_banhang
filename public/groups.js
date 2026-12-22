@@ -31,12 +31,53 @@ function indexOf(catalog) {
 }
 
 const separators=/[+,;\n]|(?<![\p{L}\p{M}\d])(?:và|va|với|voi)(?![\p{L}\p{M}\d])/giu;
-const prefixWords=/^(?:(?:x\s*\d+|\d+\s*(?:bo|cai|chiec)|lay|cho|chi|em|minh|mua|them|chot)\s*)*$/;
+const prefixWords=/^(?:(?:x\s*\d+|\d+\s*(?:bo|cai|chiec|san pham)|lay|cho|chi|em|minh|mua|them|chot|dat|giup|dum)\s*)*$/;
 function continuation(part,mark) {
-  if (!part || /^(?:size|sz|mau\b|moi\b|gia\b|con\b|ko\b|khong\b|k\b|bo\b)/.test(part)) return true;
-  const rest=part.replace(qtyPattern,' ').trim();
-  if (!rest || /^(?:\d|size|sz|mau\b)/.test(rest)) return true;
-  return !!rest.match(colors) || mark.items.some(v=>[v.color,v.size].some(s=>s && rest.startsWith(fold(s))));
+  // Chỉ nối khi giải thích được toàn bộ đoạn. Sau khi tách "hồng",
+  // danh từ "nơ" vẫn còn, vì vậy đây là một dòng riêng.
+  if (!part) return true;
+  let rest=' '+part.replace(/\bmoi (?:loai|mau|size|sz|thu)\s+\d+\b(?:\s*(?:bo|cai|chiec))?/g,' ')
+    .replace(qtyPattern,' ').replace(/\b(?:size|sz)\s*[a-z0-9]+\b/g,' ')
+    .replace(/\b\d+(?:\.\d{3})*(?:\s*(?:kg|k|d))?\b/g,' ').replace(/[!?？.]/g,' ')+' ';
+  for (const v of mark.items) for (const term of [v.color,v.size]) {
+    if (term) rest=rest.replaceAll(' '+fold(term)+' ',' ');
+  }
+  rest=rest.replace(colors,' ').replace(/\b(?:mau|gia|con|hang|ko|khong|k|bo|lay|giup|nha|nhe|chi|em|a|mua|them|cho|minh|hoac|hay)\b/g,' ');
+  return !rest.trim();
+}
+
+// Tìm cụm dẫn ngay trước tên/mã tiếp theo theo từ, nhưng cắt bằng chỉ số gốc.
+// "x2" đơn độc vẫn là hậu tố. "2 cái" đứng giữa hai mã có thể thuộc cả hai.
+function quantityBoundary(gap,previous,next) {
+  const last=[...gap.matchAll(separators)].at(-1);
+  const start=last?last.index+last[0].length:0;
+  const tail=gap.slice(start);
+  if (last && prefixWords.test(fold(tail))) return null;
+  const tokens=[...tail.matchAll(words)];
+  const phrase=tokens.map(m=>fold(m[0])).join(' ');
+  const quantity=phrase.match(/(?:^| )(\d+ ?(?:bo|cai|chiec|san pham)|x ?\d+|\d+)$/)?.[1];
+  if (!quantity) return null;
+  const bare=/^\d+$/.test(quantity);
+  const count=quantity.split(' ').length;
+  let index=tokens.length-count;
+  let startVerb=-1;
+  while (index>0) {
+    const word=fold(tokens[--index][0]);
+    if (/^(cho|lay|mua|them|chot|dat|gui)$/.test(word)) startVerb=index;
+    else if (!/^(chi|em|minh|toi|me|be|giup|dum)$/.test(word)) break;
+  }
+  if (startVerb>=0) return {start:start+tokens[startVerb].index,countPrefix:bare};
+  if (bare) {
+    if (!next.unit || /\b(size|sz|gia) \d+$/.test(phrase)) return null;
+    const offset=tokens.at(-1).index;
+    if (last && prefixWords.test(fold(tail.slice(0,offset)))) return {start:start+offset};
+    // "90 Bộ mèo" có thể kết thúc size của món trước. Không lấy giá hay
+    // số chưa rõ nghĩa làm số lượng lớn chỉ vì tên kế tiếp bắt đầu bằng Bộ.
+    if (previous.items.some(v=>v.size===quantity)) return null;
+    return {start:start+offset,ambiguous:true};
+  }
+  if (quantity.startsWith('x') || /\bmoi (?:loai|mau|size|sz|thu)\b/.test(phrase)) return null;
+  return {ambiguous:true};
 }
 
 // So khớp tên dài trước khi đọc từ nối. Các mốc luôn tính trên chuỗi chưa chuẩn hóa.
@@ -52,7 +93,8 @@ function clusters(text,catalog) {
     });
     if (!hit && !codes.test(word)) continue;
     if (hit) i+=hit.length-1;
-    markers.push({start,end:hit?tokens[i].end:end,items:[...hit?.items??[]]});
+    const unit=hit?.name.match(/^(bo|cai|chiec|san pham) /)?.[1];
+    markers.push({start,end:hit?tokens[i].end:end,items:[...hit?.items??[]],unit});
   }
   if (!markers.some(m=>m.items.length)) return [];
   const out=[];
@@ -69,8 +111,15 @@ function clusters(text,catalog) {
   }
   for (let i=0;i<markers.length;i++) {
     const mark=markers[i], next=markers[i+1];
-    const gap=text.slice(mark.end,next?.start);
-    const end=next?.start??text.length;
+    const between=text.slice(mark.end,next?.start);
+    const boundary=next && quantityBoundary(between,mark,next);
+    if (boundary?.countPrefix) next.countPrefix=true;
+    if (boundary?.ambiguous) {
+      mark.unclearAfter=true;
+      next.unclearBefore=true;
+    }
+    const gap=between.slice(0,boundary?.start);
+    const end=mark.end+gap.length;
     // Một size/màu kế tiếp vẫn thuộc mẫu trước. Phần lạ sau dấu nối cần dòng riêng.
     const sep=[...gap.matchAll(separators)];
     let current=mark, prefixStart=end;
@@ -115,10 +164,14 @@ function variants(part,thousands) {
   const active=mark.items.filter(v=>v.active);
   if (!active.length) return [unknown(part,'SKU ngừng bán')];
   // Không đưa các chữ số, màu hay từ nối bên trong tên/SKU vào phân tích thuộc tính.
-  const detail=raw.slice(0,mark.start-start)+' spfix '+raw.slice(mark.end-start);
+  const prefix=raw.slice(0,mark.start-start);
+  // Trong “2 Bộ Gấu”, chữ Bộ vừa là đơn vị vừa thuộc tên đã khớp.
+  const unit=mark.countPrefix?'cai':mark.unit && /\d\s*$/.test(prefix) && !/\bx\s*\d+\s*$/i.test(prefix)?mark.unit:'';
+  const detail=prefix+' '+unit+' spfix '+raw.slice(mark.end-start);
   const text=fold(detail);
   const alternative=/\b(?:hoac|hay)\b|\//.test(text);
-  const clean=text.replace(/\bmoi size\b/g,'moi loai').replace(/(\d+)\s+bo\b/g,'$1 bộ').replace(/[?？/]/g,' ').replace(/\b(?:hoac|hay)\b/g,' va ')
+  const clean=text.replace(/\bmoi size\b/g,'moi loai').replace(/\bthem (?=\d)/g,'')
+    .replace(/(\d)(bo|cai|chiec)\b/g,'$1 $2').replace(/(\d+)\s+bo\b/g,'$1 bộ').replace(/[?？/]/g,' ').replace(/\b(?:hoac|hay)\b/g,' va ')
     .replace(/\b(?:huy|doi|con khong|con ko|khong lay|bo giup chi)\b/g,' ');
   const catalog=active.map(v=>({...v,aliases:['spfix']}));
   let parsed=single(clean,{catalog,thousands});
@@ -137,7 +190,7 @@ function variants(part,thousands) {
   const values=multiple && alternative ? [{choice:null,quantity:1}] : hits;
   const unread=multiple && !alternative && leftover(text,active);
   const counts=[...text.matchAll(qtyPattern)];
-  return values.map(value=>{
+  return values.map((value,i)=>{
     let choice=active.find(v=>v.sku===value.choice?.sku)??null;
     let candidates=choice?[choice]:matches;
     let note='';
@@ -167,16 +220,19 @@ function variants(part,thousands) {
     let quantity=value.quantity;
     if (/\bx\s*(?:-\s*\d|\d+[.,]\d)/.test(text)) quantity='';
     else if (!multiple && counts.length===1) quantity=Number(counts[0][1]??counts[0][2]);
+    const unclearQuantity=!!((mark.unclearAfter && i===values.length-1) || (mark.unclearBefore && i===0 && (!counts.length || unit)));
+    if (unclearQuantity) quantity='';
     const price=parsed.price;
     const conflict=price!==null && !candidates.some(v=>shopPrice(v)===price);
     if (conflict) missing.push('price');
     return {code,matches:candidates,choice,color:common(candidates.map(v=>v.color)),size:common(candidates.map(v=>v.size)),
-      quantity,shopPrice:choice?shopPrice(choice):null,price,conflict,missing,note,unknown:false,
+      quantity,unclearQuantity,shopPrice:choice?shopPrice(choice):null,price,conflict,missing,note,unknown:false,
       ambiguous:parsed.ambiguous,alternative:parsed.alternative,sizeToken:parsed.size};
   });
 }
 
 export function warning(line) {
+  if (line.unclearQuantity) return 'Xác minh số lượng '+line.code;
   if (line.missing.includes('quantity')) return 'Số lượng phải từ 1 đến 999';
   if (line.note) return line.note;
   if (line.ambiguous) return 'Size hay giá?';
@@ -186,9 +242,9 @@ export function warning(line) {
   return '';
 }
 
-export function analyze(original,{catalog=[],thousands=true}={}) {
+export function analyze(original,{catalog=[],thousands=true}={},forAddition=false) {
   const parts=clusters(original,catalog);
-  if (parts.length<2) return single(original,{catalog,thousands});
+  if (!parts.length || (parts.length===1 && !forAddition)) return single(original,{catalog,thousands});
   const intent=[original,...parts.map(p=>p.raw)].map(t=>single(t)).find(s=>s.reviewOnly)?.intent ||
     (original.includes('/')?'Lựa chọn':'');
   const seen=new Set();

@@ -12,8 +12,18 @@
 .order-action .suggestion { overflow-wrap:anywhere; min-width:0; }
 .order-action .open-group { color:var(--accent); }
 #order-body .group-line :where(button,select,input) { scroll-margin:12px; }
+#management[data-no-source] .source-action { display:none; }
+#management .added-lines { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,345px),1fr)); gap:12px; }
+#management .group-line { background:white; margin:0; min-width:0; }
+#management .group-line.needs-review { background:#fffaf0; }
+#management .group-head button { padding:6px 9px; }
+#management .group-line small { display:block; color:#515b73; }
+#management .group-amount { color:#146148; }
+#management .group-repeat .check { display:flex; align-items:center; gap:6px; }
 @media(max-width:650px) {
-  #practice-bar #play-multi, #practice-bar #try-manage { grid-column:span 2; }
+  #practice-bar #play-multi, #practice-bar #play-fix04, #practice-bar #try-manage { grid-column:span 2; }
+  #management .added-lines { gap:8px; }
+  #management .group-line input:not([type=checkbox]),#management .group-line select { font-size:16px; }
   .group-line { padding:10px; }
   #order-body .group-line select, #order-body .group-line input:not([type=checkbox]) { font-size:16px; }
 }

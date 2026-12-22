@@ -1,5 +1,7 @@
 # ORDER-02 · Xác nhận, cọc, hoàn và phiếu soạn hàng
 
+Kết quả dưới đây thuộc mốc ORDER-02 ban đầu. Xem thêm [báo cáo FIX-04](./KIEM_THU_ORDER_FIX_04.md) về chống trùng cọc, thêm nhóm sau xác nhận và nâng cấp 003 trên database thử.
+
 **Ngày 22/12/2026 · Chờ kiểm chứng thực tế**
 
 Đã thực hiện theo [prompt ORDER-02](./Prompt_TikTok_ORDER_02.md). Đã qua [điều kiện kỹ thuật FIX-02](./KIEM_THU_ORDER_01.md#order-01-fix-02) trước khi thêm nghiệp vụ mới. [Thực hành trên máy shop](http://127.0.0.1:3002/) và [cách thử, nâng cấp và phục hồi](../README.md).

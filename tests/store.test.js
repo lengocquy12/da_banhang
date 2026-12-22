@@ -23,7 +23,7 @@ before(async () => {
     db = postgresDatabase('test');
     const info = await db.check();
     assert.equal(info.schema, 'shop_tests');
-    assert.equal(info.migration,'002');
+    assert.equal(info.migration,'003');
   } else db = await testDatabase();
   store = createStore(db);
 });
@@ -348,4 +348,26 @@ test('FIX-03 • hàng tạm, xác minh ID thiếu, giá khách, giới hạn v�
   await assert.rejects(store.write(room,review(price,[first,{...p,interpretation:'price'}]),price));
   await store.write(room,review(price,[first,{...p,acceptPrice:true}]),price);
   assert.equal((await store.open(room)).totals.value,255000);
+});
+
+test('FIX-04 • server từ chối gán nhầm lượng và bỏ phụ kiện, giao dịch đúng mới được lưu',async()=>{
+  const room=await fixture();
+  const n2={...hat,quantity:2};
+  for(const [i,[text,correct,bad]] of [
+    ['N01 cho chị 2 bộ A01 hồng 90',[hat,suit],[n2,one]],
+    ['A01 hồng 90 lấy 2 cái nón mây',[one,n2],[suit,hat]],
+  ].entries()) {
+    const chat=groupChat('8'+i,text,'5'+i);
+    await assert.rejects(store.write(room,quick(chat,bad),chat),{code:'REVIEW'});
+    await store.write(room,quick(chat,correct),chat);
+  }
+  const before=await store.open(room);
+  assert.deepEqual(before.orders.map(o=>o.total),[165000,135000]);
+  for (const text of ['N01 + nơ hồng','A01 hồng 90 + N01 + túi xanh']) {
+    const chat=groupChat('89',text,'59');
+    const lines=text.startsWith('N01')?[keep(hat,'0-3-0')]:[first,second];
+    await assert.rejects(store.write(room,review(chat,lines),chat),{code:'REVIEW'});
+    await assert.rejects(store.write(room,quick(chat,lines),chat),{code:'REVIEW'});
+  }
+  assert.deepEqual(await store.open(room),before);
 });

@@ -1,8 +1,8 @@
 # Lộ trình phát triển hệ thống bán hàng và quản lý shop trẻ em
 
-**Mốc hiện tại • ORDER-02 — Xác nhận đơn, quản lý cọc và in phiếu**
+**Mốc hiện tại • ORDER FIX-04 — Chống ghi trùng cọc và chốt thiếu món**
 
-Giữ LIVE-01, bốn cách chốt của [ORDER-01](./Prompt_TikTok_ORDER_01.md) và [ORDER-02](./Prompt_TikTok_ORDER_02.md) trên PostgreSQL local. Bản bổ sung [FIX-03](./Prompt_TikTok_ORDER_01_FIX_03.md) đã qua kiểm thử kỹ thuật. Mở [trang thực hành 3003](http://127.0.0.1:3003/), bấm **Phiên mới** rồi **Thử nhiều món** để nghiệm thu. Dừng tại đây.
+Giữ LIVE-01, bốn cách chốt của [ORDER-01](./Prompt_TikTok_ORDER_01.md) và [ORDER-02](./Prompt_TikTok_ORDER_02.md) trên PostgreSQL local. Xem [kết quả FIX-04](./KIEM_THU_ORDER_FIX_04.md) và [phiên thực hành 3004](http://127.0.0.1:3004/?phien=1797930132737). Đã mở sẵn sáu tin mẫu. Để làm lại, chọn **Phiên mới** rồi **Thử FIX-04**. Dừng trước STOCK-01.
 
 Shop bán quần áo và phụ kiện trẻ em qua TikTok LIVE không gắn giỏ hàng và qua Zalo. Chủ shop muốn kiểm tra khả năng đọc bình luận trước, sau đó chốt đơn, bán trên website và theo dõi 10.000.000 đồng vốn ban đầu qua nhiều vòng nhập bán.
 
@@ -23,8 +23,8 @@ Mỗi mã tương ứng với một phần có thể giao và nghiệm thu độ
 | Giai đoạn | Mã | Kết quả chủ shop sử dụng được | Phụ thuộc | Trạng thái |
 |---|---|---|---|---|
 | 1 | LIVE-01 | Nhập TikTok ID và xem bình luận trực tiếp | Không | Chờ kiểm chứng thực tế · Đã nhận CHAT thật, cần đối chiếu dài hơn |
-| 2 | ORDER-01 | Chốt A–D, nhận diện nhóm món, đối chiếu hai tab, xem lại phiên | LIVE-01 | Chờ kiểm chứng thực tế · FIX-03 đã qua kiểm thử |
-| 2 | ORDER-02 | Xác nhận đơn, theo dõi cọc, hoàn và in phiếu | ORDER-01 | Chờ kiểm chứng thực tế · Giữ trong bản 3003 |
+| 2 | ORDER-01 | Chốt A–D, nhận diện nhóm món, đối chiếu hai tab, xem lại phiên | LIVE-01 | Chờ nghiệm thu FIX-04 · Số lượng và phụ kiện |
+| 2 | ORDER-02 | Xác nhận đơn, theo dõi cọc, hoàn và in phiếu | ORDER-01 | Chờ nghiệm thu FIX-04 · Cọc và thêm nhóm |
 | 3 | STOCK-01 | Kiểm kê đầu kỳ, nhập hàng và quản lý kho theo size, màu | ORDER-02 | Chưa triển khai |
 | 3 | FIN-01 | Theo dõi vốn, thu chi, công nợ và ngân sách | STOCK-01 | Chưa triển khai |
 | 3 | WEB-01 | Khách tự đặt hàng trên web, shop tạo đơn Zalo | STOCK-01, FIN-01 | Chưa triển khai |
@@ -81,8 +81,9 @@ Từ giai đoạn này, tách **chế độ xem thử** và **chế độ bán h
 - [x] Khi kết thúc LIVE, khóa ghi trên các tab cùng phòng. Sau F5, **Phiên đã lưu** cho xem từng dòng với giờ Việt Nam. Xác minh với Chrome và PostgreSQL thử trên 375 px.
 - [x] [FIX-02](./KIEM_THU_ORDER_01.md#order-01-fix-02) đã qua kiểm tra kỹ thuật. Chủ shop đã yêu cầu tiếp tục ORDER-02.
 - [x] [FIX-03](./KIEM_THU_ORDER_01.md#order-01-fix-03) nhận diện nhiều món, chốt cả nhóm, hỏi đúng phần thiếu, giữ phiếu khi có thay đổi và kiểm tra từng dòng ở máy chủ.
+- [x] [FIX-04](./KIEM_THU_ORDER_FIX_04.md) phân biệt số lượng trước và sau mã. Giữ phụ kiện lạ thành dòng riêng và chặn lưu nhóm thiếu dòng.
 - [ ] Chủ shop đối chiếu các ca 01, 05, 06 và 13 trên trang thực hành, sau đó kiểm chứng với lời nhắn thực tế.
-- [ ] Chủ shop kiểm tra luồng chốt trên [trang thực hành mới](http://127.0.0.1:3002/), sau đó đối chiếu khi kênh bán của mình LIVE.
+- [ ] Chủ shop kiểm tra luồng chốt trên [trang thực hành 3004](http://127.0.0.1:3004/), sau đó đối chiếu khi kênh bán của mình LIVE.
 
 ### ORDER-02 · Xác nhận, cọc và in phiếu
 
@@ -95,6 +96,8 @@ Từ giai đoạn này, tách **chế độ xem thử** và **chế độ bán h
 - [x] Đơn 240.000đ đã cọc 50.000đ còn phải thu 190.000đ. In lại không phát sinh đơn hoặc khoản cọc mới.
 - [x] Xử lý đổi, hủy và hoàn cọc có lịch sử. Chỉ ghi tiền hoàn khi thực tế đã hoàn. Chưa tính giá trị đơn nháp vào doanh thu.
 - [x] Đã chạy [15 tiêu chí kỹ thuật](./KIEM_THU_ORDER_02.md) với nguồn giả, PostgreSQL thử, Chrome và PDF.
+- [x] [FIX-04](./KIEM_THU_ORDER_FIX_04.md) chặn chuyển khoản trùng ở lớp lưu và cho phép thêm cả nhóm từ một tin sau xác nhận. Giữ cọc, lịch sử và phiếu cũ.
+- [ ] Chủ shop thử chặn cọc trùng và kiểm tra số còn thu 115.000đ theo [hướng dẫn](../README.md#nghiệm-thu-fix-04).
 - [ ] Chủ shop đối chiếu LIVE và máy in thật. Dừng sau ORDER-02.
 
 ## 5. Giai đoạn 3 — Kho, tài chính và website bán hàng
@@ -240,3 +243,11 @@ Cập nhật hàng tương ứng trong bảng tiến độ và thêm một mục
 - Bổ sung [nhận diện từng cụm](../public/groups.js), [giao diện đơn](../client/orders.js), [phiếu nhóm](../client/group-editor.js), kiểm tra quyết định từng dòng trong [giao dịch lưu đơn](../lib/orders/store.js) và chín [khách thực hành](../lib/orders/practice.js). Giữ các bộ tin cũ, quyền xem, khóa đơn, cọc và phiếu ORDER-02.
 - Kiểm thử chung đạt 114/114. Bộ `test:pg` đạt 50/50. Hai bộ đều 0 lỗi, 0 bỏ qua. Xem [bằng chứng, tệp và giới hạn](./KIEM_THU_ORDER_01.md#order-01-fix-03).
 - Chạy bản sao riêng tại [127.0.0.1:3003](http://127.0.0.1:3003/) với `shop_practice` 002. Giữ nguyên 3000–3002. Không thay migration và dữ liệu bán hàng. Chưa kiểm chứng trên TikTok LIVE thật trong lượt này. Chưa chuyển sang STOCK-01.
+
+### 22/12/2026 · ORDER FIX-04 · Chờ chủ shop nghiệm thu
+
+- Đối chiếu [prompt](./Prompt_TikTok_ORDER_FIX_04.md) và chạy bộ bổ sung trên `ba32aad`. Trước sửa đạt 3/8 ở cả PGlite và PostgreSQL local. Tái hiện riêng việc ghi trùng 2 × 50.000đ bằng chỉ mục 002 trên cột tạm `COLLATE "C"`. Máy đang dùng `English_United States.1252`, chưa thử cụm độc lập `C` và `C.utf8`.
+- [Migration 003](../migrations/003_transfer_keys.sql) dùng khóa Unicode cho quỹ và mã giao dịch, giữ dấu, chặn trùng tại DB theo shop và chiều tiền. Nếu dữ liệu cũ trùng, dừng và báo nhóm ID. Kiểm tra rollback, nâng từ 001, 002, gửi lại ID cũ và chạy setup hai lần cho mỗi đích thử. Nội dung gốc của 18 bảng khớp trước và sau nâng cấp. Giữ nguyên `shop_live`.
+- Nhận đúng 1 nón + 2 bộ (165.000đ) và 1 bộ + 2 nón (135.000đ). Nếu chưa rõ, hỏi lại số lượng. Tách riêng “nơ hồng” và “túi xanh”. Khi đơn đã xác nhận, lưu cả nhóm từ một tin trong một giao dịch. Thử đơn 65.000đ đã cọc 50.000đ, thêm 100.000đ thì còn thu 115.000đ.
+- [Kết quả kiểm thử](./KIEM_THU_ORDER_FIX_04.md) đạt 8/8 ở mỗi môi trường, `npm.cmd test` đạt 134/134 và `npm.cmd run test:pg` đạt 70/70, không bỏ qua ca nào. Chrome 375 px và 1366 px đã kiểm tra cả số tiền và dữ liệu ghi cuối cùng.
+- [Phiên thực hành 3004](http://127.0.0.1:3004/?phien=1797930132737) dùng `shop_practice` 003. Đã phát 6 tin cho 5 khách mẫu, chưa tạo đơn hoặc thu tiền. Giữ nguyên các cổng 3000–3003. Chưa xác minh LIVE thật, giao dịch thật hoặc máy in vật lý. Chưa triển khai STOCK-01.

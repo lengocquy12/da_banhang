@@ -127,3 +127,41 @@ test('FIX-03 • giữ phần lạ trước/sau, nhận dấu cuối câu và ch
   assert.equal(no.lines[1].choice,null);
   assert.equal(no.quick,false);
 });
+
+test('FIX-04 • động từ dẫn cụm số lượng, đơn vị sau mã và vị trí nguyên văn',()=>{
+  for (const text of ['N01 cho chị 2 bộ A01 hồng 90','N01 LẤY  2 bộ Gấu hồng 90'.normalize('NFD'),
+    'N01 mua 2 bộ A01 hồng 90','N01 + 2 bộ A01 hồng 90']) {
+    expectLines(text,[[n,1],[a,2]],165000);
+    const lines=read(text).lines;
+    assert.equal(lines[0].raw,'N01');
+    assert.equal(lines[1].raw,text.replace(/^N01 (?:\+ )?/,''));
+  }
+  expectLines('A01 hồng 90 lấy 2 cái nón mây',[[a,1],[n,2]],135000);
+  expectLines('A01 hồng 90 x2 N01 x3',[[a,2],[n,3]],235000);
+  expectLines('N01 x3 cho em 2 bộ A01 hồng 90',[[n,3],[a,2]],235000);
+  const uncertain=read('N01 2 cái A01 hồng 90');
+  assert.equal(uncertain.quick,false);
+  assert.deepEqual(uncertain.lines.map(l=>l.choice?.sku),['N01','A01-H-90']);
+  assert.ok(uncertain.lines.every(l=>l.missing.includes('quantity') && !l.quantity));
+  for (const name of ['nơ hồng','túi xanh','2 chiếc kẹp màu hồng','hồng phấn kèm túi']){
+    const s=read('A01 hồng 90 + N01 + '+name);
+    assert.deepEqual(s.lines.map(l=>l.choice?.sku),[a.sku,n.sku,undefined]);
+    assert.equal(s.lines.at(-1).raw,name);
+    assert.equal(s.quick,false);
+  }
+});
+
+test('FIX-04 • phân biệt size và giá đi trước tên bắt đầu bằng đơn vị, số lượng viết liền',()=>{
+  const cat={...n,sku:'B01',code:'B01',name:'Bộ mèo',aliases:[]};
+  const options={catalog:[...catalog,cat]};
+  expectLines('A01 hồng 90 Bộ mèo',[[a,1],[cat,1]],100000,options);
+  expectLines('A01 hồng size 90 Bộ mèo',[[a,1],[cat,1]],100000,options);
+  expectLines('N01 + 2 Bộ Gấu hồng 90',[[n,1],[a,2]],165000);
+  expectLines('A01 hồng 90 lấy 2 nón mây',[[a,1],[n,2]],135000);
+  expectLines('N01 lấy thêm 2bộ A01 hồng 90',[[n,1],[a,2]],165000);
+  expectLines('N01 cho mình 2cái A01 hồng 90',[[n,1],[a,2]],165000);
+  const uncertain=read('N01 35 Bộ Gấu hồng 90');
+  assert.equal(uncertain.quick,false);
+  assert.deepEqual(uncertain.lines.map(l=>l.choice?.sku),['N01','A01-H-90']);
+  assert.equal(uncertain.lines[1].quantity,'');
+});
