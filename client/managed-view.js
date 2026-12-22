@@ -1,3 +1,4 @@
+import {orderPanel,locked,availability} from './stock.js';
 import {button,field,input,node} from './ui.js';
 import {money} from './rules.js';
 import {analyze} from './groups.js';
@@ -6,7 +7,7 @@ import {detailView as detail, editForm as edit, header} from './managed-base.js'
 export * from './managed-base.js';
 
 function allowed(o,chat) {
-  return chat?.isCurrent() && o.canAdd && !o.stale && o.status==='confirmed' &&
+  return chat?.isCurrent() && !locked(o) && o.canAdd && !o.stale && o.status==='confirmed' &&
     o.roomId===chat.roomId && o.customer==='u:'+chat.userId && !o.sourceKeys.includes(chat.key);
 }
 const inactive='Không thể thêm món từ tin này. Kiểm tra lại phiên bán và nguồn bình luận.';
@@ -14,11 +15,32 @@ const inactive='Không thể thêm món từ tin này. Kiểm tra lại phiên b
 export function detailView(api,o,chat) {
   const source=allowed(o,chat)?chat:null;
   detail(api,o,source);
+  if(locked(o)) {
+    const stage=api.body.querySelector('.order-intro .manage-tags > :last-child');
+    if(stage) {
+      const s=o.stock;
+      stage.textContent=s.state==='released'?'Cần giữ lại':s.state==='closed'?'Đã đối chiếu':
+        s.parcels.some(l=>l.returning)?'Đang hoàn':s.parcels.some(l=>l.pending)?'Chờ kiểm hoàn':
+        s.parcels.some(l=>l.transit)?'Đang giao':s.parcels.every(l=>l.delivered===l.quantity)?'Đã giao':'Đã xử lý hoàn';
+    }
+    for(const b of api.body.querySelectorAll('button')) {
+      if(['Sửa hàng','Bắt đầu soạn','Sẵn sàng giao'].includes(b.textContent) ||
+          (b.textContent==='Hủy đơn' && o.stock.state!=='released'))b.remove();
+    }
+  }
+  api.body.querySelector('.order-intro').after(orderPanel(api,o));
   if (source) api.body.querySelector('.manage-panel.warning button')?.classList.add('source-action');
 }
 
 export function editForm(api,o,chat) {
-  if (!chat) return edit(api,o,null);
+  if (!chat) {
+    edit(api,o,null);
+    for(const select of api.body.querySelectorAll('.manage-sku')) for(const option of select.options) {
+      const v=o.catalog.find(v=>v.sku===option.value);
+      if(v?.inventory)option.textContent+=' · '+availability(v);
+    }
+    return;
+  }
   if (!allowed(o,chat)) return api.warn(inactive);
   const initial=analyze(chat.comment,o,true);
   if (!initial.group) {

@@ -115,3 +115,31 @@ test('FIX • quản trị cục bộ giới hạn đúng shop, không cho kênh
   assert.equal((await read({roomId:'101'})).ok,false);
   assert.deepEqual(calls,['shop','shop']);
 });
+
+test('STOCK 18 • chặn giả shop, token cũ, xem công khai và phản hồi dữ liệu kho về muộn',async t=>{
+  let calls=0;
+  const waiting=Promise.withResolvers(),triggered=Promise.withResolvers();
+  const {socket,start}=await setup(t,{
+    async managedRooms(){return [];},
+    async stockSweep(){return [];},
+    async stockView(channel){assert.equal(channel,'shop');calls++;return {enabled:true};},
+    async stockHistory(){triggered.resolve();return waiting.promise;},
+    async stockWrite(){calls++;throw Error('Không được gọi');}
+  });
+  const {token}=await socket.timeout(3000).emitWithAck('manager:request',{op:'access'});
+  assert.ok(token);
+  const ask=data=>socket.timeout(3000).emitWithAck('stock:request',{op:'read',token,...data});
+  assert.deepEqual((await ask({})).result,{enabled:true});
+  for(const bad of [{channel:'other'},{token:'wrong'},{op:'trial'},{op:'write',action:{op:'open',id:randomUUID(),data:{channel:'other'}}}]){
+    assert.equal((await ask(bad)).ok,false);
+  }
+  const pending=ask({op:'history',sku:'A90'});
+  await triggered.promise;
+  await start('view','other');
+  waiting.resolve({cost:50000});
+  for(const result of [await pending,await ask({}),await ask({op:'write',action:{}})]){
+    assert.equal(result.ok,false);
+    assert.equal(result.result,undefined);
+  }
+  assert.equal(calls,1);
+});

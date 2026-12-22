@@ -12,6 +12,7 @@ test('002 • nâng từ 001 có dữ liệu, lỗi giữa chừng rollback, ch�
   await db.transaction(async tx => {
     // Trên PG chỉ tạo bảng tạm của kết nối kiểm thử. Giữ nguyên dữ liệu shop_tests.
     const run = sql => pg ? tx.query(sql.replaceAll('CREATE TABLE IF NOT EXISTS','CREATE TEMP TABLE IF NOT EXISTS')
+      .replaceAll('FUNCTION guard_stock_order','FUNCTION pg_temp.guard_stock_order')
       .replaceAll('FUNCTION protect_draft','FUNCTION pg_temp.protect_draft')
       .replaceAll('managed_transfer_key(','pg_temp.managed_transfer_key(')) : tx.exec(sql);
     const rows = async sql => (await tx.query(sql)).rows;
@@ -38,8 +39,8 @@ test('002 • nâng từ 001 có dữ liệu, lỗi giữa chừng rollback, ch�
     assert.deepEqual(await counts(),before);
     await run(two.sql);
     for (const m of migrations) await run(m.sql);
-    assert.equal(latest,'003');
-    assert.deepEqual(await rows('SELECT version FROM draft_migrations ORDER BY version'),[{version:1},{version:2},{version:3}]);
+    assert.equal(latest,'004');
+    assert.deepEqual(await rows('SELECT version FROM draft_migrations ORDER BY version'),[{version:1},{version:2},{version:3},{version:4}]);
     assert.deepEqual(await counts(),before);
     for (const name of ['managed_orders','managed_payments','managed_journal']) {
       assert.deepEqual(await rows('SELECT * FROM '+name),[]);

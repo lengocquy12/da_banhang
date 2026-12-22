@@ -1,8 +1,10 @@
 # Lộ trình phát triển hệ thống bán hàng và quản lý shop trẻ em
 
-**Mốc hiện tại • ORDER FIX-04 — Chống ghi trùng cọc và chốt thiếu món**
+**Mốc hiện tại • STOCK-01 · Đã kiểm thử kỹ thuật, chờ chủ shop nghiệm thu**
 
-Giữ LIVE-01, bốn cách chốt của [ORDER-01](./Prompt_TikTok_ORDER_01.md) và [ORDER-02](./Prompt_TikTok_ORDER_02.md) trên PostgreSQL local. Xem [kết quả FIX-04](./KIEM_THU_ORDER_FIX_04.md) và [phiên thực hành 3004](http://127.0.0.1:3004/?phien=1797930132737). Đã mở sẵn sáu tin mẫu. Để làm lại, chọn **Phiên mới** rồi **Thử FIX-04**. Dừng trước STOCK-01.
+Giữ LIVE-01, bốn cách chốt của [ORDER-01](./Prompt_TikTok_ORDER_01.md), [ORDER-02](./Prompt_TikTok_ORDER_02.md) và [FIX-04](./KIEM_THU_ORDER_FIX_04.md). Mở [kiểm kê mẫu trên 3005](http://127.0.0.1:3005/?phien=1797933410770475) để thử kho. Xem [hướng dẫn nhanh](../README.md) và [20 tình huống](./KIEM_THU_STOCK_01.md). Bản 3004 vẫn dùng dữ liệu thực hành cũ. Bản bán chưa chuyển sang 004. Dừng sau STOCK-01.
+
+Theo [phân công song song](./Phan_cong_song_song_STOCK_FIN_WEB.md), bộ tính tài chính và [giao diện cửa hàng](http://127.0.0.1:3011/) chỉ dùng dữ liệu mẫu tại hai worktree độc lập. Chưa kết nối cơ sở dữ liệu, ghép nhánh, mở bán hoặc nghiệm thu FIN-01 và WEB-01.
 
 Shop bán quần áo và phụ kiện trẻ em qua TikTok LIVE không gắn giỏ hàng và qua Zalo. Chủ shop muốn kiểm tra khả năng đọc bình luận trước, sau đó chốt đơn, bán trên website và theo dõi 10.000.000 đồng vốn ban đầu qua nhiều vòng nhập bán.
 
@@ -25,9 +27,9 @@ Mỗi mã tương ứng với một phần có thể giao và nghiệm thu độ
 | 1 | LIVE-01 | Nhập TikTok ID và xem bình luận trực tiếp | Không | Chờ kiểm chứng thực tế · Đã nhận CHAT thật, cần đối chiếu dài hơn |
 | 2 | ORDER-01 | Chốt A–D, nhận diện nhóm món, đối chiếu hai tab, xem lại phiên | LIVE-01 | Chờ nghiệm thu FIX-04 · Số lượng và phụ kiện |
 | 2 | ORDER-02 | Xác nhận đơn, theo dõi cọc, hoàn và in phiếu | ORDER-01 | Chờ nghiệm thu FIX-04 · Cọc và thêm nhóm |
-| 3 | STOCK-01 | Kiểm kê đầu kỳ, nhập hàng và quản lý kho theo size, màu | ORDER-02 | Chưa triển khai |
-| 3 | FIN-01 | Theo dõi vốn, thu chi, công nợ và ngân sách | STOCK-01 | Chưa triển khai |
-| 3 | WEB-01 | Khách tự đặt hàng trên web, shop tạo đơn Zalo | STOCK-01, FIN-01 | Chưa triển khai |
+| 3 | STOCK-01 | Kiểm kê đầu kỳ, nhập hàng và quản lý kho theo size, màu | ORDER-02 | Đạt 20/20 ca kỹ thuật · Chờ chủ shop kiểm kê và nghiệm thu |
+| 3 | FIN-01 | Theo dõi vốn, thu chi, công nợ và ngân sách | STOCK-01 | Chưa tích hợp · B có bộ tính mẫu độc lập |
+| 3 | WEB-01 | Khách tự đặt hàng trên web, shop tạo đơn Zalo | STOCK-01, FIN-01 | Chưa tích hợp · C có giao diện mẫu độc lập |
 | 3 | PAY-01 | Thanh toán trực tuyến, quản lý COD và đối soát | WEB-01, FIN-01 | Chưa triển khai |
 | 3 | REPORT-01 | Xem lợi nhuận và dòng tiền theo kênh, phiên LIVE | PAY-01 | Chưa triển khai |
 
@@ -110,8 +112,10 @@ Từ giai đoạn này, tách **chế độ xem thử** và **chế độ bán h
 
 **Nghiệm thu**
 
-- [ ] Còn một bộ màu hồng size 90, hai người xác nhận đồng thời thì chỉ một đơn giữ được hàng. Hủy đơn giải phóng đúng một bộ.
-- [ ] Nhập 10 bộ giá 60.000đ và 10 bộ giá 80.000đ, chưa phát sinh xuất hoặc phí khác, giá vốn bình quân là 70.000đ. Hàng hỏng không tăng tồn khả dụng.
+- [x] Còn một bộ màu hồng size 90, hai người xác nhận đồng thời thì chỉ một đơn giữ được hàng. Hủy đơn giải phóng đúng một bộ.
+- [x] Nhập 10 bộ giá 60.000đ và 10 bộ giá 80.000đ, chưa phát sinh xuất hoặc phí khác, giá vốn bình quân là 70.000đ. Hàng hỏng không tăng tồn khả dụng.
+- [x] [Kiểm thử STOCK-01](./KIEM_THU_STOCK_01.md) với PostgreSQL, hai kết nối độc lập và Chrome ở 375 px và 1366 px.
+- [ ] Chủ shop kiểm tra [phiên thực hành](http://127.0.0.1:3005/?phien=1797933410770475), đối chiếu kho thật và chốt mốc sau khi nâng bản bán.
 
 ### FIN-01 · Vốn, thu chi và phân bổ dòng tiền
 
@@ -251,3 +255,12 @@ Cập nhật hàng tương ứng trong bảng tiến độ và thêm một mục
 - Nhận đúng 1 nón + 2 bộ (165.000đ) và 1 bộ + 2 nón (135.000đ). Nếu chưa rõ, hỏi lại số lượng. Tách riêng “nơ hồng” và “túi xanh”. Khi đơn đã xác nhận, lưu cả nhóm từ một tin trong một giao dịch. Thử đơn 65.000đ đã cọc 50.000đ, thêm 100.000đ thì còn thu 115.000đ.
 - [Kết quả kiểm thử](./KIEM_THU_ORDER_FIX_04.md) đạt 8/8 ở mỗi môi trường, `npm.cmd test` đạt 134/134 và `npm.cmd run test:pg` đạt 70/70, không bỏ qua ca nào. Chrome 375 px và 1366 px đã kiểm tra cả số tiền và dữ liệu ghi cuối cùng.
 - [Phiên thực hành 3004](http://127.0.0.1:3004/?phien=1797930132737) dùng `shop_practice` 003. Đã phát 6 tin cho 5 khách mẫu, chưa tạo đơn hoặc thu tiền. Giữ nguyên các cổng 3000–3003. Chưa xác minh LIVE thật, giao dịch thật hoặc máy in vật lý. Chưa triển khai STOCK-01.
+
+### 22/12/2026 · STOCK-01 · Chờ chủ shop nghiệm thu
+
+- Từ `4d71679`, thêm migration [004_stock](../migrations/004_stock.sql), kho theo shop và SKU, kiểm kê đầu kỳ, chứng từ nhập, phân bổ phí, nợ nhà cung cấp, điều chỉnh, giữ và giao nhận theo dòng xuất. Kiểm tra, ghi đơn và giữ trong cùng giao dịch. Cọc, hoàn tiền và in không làm xuất hàng. Giá vốn chưa rõ được để trống.
+- Sao lưu và phục hồi `shop_tests` 003 sang `da_banhang_stock01_test` mới. Mã băm nội dung 18 bảng cũ khớp trước và sau nâng. Setup hai lần và kiểm tra `shop_tests`, `shop_practice` đạt 004. Không đổi hai DB gốc. `shop_live` vẫn 001, máy chủ 3000–3004 giữ nguyên. Sau LIVE cần dừng ghi, sao lưu, thử phục hồi, nâng riêng `--live`, kiểm tra số liệu rồi mới chốt đầu kỳ thật.
+- Baseline 134/134. Sau sửa, FIX-04 đạt 8/8, bộ chung 148/148, `test:pg` 84/84. [Báo cáo chi tiết](./KIEM_THU_STOCK_01.md) đối chiếu 20/20 tình huống. Hai phòng tranh bộ cuối chỉ một đơn giữ được. Gây lỗi giữa giao dịch không làm thay đổi đơn hoặc cọc. Xuất 2 bộ giữ vốn 140.000đ, nhập sau đạt bình quân 73.000đ, hoàn một bộ đúng vốn 70.000đ.
+- [Phiên thực hành](http://127.0.0.1:3005/?phien=1797933410770475) có 3 SKU, 4 tin, lúc bàn giao chưa có đơn, tiền hoặc chứng từ kho. Bấm **Thử quản lý kho** để làm lại với shop thử khác. Khi gặp “2 nón mây + A01 hồng 90”, sửa lượng và đối chiếu giá từng nón 35.000đ. Dùng “N01 x2” để tránh hiểu nhầm giá.
+- B ở `parallel/fin-calculations` có mã và hướng dẫn trong `lib/finance`, kiểm thử `tests/finance` đạt 32/32. C ở `parallel/web-preview` có [bản Mây Nhỏ](http://127.0.0.1:3011/), 14 ảnh và hướng dẫn trong `storefront-preview`, đạt 13/13. Cả hai worktree nằm trong `.runtime/worktrees`, cùng mốc nền, chỉ dùng dữ liệu giả, chưa tích hợp. Chưa chuyển sang FIN-01, WEB-01, thanh toán hoặc đối soát COD.
+- Chủ shop kiểm tra số thực đếm, hàng giữ, hàng ngoài shop, chứng từ và giá vốn. Chưa đối chiếu kho thật hoặc kiểm tra giao nhận, thu tiền và TikTok LIVE thực tế trong lượt này.

@@ -1,3 +1,4 @@
+import {attachStock,availability} from './stock.js';
 import { $, button, node, option, customerNo, field } from './ui.js';
 import { analyze, quickLines, summary } from './groups.js';
 import { groupEditor } from './group-editor.js';
@@ -39,6 +40,37 @@ export function orderPanel(socket,manage) {
   let suggestions=new WeakMap(), catalogStamp;
   let byEvent = new Map(), byCustomer = new Map();
 
+  function markOptions(row) {
+    const sku=row.querySelector('select.line-sku');
+    if(!sku)return;
+    const draw=()=>{
+      const bySku=new Map(state?.catalog.map(v=>[v.sku,v]));
+      for(const option of sku.options) {
+        const hint=availability(bySku.get(option.value));
+        if(!hint)continue;
+        option.dataset.label??=option.textContent;
+        option.textContent=option.dataset.label+' · '+hint;
+      }
+    };
+    row.querySelector('.line-search')?.addEventListener('input',draw);
+    row.refreshAvailable=draw;
+    draw();
+  }
+  attachStock(socket,updates=>{
+    if(!token||!state)return;
+    const changes=new Map(updates.map(v=>[v.sku,v]));
+    const changed=state.catalog.map(v=>{
+      const fresh=changes.get(v.sku);
+      return fresh && fresh.stockVersion>v.stockVersion?{...v,...fresh}:v;
+    });
+    if(!changed.some((v,i)=>v!==state.catalog[i]))return;
+    state={...state,catalog:changed};
+    catalogStamp=JSON.stringify([state.thousands,changed]);
+    suggestions=new WeakMap();
+    if(refreshGroup)refreshGroup(state,info(selected).suggestion);
+    for(const row of body.querySelectorAll('.line-block'))row.refreshAvailable?.();
+    refreshRows();
+  });
   function notice(text) {
     status.hidden = !text;
     $('#order-status span').textContent = text || '';
@@ -250,6 +282,9 @@ export function orderPanel(socket,manage) {
     const warning = !chat.messageId ? 'Thiếu ID' : !chat.userId ? 'Thiếu mã khách' : suggestion.note;
     hint.textContent = processed ? (active ? 'Đã lưu' : 'Đã bỏ dòng') :
       skipped ? 'Đã bỏ qua' : [repeat && !warning?.startsWith('Nghi lặp') && 'Nghi lặp', warning, caption].filter(Boolean).join(' · ');
+    const variants=suggestion.group?suggestion.lines.flatMap(l=>l.choice?[l.choice]:l.matches):item?[item]:suggestion.matches;
+    const stock=[...new Map(variants.filter(v=>v.inventory).map(v=>[v.sku,v.sku+' '+availability(v)])).values()];
+    if(!processed && stock.length)hint.textContent+=' · '+stock.join(' · ');
     hint.title=hint.textContent;
     if (!processed && (repeat || review)) hint.classList.add('attention');
     const label = processed ? (active ? 'Đã chốt nháp' : 'Xem đơn') : suggestion.reviewOnly ? 'Xem yêu cầu' :
@@ -383,6 +418,7 @@ export function orderPanel(socket,manage) {
     pane('edit');
     body.append(node('h3',title(order)));
     const block = lineEditor(body, { catalog: state.catalog, item:line, attach });
+    markOptions(block);
     const submit = button(attach ? 'Gắn SKU' : 'Lưu thay đổi', () => {
       try {
         const values = block.read();
@@ -461,6 +497,7 @@ export function orderPanel(socket,manage) {
       }
       const row = lineEditor(lines,{ catalog:choices, choice:proposed ? proposed.choice : first ? s?.choice : null,
         quantity:proposed ? proposed.quantity : first ? s?.quantity : 1, removable:!first, allowTemp: !s?.matches.length });
+      markOptions(row);
       if (first && s?.ambiguous) meaning.onchange = () => {
         const select = row.querySelector('select');
         const matching = choices.filter(v => v.size === s.size);

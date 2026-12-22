@@ -1,6 +1,6 @@
-# TikTok LIVE · Chốt nháp, quản lý đơn, cọc và phiếu soạn hàng
+# TikTok LIVE · Chốt đơn, cọc và quản lý kho theo SKU
 
-Dùng trên máy Windows chạy ứng dụng. Các trang chỉ lắng nghe tại `127.0.0.1`. Bản [thực hành FIX-04 trên cổng 3004](http://127.0.0.1:3004/) có cả ORDER-02. Bảng dưới ghi các cổng mặc định.
+Dùng trên máy Windows chạy ứng dụng. Các trang chỉ lắng nghe tại `127.0.0.1`. Mở [STOCK-01 trên cổng 3005](http://127.0.0.1:3005/) để thử kho, chốt đơn và cọc. Bản [FIX-04 trên cổng 3004](http://127.0.0.1:3004/) vẫn chạy riêng. Bảng dưới ghi các cổng mặc định.
 
 | Trang | Dùng khi nào | Dữ liệu |
 |---|---|---|
@@ -8,6 +8,26 @@ Dùng trên máy Windows chạy ứng dụng. Các trang chỉ lắng nghe tại
 | [Thực hành](http://127.0.0.1:3001/?phien=101) | Học chốt đơn khi chưa phát LIVE. Có nhãn **THỰC HÀNH · Dữ liệu giả**. | `da_banhang_test.shop_practice`, chỉ dùng khách và tin giả. |
 
 Chủ shop đã thấy bình luận trong một LIVE công khai. Ảnh bàn giao chưa cho biết tỷ lệ thiếu, trùng hoặc độ ổn định lâu dài. [Bằng chứng kiểm thử và giới hạn](docs/KIEM_THU_ORDER_01.md).
+
+## STOCK-01 · Thử kho trong 5 phút
+
+Mở [thực hành kho 3005](http://127.0.0.1:3005/), bấm **Thử quản lý kho**. Mỗi lần bấm tạo shop thử riêng với 3 SKU, 4 tin mẫu, không tạo đơn hoặc thu tiền. Để dùng chung một kho, sao chép **cả URL có `?phien=`** sang tab khác. **Phiên mới** thông thường của cùng shop vẫn dùng chung kho. Chỉ dùng dữ liệu giả.
+
+1. Vào **Kho hàng → Đầu kỳ**. Điền số tốt cho `A01-H-90` là **1**, `A01-H-100` là **2**, `N01` là **3**. Bỏ trống vốn nếu chưa biết. Chọn **Xem đối chiếu → Chốt đầu kỳ**. Kiểm tra khả dụng lần lượt 1, 2 và 3. Chốt chỉ một lần, có thể **Lưu nháp** trước khi chốt.
+2. Đóng kho và chốt nháp hai tin **A01 hồng 90** của hai khách đầu. Mở hai tab cùng URL. Vào **Quản lý đơn**, mỗi tab chọn một khách. Nhập tên giả, điện thoại `0900000011` và địa chỉ mẫu rồi **Lưu thông tin**. Cùng bấm **Xác nhận đơn**. Một đơn giữ bộ cuối, đơn kia báo thiếu 1 và còn nguyên nháp. Hủy đơn được giữ, nhập lý do, xác nhận lại đơn kia. Cọc, in và soạn đều không xuất hàng.
+3. **Bắt đầu soạn → Sẵn sàng giao → Bàn giao hãng**. Nhập mã riêng cho từng bước, chẳng hạn `VD1`, `GH1`, `NH1`, `KT1`. Thử **Giao thất bại → Nhận hàng hoàn → Kiểm hàng hoàn** với 1 đạt, 0 lỗi. Chỉ sau khi kiểm đạt mới bán thêm được 1 bộ. Vào **Kho hàng → Tồn kho**, chọn SKU xem phát sinh. Vào **Thiết lập → Đối chiếu số dư** để kiểm tra.
+4. Bấm lại **Thử quản lý kho** cho ví dụ nhập. Chốt đầu kỳ **0** cho cả ba SKU. Vào **Nhà cung cấp → + Thêm** lưu `NCC1`. Trong **Nhập hàng → + Tạo phiếu**, chọn nhà cung cấp và `A01-H-90`, bấm **+ Thêm dòng**. Thực nhận 10, giá mua 60.000đ, **Xem phân bổ → Xác nhận thực nhận**. Lặp lại với phiếu khác 10 × 80.000đ. Bình quân đạt 70.000đ. Sửa số lượng dòng nháp thành 2, xác nhận và bàn giao. Vốn xuất 140.000đ. Nhập thêm 2 × 100.000đ sẽ còn 20 bộ, bình quân 73.000đ. Nếu hoàn một bộ đạt, còn 21 bộ trị giá 1.530.000đ.
+5. Thử phân bổ riêng với hai dòng 10 × 60.000đ và 4 × 100.000đ. Đặt phí mua 100.001đ, phải trả 1.000.000đ, đã trả 500.000đ. Phí chia 60.001đ và 40.000đ, nợ 500.000đ. Thử phân một món vào **Lỗi** và chỉnh số tốt cho khớp. Hàng lỗi không tăng khả dụng. Chi phí giao cho khách ghi riêng ngoài phí mua. Kho chưa ghi sổ quỹ.
+
+**Tin cần xem lại.** Với “2 nón mây + A01 hồng 90”, số 2 có thể bị hiểu là giá 2.000đ. Bấm vào tin, **Sửa** dòng nón, nhập lượng 2, giữ giá 35.000đ và đánh dấu đã đối chiếu. Tổng đúng 135.000đ. Cú pháp rõ hơn là “N01 x2 + A01 hồng 90”. Chỉ dữ liệu người bán xác nhận mới giữ kho.
+
+### Kiểm kê đầu kỳ và vận hành
+
+- Trước khi chốt kho, ORDER-02 hoạt động như cũ. Ghi mốc theo giờ Việt Nam, tạm dừng phát sinh lúc đếm. Đếm **cả phần đã giữ và soạn còn tại shop** trong hàng tốt. Tách chờ kiểm và lỗi. Với từng đơn cũ, chọn đúng trạng thái. Hàng đã bàn giao hoặc đang hoàn ghi ngoài shop, mỗi nguồn một lần. Chỉ thêm lô ngoài khi chưa đối chiếu bằng đơn. Ghi nợ theo chứng từ. Hàng đã đếm ở mốc không nhập lại bằng phiếu mua cũ.
+- Số thực tế = tốt + chờ kiểm + lỗi. Khả dụng = tốt − giữ. Trống là chưa kiểm, **0** là đã đếm hết. Vốn trống là chưa rõ, vốn 0 chỉ dành cho trường hợp đã xác minh. Không suy tồn hay tiền từ 10 triệu ban đầu. SKU mới cần **Xử lý → Kiểm đếm hàng tốt** trước khi nhận lô đầu tiên. Nếu chưa có hàng, nhập 0 và lý do.
+- Tìm theo mã, tên, màu, size, bí danh hoặc **Màu × size**. Sắp hết là còn 1–2. Ngừng bán SKU cũ nếu đổi biến thể. Sau khi có phát sinh, giữ nguyên mã và thuộc tính. Phiếu đã nhập được điều chỉnh có lý do từ chính phiếu, giữ lịch sử và vốn xuất.
+- Mặc định không tự nhả. **Thiết lập** cho đặt hạn với lượt giữ mới. Đơn quá hạn chưa bàn giao, không có cọc ròng, được nhả khi khởi động, theo chu kỳ 30 giây hoặc lúc thao tác. Chọn **Giữ lại hàng** trước khi soạn hoặc giao. Người bán xử lý đơn đã cọc. Hủy không tự hoàn tiền. Đã giao thành công thì dùng **Khách trả hàng** theo dòng xuất. Mỗi lần nhận hoặc kiểm một phần dùng mã sự kiện riêng.
+- Xem [báo cáo STOCK-01](docs/KIEM_THU_STOCK_01.md) để đối chiếu 20 tình huống, kiểm tra DB và các bước phục hồi. Bản thử chưa kết nối hãng vận chuyển, thu COD hoặc FIN-01.
 
 ## Nghiệm thu FIX-04
 
@@ -155,25 +175,30 @@ notepad.exe .env
 - `PGUSER=shop_app` và `PGPASSWORD` dùng cho ứng dụng, kiểm tra và test. `PGDATABASE=da_banhang` dành cho đơn của shop. `PGTESTDATABASE=da_banhang_test` phải khác đích thật. Bộ test PostgreSQL dùng schema `shop_tests` và tên kênh ngẫu nhiên, tách khỏi `shop_practice`. Không có bước dọn DB.
 - Để bật bán hàng, đặt `SHOP_TIKTOK_ID` thành username của chính shop. Nên điền `SHOP_OWNER_ID` nếu có ID số ổn định của chủ kênh. Khi đã cấu hình, thiếu hoặc sai ID chủ kênh sẽ chặn bán. Để trống `SHOP_TIKTOK_ID` nếu máy chỉ dùng xem thử. Khởi động lại web sau khi sửa.
 
-### Nâng an toàn từ 001 hoặc 002 lên 003
+### Nâng an toàn từ 001, 002 hoặc 003 lên 004
 
-Đợt bàn giao chỉ nâng `shop_tests` và `shop_practice` trong database thử. `shop_live` vẫn ở bản cũ. **Không chạy setup mặc định khi đang bán** vì lệnh không chọn đích sẽ xử lý cả ba schema. Chỉ chuyển máy chủ bán sang bản này sau khi `shop_live` đạt migration 003. Chỉ cần Node 24 và tài khoản ứng dụng để kiểm tra. Vai trò PGADMIN chỉ dùng cho setup.
+Đợt STOCK-01 phục hồi bản sao `shop_tests` 003 vào `da_banhang_stock01_test` và chuẩn bị `shop_practice` mới tại đó. DB thử cũ `da_banhang_test` giữ 003, DB bán `da_banhang.shop_live` giữ 001. Các lệnh sau dùng riêng cửa sổ PowerShell thử và không sửa `.env`. **Không chạy setup mặc định khi đang bán** vì lệnh không chọn đích sẽ xử lý cả ba schema. Chỉ chuyển máy chủ bán sang bản này sau khi `shop_live` đạt migration 004. Chỉ cần Node 24 và tài khoản ứng dụng để kiểm tra. Vai trò PGADMIN chỉ dùng cho setup.
 
 ```powershell
+$env:PGTESTDATABASE = 'da_banhang_stock01_test'
+npm.cmd run db:setup -- --test --practice
 npm.cmd run db:setup -- --test --practice
 npm.cmd run db:check -- --test --practice
+node --test tests/order-fix04.test.js
 npm.cmd test
 npm.cmd run test:pg
 ```
 
-Để chạy lại khi cổng 3004 đã trống, chọn Node 24 trong PowerShell, đặt `$env:PRACTICE_PORT = '3004'` rồi chạy `npm.cmd run practice`. Giữ nguyên các tiến trình đang phục vụ LIVE. Chỉ khởi động lại bản bán hàng sau LIVE và sau khi làm theo hướng dẫn nâng cấp bên dưới.
+Để chạy lại STOCK-01 khi cổng 3005 đã trống, giữ `PGTESTDATABASE` như trên, chọn Node 24 trong PowerShell, đặt `$env:PRACTICE_PORT = '3005'` rồi chạy `npm.cmd run practice`. Giữ nguyên các tiến trình đang phục vụ LIVE. Chỉ khởi động lại bản bán hàng sau LIVE và sau khi làm theo hướng dẫn nâng cấp bên dưới.
 
 **Khi hết LIVE và sẵn sàng chuyển bản bán**
 
 1. Dừng ghi sau khi kết thúc LIVE và đóng đúng tiến trình web bán cũ. Giữ PostgreSQL chạy. Ghi lại phiên bản mã nguồn cũ và số nháp, dòng, SKU, lịch sử, tổng giá trị đang hiệu lực. Trong DBeaver, kiểm tra đúng kết nối local và database theo `PGDATABASE`.
 2. Sao lưu database dự án bằng chức năng Backup của DBeaver với PostgreSQL dạng Custom hoặc `pg_dump -Fc`. Lưu ngoài repo ở thư mục được giới hạn quyền, bảo vệ cả cấu hình cục bộ. Kiểm tra danh sách bằng `pg_restore --list`. Xác minh khả năng phục hồi trong môi trường sao lưu riêng của shop. Giữ dữ liệu bán thật ngoài hệ thống thử.
-3. Trong thư mục dự án, chạy riêng `npm.cmd run db:setup -- --live`, tiếp theo `npm.cmd run db:check -- --live`. Đối chiếu đúng schema, vai trò ứng dụng, migration 003 và các số liệu trước/sau. Khi khớp, chạy `.\start-live.cmd` và tải lại trang bán.
+3. Trong thư mục dự án, chạy riêng `npm.cmd run db:setup -- --live`, tiếp theo `npm.cmd run db:check -- --live`. Đối chiếu đúng schema, vai trò ứng dụng, migration 004 và các số liệu trước/sau. Khi khớp, chạy `.\start-live.cmd` và tải lại trang bán.
 4. Nếu migration lỗi, giao dịch của schema đó được rollback. Kiểm tra phiên bản thực trước khi mở lại bằng mã cũ. Nếu đã nâng và phát hiện lỗi, dừng ghi, sao lưu tiếp bản hiện tại. Phục hồi bản Custom vào một database phục hồi riêng thuộc dự án, giữ nguyên bản gốc, xác minh quyền, đối chiếu mọi thay đổi sau thời điểm sao lưu, nhất là thu và hoàn. Chỉ chuyển cấu hình và mã nguồn sang bản đã đối chiếu. Không hạ phiên bản bằng cách xóa bảng hoặc ghi đè DB đang dùng.
+
+[Migration 004](migrations/004_stock.sql) thêm kho, kiểm tra liên kết đơn và quyền ứng dụng. Nâng cấp chưa tự bật kho. Sau khi đối chiếu số liệu bán, mở **Kho hàng** trước khi kết nối LIVE để kiểm kê đầu kỳ. Tránh chạy đồng thời bản cũ và mới trên cùng schema.
 
 [Migration 003](migrations/003_transfer_keys.sql) chuẩn hóa tên quỹ và mã giao dịch bằng Unicode trên PostgreSQL UTF8 có collation `pg_catalog."unicode"`. Máy thử dùng PostgreSQL 17.9. Khóa bỏ khoảng trắng, đồng nhất chữ hoa thường và dạng gõ tổ hợp, giữ dấu tiếng Việt. Tên quỹ vẫn hiển thị riêng. Chỉ mục duy nhất chặn trùng theo shop, chiều thu hoặc hoàn, khóa quỹ và khóa mã chuyển khoản.
 
@@ -239,6 +264,8 @@ Khi báo lỗi, gửi phiên bản Node và connector, giờ Việt Nam, các b�
 Ứng dụng thử kết nối không cần cấu hình. [Gói npm](https://www.npmjs.com/package/tiktok-live-connector/v/2.6.0) là thư viện không chính thức, có thể phụ thuộc dịch vụ ký Euler Stream. Nếu đã có khóa hợp lệ, có thể đặt biến môi trường **`EULER_API_KEY`** riêng cho tiến trình server trước khi khởi động lại. Thư viện cũng hỗ trợ `SIGN_API_KEY`. Không nhập khóa trên web, không đưa vào tệp dự án hay lịch sử lệnh. Trang xem LIVE không tự chuyển sang dữ liệu giả khi kết nối lỗi. Chỉ lệnh thực hành mới bật nguồn mẫu trên web.
 
 ## Cấu trúc và kiểm thử
+
+- [Kho](lib/stock/) tính giá, khóa số dư, giữ, xuất và kiểm hoàn. [Bảng kho](client/stock-desk.js) dùng chung quyền quản lý đơn, [bảng giao nhận](client/stock.js) gắn với từng đơn. Kiểm thử nằm trong [stock.test.js](tests/stock.test.js) và [stock-browser.test.js](tests/stock-browser.test.js).
 
 - [Bộ nhận diện nhóm](public/groups.js) dùng chung cho trình duyệt và [lớp lưu PostgreSQL](lib/orders/store.js). Bộ này dùng lại quy tắc một món trong `public/rules.js`. [Máy chủ mới](lib/server.js) ưu tiên `client/` trước `public/` để nạp [bảng đơn](client/orders.js), [phiếu nhóm](client/group-editor.js) và [phiếu bổ sung sau xác nhận](client/managed-view.js). Giao diện quản lý gốc được dùng lại qua `/managed-base.js`. Đưa cả hai thư mục khi sao chép dự án. Các tiến trình cũ tiếp tục dùng `public/orders.js` như trước.
 - [Bằng chứng FIX-03](docs/KIEM_THU_ORDER_01.md#order-01-fix-03) ghi các ca nhận diện, kiểm thử giao dịch, hai tab và màn hình nhỏ. Đặt `$env:LIVE_TEST_SCREENSHOTS = '1'` trước khi chạy `npm.cmd test` để lưu ảnh minh họa trong `test-results/` trên máy.

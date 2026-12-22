@@ -19,7 +19,7 @@ async function start() {
   const db = postgresDatabase('test');
   const meta = await db.check();
   assert.equal(meta.schema,'shop_tests');
-  assert.equal(meta.migration,'003');
+  assert.equal(meta.migration,'004');
   const store = createStore(db);
   const { connections, createConnection } = testSource();
   const server = createLiveServer({ createConnection, shop:context.channel, ownerId:'55', store });

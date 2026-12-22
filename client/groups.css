@@ -27,3 +27,26 @@
   .group-line { padding:10px; }
   #order-body .group-line select, #order-body .group-line input:not([type=checkbox]) { font-size:16px; }
 }
+
+#stock-open { white-space:nowrap; background:#ebf6f3; color:#135942; }
+#try-stock { background:#dff3eb; color:#155e4b; }
+#management .stock-order { margin-top:14px; border-left:4px solid #4b9884; }
+.stock-need,.shipment-line { display:flex; align-items:center; gap:8px; justify-content:space-between; flex-wrap:wrap; margin-top:7px; font-size:14px; }
+.stock-need span { color:#56617b; }
+.stock-low { color:#a43c15; }
+.stock-ok { color:#107458; }
+#management .stock-order button { border:1px solid #d4dbe7; margin-right:8px; }
+#management .stock-order .ship-ship { background:#0e755b; color:#fff; }
+.ship-editor,.shipment-line { padding:12px; border-radius:10px; background:#f3f6fa; }
+.shipment-line p,.ship-editor small { width:100%; color:#485571; }
+.ship-editor > * + * { margin-top:10px; }
+.ship-editor small { display:block; }
+@media(max-width:650px) {
+  #practice-bar #try-stock { grid-column:span 2; }
+  .top-inner:has(#stock-open:not([hidden])) {flex-wrap:wrap; padding-block:6px; row-gap:5px;}
+  .tools:has(#stock-open:not([hidden])) {max-width:100%; flex-wrap:wrap;}
+  #management .stock-order {padding:10px;}
+  #management .stock-order button {margin-right:4px;}
+  #management .ship-editor .manage-grid {grid-template-columns:minmax(0,1fr);}
+  #management .stock-need {font-size:13px;}
+}

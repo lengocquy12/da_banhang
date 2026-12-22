@@ -1,5 +1,6 @@
 import {button,field,input,node,option} from './ui.js';
 import {describe,fold,money,shopPrice,searchCatalog} from './rules.js';
+import {availability} from './stock.js';
 import {warning} from './groups.js';
 
 function checkBox(text,cls) {
@@ -132,7 +133,8 @@ export function groupEditor({lines,addButton,submit,guest,customer,initial,state
       const filtered=new Set(searchCatalog(items,search.value));
       for(const v of items) {
         if (v.sku!==selected && !filtered.has(v)) continue;
-        option(sku,attr==='size'?v.size:attr==='màu'?v.color:describe(v)+' · '+money(shopPrice(v)),v.sku);
+        const label=attr==='size'?v.size:attr==='màu'?v.color:describe(v)+' · '+money(shopPrice(v));
+        option(sku,v.inventory?label+' · '+availability(v):label,v.sku);
       }
       sku.value=[...sku.options].some(o=>o.value===selected)?selected:'?';
     }
@@ -188,7 +190,7 @@ export function groupEditor({lines,addButton,submit,guest,customer,initial,state
       const unresolved=!key || (noMatch && !editing);
       edit.hidden=editing;
       name.textContent=v?v.name:temp?'Hàng tạm':source?.matches[0]?.name||source?.raw||'Thêm món';
-      code.textContent=v?[v.sku,v.color,v.size && 'Size '+v.size].filter(Boolean).join(' · '):
+      code.textContent=v?[v.sku,v.color,v.size && 'Size '+v.size,availability(v)].filter(Boolean).join(' · '):
         [source?.code,source?.color,source?.size && 'Size '+source.size,quantityOk && 'Số lượng '+quantity].filter(Boolean).join(' · ');
       code.hidden=!code.textContent;
       amount.hidden=!priceOk || !quantityOk || !key;
