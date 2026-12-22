@@ -1,14 +1,12 @@
 // Cơ sở dữ liệu trong RAM chỉ dùng cho test độc lập. Web không nạp tệp này.
-import { readFileSync } from 'node:fs';
+import { migrations, latest } from '../lib/orders/migrations.js';
 import { createPractice } from '../lib/orders/practice.js';
 
-export async function testDatabase() {
+export async function testDatabase(prepare = true) {
   const { PGlite } = await import('@electric-sql/pglite');
   const db = new PGlite();
   await db.waitReady;
-  const migration = readFileSync(new URL('../migrations/001_drafts.sql', import.meta.url),'utf8');
-  await db.exec(migration);
-  await db.exec(migration);
+  if (prepare) for (const migration of migrations) await db.exec(migration.sql);
   return db;
 }
 
@@ -16,7 +14,7 @@ export async function testPractice() {
   const db = await testDatabase();
   return createPractice({
     target: 'practice',
-    check: async () => ({ migration: '001' }),
+    check: async () => ({ migration: latest }),
     transaction: fn => db.transaction(fn),
     close: () => db.close()
   });

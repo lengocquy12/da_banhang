@@ -1,6 +1,6 @@
-# TikTok LIVE và chốt đơn nháp ORDER-01
+# TikTok LIVE · Chốt nháp, quản lý đơn, cọc và phiếu soạn hàng
 
-Dùng trên máy Windows chạy ứng dụng. Cả hai trang chỉ lắng nghe tại `127.0.0.1`.
+Dùng trên máy Windows chạy ứng dụng. Các trang chỉ lắng nghe tại `127.0.0.1`. Bản [thực hành FIX-03 trên cổng 3003](http://127.0.0.1:3003/) có cả ORDER-02. Bảng dưới ghi các cổng mặc định.
 
 | Trang | Dùng khi nào | Dữ liệu |
 |---|---|---|
@@ -9,9 +9,49 @@ Dùng trên máy Windows chạy ứng dụng. Cả hai trang chỉ lắng nghe t
 
 Chủ shop đã thấy bình luận trong một LIVE công khai. Ảnh bàn giao chưa cho biết tỷ lệ thiếu, trùng hoặc độ ổn định lâu dài. [Bằng chứng kiểm thử và giới hạn](docs/KIEM_THU_ORDER_01.md).
 
+## Thử chốt nhiều món trong một bình luận
+
+Trên [trang thực hành](http://127.0.0.1:3003/), bấm **Phiên mới** rồi **Thử nhiều món** một lần. Web phát 9 tin của 9 khách giả. Nhận tin, bấm vào nội dung hoặc **Xem phiếu** đều giữ 0 đơn cho đến khi bạn bấm lưu. Mỗi dòng dưới đây ghi số tiền riêng của một khách, còn thanh đầu trang cộng cả phiên.
+
+| Khách thử | Thao tác | Kết quả với danh mục gốc |
+|---|---|---|
+| 01 | Bấm **Tạo đơn nháp** ngay tại `A01 hồng 90 + N01` | Một đơn, hai dòng A01-H-90 và N01, tổng 100.000đ |
+| 02 | Kiểm tra số lượng của từng món rồi chốt | 2 bộ và 3 nón, tổng 235.000đ |
+| 04, 05 | Mở phiếu, chọn size 100 cho 04 hoặc 90 cho 05 rồi lưu | Giữ màu hồng, số lượng và giá. Đơn 04 là 100.000đ, đơn 05 là 235.000đ |
+| 06 | Mở phiếu có ba món xen kẽ | A01-H-90, N01, A01-H-100 theo thứ tự khách viết, tổng 165.000đ |
+| 13 | Xử lý riêng `Z99 x2` | N01 tạm tính 35.000đ. Tìm mẫu hoặc nhập tên và giá hàng tạm, vẫn giữ số lượng 2 |
+| 14 | Đối chiếu giá 40k khách ghi cho nón | Giá shop vẫn là 35.000đ. Muốn thay giá, bấm **Sửa**, ghi lý do và xác nhận |
+| 17 | Bấm **Xem yêu cầu**, hỏi lại rồi mới **Chốt tay** | Chọn một size cho A01, N01 vẫn có sẵn |
+| 19 | Xác minh nón được nhắc lại | Chọn **Mua thêm** hoặc **Bỏ qua** ngay trên dòng lặp |
+
+Nếu khách đã có nháp trong phiên, **Thêm vào đơn** ghi cả nhóm vào nháp và hiển thị tiền tăng thêm. Bấm **Sửa** để đổi một dòng, **Bỏ món** để bỏ có xác nhận hoặc **+ Thêm món** để bổ sung. Một lần lưu có 1–20 dòng, 1–999 sản phẩm mỗi dòng. Chưa đủ thông tin thì chỉ tính các món đã rõ. Sau khi kết thúc, bấm **Phiên đã lưu** để xem lại.
+
+Khi tab khác thay đổi giá, kiểm tra dòng được đánh dấu. Nếu hai tab chọn khác nhau cho cùng nguồn, đối chiếu phiếu đang nhập với bản đã lưu. Khi mất phản hồi, giữ nguyên phiếu rồi thử lại. Những câu hỏi, đổi, bỏ, hủy hoặc lựa chọn cần người bán xác minh. Với tên lạ hoặc lời nhắn tự do, luôn đối chiếu bình luận gốc.
+
+## Thử ORDER-02 sau LIVE
+
+Bản 3003 giữ nút **Thử xác nhận và cọc** của [bản ORDER-02 trên cổng 3002](http://127.0.0.1:3002/). Cổng mặc định của bản thực hành vẫn là 3001. Dùng dữ liệu giả, không nhập thông tin người mua thật ở trang thực hành.
+
+1. Bấm **Thử xác nhận và cọc**. Web tạo phiên mới có một nháp, hai dòng gồm 2 × 65.000đ và 1 × 110.000đ. Kiểm tra 3 món, tổng 240.000đ, chưa có cọc.
+2. Bấm **Kết thúc**, xác nhận rồi F5. **Phiên đã lưu** chỉ hiển thị nháp gốc. Bấm **Quản lý đơn phiên này** hoặc **Quản lý đơn** ở đầu trang. Chọn đúng phiên và khách. Khi chưa LIVE, có thể vào thẳng màn hình quản lý của kênh cấu hình trên máy.
+3. Điền tên người nhận giả, số di động Việt Nam giả đủ 10 chữ số và địa chỉ thử. **Lưu thông tin** rồi **Xác nhận đơn**. Có thể lưu dở trước khi xác nhận. Mốc này dùng giao tận nơi. Điện thoại lưu dạng chuỗi, hỗ trợ đầu 0 hoặc +84. Chỉ nhập dữ liệu khách cung cấp riêng khi bán thật.
+4. Bấm **Ghi nhận tiền đã nhận**, nhập `50000`, thời điểm thực nhận theo giờ Việt Nam và tên quỹ. Với tiền mặt, hệ thống tạo mã biên nhận. Nếu chọn chuyển khoản, nhập mã giao dịch mẫu mới. Trong thực hành đánh dấu xác nhận mô phỏng, bấm **Lưu khoản thu**. Danh sách, chi tiết và phiếu đều phải hiện **Còn thu 190.000đ**.
+5. Bấm **Xem trước**, chọn 80 mm hoặc A4, sau đó **In** và **In lại**. Có thể dùng Lưu thành PDF hoặc hủy hộp thoại. Chỉ chọn in thông tin giao hàng nếu thực sự cần. Phiếu nội bộ dùng mã đơn kèm phiên bản. Bản cũ được đánh dấu và yêu cầu xác nhận khi in. Việc mở hộp thoại không xác nhận máy in đã in.
+6. Bấm **Về đơn**, cuộn xuống **Hủy đơn**, nhập lý do và xác nhận. Đơn giữ giá gốc, còn thu 0đ, cần hoàn 50.000đ. **Ghi nhận hoàn tiền** hai lần với 20.000đ rồi 30.000đ trên cùng khoản thu. Kiểm tra số cần hoàn còn 30.000đ rồi 0đ. Đơn hủy dừng soạn và không có phiếu hiệu lực.
+
+### Quy tắc xử lý đơn
+
+- **Sửa hàng** hiển thị giá trước, giá mới và chênh lệch. Gắn SKU cho hàng tạm trước khi xác nhận. Khi nháp thay đổi trong lúc xử lý, kiểm tra cả hai bản rồi bấm **Cập nhật từ nháp** để thay toàn bộ dòng quản lý bằng nháp mới. Liên hệ đã lưu được giữ lại. Nháp và tổng xác nhận tách riêng.
+- Sau xác nhận, điều chỉnh phải có lý do. Đổi hàng đưa đơn về bước chờ soạn. Với bình luận mới của cùng khách trong LIVE, bấm **Quản lý đơn** ngay tại tin, chọn **Thêm món từ bình luận** và xác nhận thay đổi. Đơn cũ, phiếu đã lập và nguồn ban đầu vẫn tra được. Không mở lại đường ghi nháp sau khi kết thúc.
+- Không cộng bù số còn thu với số cần hoàn của khách khác. Có thể thu nhiều lần và hoàn từng phần theo khoản gốc. Mã chuyển khoản được kiểm tra theo shop, tài khoản và chiều giao dịch. Khi thấy cảnh báo tiền mặt trùng, chỉ xác nhận nếu đó là lần nhận hoặc chi khác. Nếu mất phản hồi, giữ phiếu đang nhập và thử lại cùng thao tác.
+- Chỉ ghi nhận tiền đã thực nhận hoặc thực hoàn. Không ghi đè, xóa hoặc dùng hoàn tiền để chữa lỗi nhập liệu. Bản này chưa có bút toán đảo sai sổ. Khi nhập sai, dừng xử lý đơn, giữ chứng từ và đối chiếu. Không có giao dịch ngân hàng, thu hộ, ghi nhận doanh thu, thay đổi vốn hay xuất kho.
+- Mọi tab cục bộ hợp lệ trên máy shop dùng chung quyền, chưa có tài khoản riêng từng nhân viên. Khóa máy khi rời quầy và giữ kín tệp PDF, bản sao lưu. Danh sách chỉ hiện phần cuối số điện thoại. Không ghi thông tin riêng vào lý do chỉnh giá, ghi chú soạn hàng hoặc bình luận. Khi chuyển sang xem kênh khác, máy chủ thu hồi quyền của kết nối đó.
+
+Xem [kết quả ORDER-02](docs/KIEM_THU_ORDER_02.md), [báo cáo FIX-02](docs/KIEM_THU_ORDER_01_FIX_02.md) và [nhật ký dự án](docs/ROADMAP_Shop_Tre_Em.md).
+
 ## Xem lại sau khi LIVE kết thúc
 
-Trên phiên bản FIX-01, chọn **Phiên đã lưu** ở đầu trang sau khi LIVE kết thúc hoặc sau khi tải lại. Có thể mở danh sách ngay từ màn hình ban đầu khi máy đã cấu hình kênh shop. Chọn số phiên để xem giờ Việt Nam, khách, từng SKU, số lượng, đơn giá và giá trị nháp. Các dòng đã bỏ vẫn hiện để đối chiếu và được loại khỏi tổng. Bấm **Tất cả phiên** để quay lại.
+Chọn **Phiên đã lưu** ở đầu trang sau khi LIVE kết thúc hoặc sau khi tải lại. Có thể mở danh sách ngay từ màn hình ban đầu khi máy đã cấu hình kênh shop. Chọn số phiên để xem giờ Việt Nam, khách, từng SKU, số lượng, đơn giá và giá trị nháp. Các dòng đã bỏ vẫn hiện để đối chiếu và được loại khỏi tổng. Bấm **Tất cả phiên** để quay lại.
 
 - Cổng 3000 chỉ cho đọc phiên của kênh cấu hình tại máy. Khi đang xem một kênh công khai, tab đó không có quyền truy vấn đơn bán hàng. Cổng 3001 chỉ hiển thị phiên giả của thực hành.
 - Danh sách gồm các phiên đã có dòng đơn. Nhãn **Đã kết thúc** xuất hiện khi hệ thống đã ghi nhận tín hiệu kết thúc. Phiên lưu trước FIX-01 có thể chưa có nhãn này. Mọi phiên mở từ danh sách đều chỉ đọc.
@@ -36,7 +76,7 @@ Trên phiên bản FIX-01, chọn **Phiên đã lưu** ở đầu trang sau khi 
 
 Chỉ tin được chốt mới có liên kết nguồn trong DB. Danh sách thực hành gần đây nằm trong RAM của tiến trình. Sau khi khởi động lại, mở đúng phòng để xem các đơn và phát lại các mẫu nếu muốn xem tin. Giá LIVE và quy ước nghìn đồng áp dụng theo phòng. Danh mục dùng chung cho các phòng của một kênh trong cùng chế độ. Các đơn nháp chưa ghi nhận doanh thu, tiền cọc hay thay đổi tồn kho.
 
-## Chạy trên Windows 11
+## Chạy trên Windows 11 sau khi đã chuẩn bị đúng schema
 
 Nếu trang đang tắt, dùng hai cửa sổ PowerShell và giữ chúng mở. Dừng từng tiến trình bằng **Ctrl+C**.
 
@@ -76,7 +116,7 @@ npm.cmd test
 
 ### PostgreSQL local và DBeaver
 
-Máy bàn giao đã khởi tạo PostgreSQL 17.9. Chỉ cần `npm.cmd run db:check` để kiểm tra lại. LIVE-01 xem thử hoạt động cả khi PostgreSQL tắt. Không cần Docker hoặc mở cổng mạng.
+Máy bàn giao dùng PostgreSQL 17.9. Kiểm tra đích thử bằng `npm.cmd run db:check -- --test --practice`. LIVE-01 xem thử hoạt động cả khi PostgreSQL tắt. Không cần Docker hoặc mở cổng mạng.
 
 Khi thiết lập máy mới, dùng [mẫu cấu hình](config/local.env.example) và lưu `.env` ở gốc. Chỉ tạo file khi chưa tồn tại. Chỉnh bằng trình soạn thảo tại máy, không đưa mật khẩu vào lệnh, Git hay thư mục `public`.
 
@@ -92,16 +132,27 @@ notepad.exe .env
 - `PGUSER=shop_app` và `PGPASSWORD` dùng cho ứng dụng, kiểm tra và test. `PGDATABASE=da_banhang` dành cho đơn của shop. `PGTESTDATABASE=da_banhang_test` phải khác đích thật. Bộ test PostgreSQL dùng schema `shop_tests` và tên kênh ngẫu nhiên, tách khỏi `shop_practice`. Không có bước dọn DB.
 - Để bật bán hàng, đặt `SHOP_TIKTOK_ID` thành username của chính shop. Nên điền `SHOP_OWNER_ID` nếu có ID số ổn định của chủ kênh. Khi đã cấu hình, thiếu hoặc sai ID chủ kênh sẽ chặn bán. Để trống `SHOP_TIKTOK_ID` nếu máy chỉ dùng xem thử. Khởi động lại web sau khi sửa.
 
+### Nâng từ 001 lên 002 an toàn
+
+Đợt bàn giao chỉ nâng `shop_tests` và `shop_practice` trong database thử. `shop_live` vẫn ở bản cũ. **Không chạy setup mặc định khi đang bán** vì lệnh không chọn đích sẽ xử lý cả ba schema. Không chạy bản server bán mới trên schema 001. Chỉ cần Node 24 và tài khoản ứng dụng để kiểm tra. Vai trò PGADMIN chỉ dùng cho setup.
+
 ```powershell
-npm.cmd run db:setup
-npm.cmd run db:check
+npm.cmd run db:setup -- --test --practice
 npm.cmd run db:check -- --test --practice
+npm.cmd test
 npm.cmd run test:pg
 ```
 
-Chạy riêng bộ hồi quy bằng `node --test tests/order01-fix01.test.js`. Lệnh `npm.cmd test` đã gồm các ca đó. Lệnh `npm.cmd run test:pg` dùng PostgreSQL thật với kênh và tin giả trong `shop_tests`. FIX-01 tiếp tục dùng migration 001.
+Để chạy lại khi cổng 3003 đã trống, chọn Node 24 trong PowerShell, đặt `$env:PRACTICE_PORT = '3003'` rồi chạy `npm.cmd run practice`. Giữ nguyên các tiến trình đang phục vụ LIVE. Chỉ khởi động lại bản bán hàng sau LIVE và sau khi làm theo hướng dẫn nâng cấp bên dưới.
 
-`db:setup` tạo role ứng dụng nếu thiếu, giữ mật khẩu đã có, tạo hai database, ba schema và chạy [migration 001](migrations/001_drafts.sql) theo giao dịch cho từng schema. Có thể chạy lại và chọn đích bằng `-- --live`, `-- --practice` hoặc `-- --test`. Role ứng dụng chỉ cần quyền dùng schema, bảng và sequence tương ứng. `db:check` hiển thị máy, cổng, database, role, phiên bản và migration. Trong DBeaver, chọn đúng database rồi xem schema tương ứng và chạy truy vấn sau để đối chiếu.
+**Khi hết LIVE và sẵn sàng chuyển bản bán**
+
+1. Dừng ghi sau khi kết thúc LIVE và đóng đúng tiến trình web bán cũ. Giữ PostgreSQL chạy. Ghi lại phiên bản mã nguồn cũ và số nháp, dòng, SKU, lịch sử, tổng giá trị đang hiệu lực. Trong DBeaver, kiểm tra đúng kết nối local và database theo `PGDATABASE`.
+2. Sao lưu database dự án bằng chức năng Backup của DBeaver với PostgreSQL dạng Custom hoặc `pg_dump -Fc`. Lưu ngoài repo ở thư mục được giới hạn quyền, bảo vệ cả cấu hình cục bộ. Kiểm tra danh sách bằng `pg_restore --list`. Xác minh khả năng phục hồi trong môi trường sao lưu riêng của shop. Giữ dữ liệu bán thật ngoài hệ thống thử.
+3. Trong thư mục dự án, chạy riêng `npm.cmd run db:setup -- --live`, tiếp theo `npm.cmd run db:check -- --live`. Đối chiếu đúng schema, vai trò ứng dụng, migration 002 và các số liệu trước/sau. Khi khớp, chạy `.\start-live.cmd` và tải lại trang bán.
+4. Nếu migration lỗi, giao dịch của schema đó được rollback. Kiểm tra phiên bản thực trước khi mở lại bằng mã cũ. Nếu đã nâng và phát hiện lỗi, dừng ghi, sao lưu tiếp bản hiện tại. Phục hồi bản Custom vào một database phục hồi riêng thuộc dự án, giữ nguyên bản gốc, xác minh quyền, đối chiếu mọi thay đổi sau thời điểm sao lưu, nhất là thu và hoàn. Chỉ chuyển cấu hình và mã nguồn sang bản đã đối chiếu. Không hạ phiên bản bằng cách xóa bảng hoặc ghi đè DB đang dùng.
+
+[Migration 001](migrations/001_drafts.sql) được giữ nguyên. [Migration 002](migrations/002_managed.sql) thêm đơn, nguồn, dòng theo phiên bản, liên hệ, khoản thu và hoàn, phiếu và nhật ký. Không tự chuyển nháp cũ thành đơn xác nhận. `db:check` kiểm tra phiên bản, cột, khóa, chỉ mục, khóa ghi nháp và quyền bảng, sequence. Bộ tích hợp chỉ ghi dữ liệu giả vào `shop_tests` với kênh riêng. Không dọn dữ liệu cũ. Trong DBeaver có thể xác minh kết nối bằng truy vấn sau.
 
 ```sql
 SELECT current_database(), current_user, inet_server_addr(),
@@ -161,6 +212,9 @@ Khi báo lỗi, gửi phiên bản Node và connector, giờ Việt Nam, các b�
 Ứng dụng thử kết nối không cần cấu hình. [Gói npm](https://www.npmjs.com/package/tiktok-live-connector/v/2.6.0) là thư viện không chính thức, có thể phụ thuộc dịch vụ ký Euler Stream. Nếu đã có khóa hợp lệ, có thể đặt biến môi trường **`EULER_API_KEY`** riêng cho tiến trình server trước khi khởi động lại. Thư viện cũng hỗ trợ `SIGN_API_KEY`. Không nhập khóa trên web, không đưa vào tệp dự án hay lịch sử lệnh. Trang xem LIVE không tự chuyển sang dữ liệu giả khi kết nối lỗi. Chỉ lệnh thực hành mới bật nguồn mẫu trên web.
 
 ## Cấu trúc và kiểm thử
+
+- [Bộ nhận diện nhóm](public/groups.js) dùng chung cho trình duyệt và [lớp lưu PostgreSQL](lib/orders/store.js). Bộ này dùng lại quy tắc một món trong `public/rules.js`. [Máy chủ mới](lib/server.js) ưu tiên `client/` trước `public/` để nạp [bảng đơn](client/orders.js), [phiếu nhóm](client/group-editor.js) và giao diện nhóm. Đưa cả hai thư mục khi sao chép dự án. Các tiến trình cũ tiếp tục dùng `public/orders.js` như trước.
+- [Bằng chứng FIX-03](docs/KIEM_THU_ORDER_01.md#order-01-fix-03) ghi các ca nhận diện, kiểm thử giao dịch, hai tab và màn hình nhỏ. Đặt `$env:LIVE_TEST_SCREENSHOTS = '1'` trước khi chạy `npm.cmd test` để lưu ảnh minh họa trong `test-results/` trên máy.
 
 - `server.js` và `lib/server.js` phục vụ trang và Socket.IO trong cùng tiến trình trên loopback. WebSocket chỉ nhận đúng nguồn. Mỗi tab có một phiên riêng.
 - `lib/connector.js` bọc `TikTokLiveConnection` từ export chính ESM. Bản 2.6.0 dùng `WebcastEvent.CHAT`, `content`, `user.displayId`, `user.id`, `common.msgId`, `common.roomId` và `common.createTime` theo protobuf v3. Đăng ký sự kiện trước `connect()`, dùng `processInitialData: false` để hạn chế phát lại và gọi `disconnect()` khi dừng. Lần thử mới luôn dò phòng bằng username.

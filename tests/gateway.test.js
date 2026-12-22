@@ -28,6 +28,36 @@ async function setup(t, store) {
   return { start, command, socket, connections };
 }
 
+test('13 • thu hồi quản lý khi xem kênh khác, chặn token cũ và cả phản hồi về muộn',async t=>{
+  const waiting=Promise.withResolvers(), triggered=Promise.withResolvers();
+  const {start,socket}=await setup(t,{
+    async managedRooms(channel) { assert.equal(channel,'shop'); return []; },
+    async managedDetail(context) { triggered.resolve(); return waiting.promise; },
+    async open(){ return {orders:[],revision:0}; }
+  });
+  const ask=data=>socket.timeout(2000).emitWithAck('manager:request',data);
+  const {token}=await ask({op:'access'});
+  assert.ok(token);
+  assert.equal((await ask({op:'rooms',token})).ok,true);
+  for(const bad of [{channel:'other'},{practice:true},{op:'scenario'},{token:'old'}]){
+    assert.equal((await ask({op:'rooms',token,...bad})).ok,false);
+  }
+  const pending=ask({op:'detail',roomId:'101',customer:'u:1',token});
+  await triggered.promise;
+  await start('view','other');
+  waiting.resolve({contact:'private'});
+  const late=await pending;
+  assert.equal(late.ok,false);
+  assert.ok(!JSON.stringify(late).includes('private'));
+  assert.equal((await ask({op:'access'})).ok,false);
+  const sale=await start();
+  assert.equal((await ask({op:'rooms',token})).ok,false);
+  assert.equal((await ask({op:'rooms',token:sale.token})).ok,false);
+  const newAccess=await ask({op:'access'});
+  assert.ok(newAccess.token);
+  assert.notEqual(newAccess.token,token);
+});
+
 test('Bán • xác thực chế độ, chủ kênh và phòng, cấm tin thừa và token cũ', { timeout: 10000 }, async t => {
   const writes = [];
   const { start, command, socket, connections } = await setup(t, {

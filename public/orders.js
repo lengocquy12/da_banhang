@@ -10,7 +10,7 @@ const title = customer => [customerNo(customer.number), customer.nickname || cus
 const actionNames = { save: 'Chốt nháp', edit: 'Sửa dòng', remove: 'Bỏ dòng', restore: 'Khôi phục',
   append: 'Thêm món', attach: 'Gắn SKU', catalog: 'Sửa danh mục', price: 'Giá LIVE', settings: 'Quy ước giá' };
 
-export function orderPanel(socket) {
+export function orderPanel(socket,manage) {
   const drawer = $('#drawer');
   const body = $('#order-body');
   const actions = $('#drawer-actions');
@@ -194,6 +194,17 @@ export function orderPanel(socket) {
     const who = button(number, () => customerView(chat), 'customer-code');
     li.querySelector('.meta').prepend(who);
     const action = node('div','','order-action');
+    if (order?.managed && order.managed!=='draft' && !ended) {
+      const openManaged=()=>{
+        socket.emit('order:pin',{token,key:chat.key});
+        manage(scope.split(':').at(-1),customer,!processed && order.managed==='confirmed'?chat:null);
+      };
+      action.append(node('span',order.managed==='cancelled'?'Đã hủy':'Đã xác nhận','suggestion'),
+        button('Quản lý đơn',openManaged,'small quick'));
+      li.querySelector('.message').append(action);
+      li.onclick=openManaged;
+      return;
+    }
     if (ended) {
       li.onclick = null;
       if (processed) action.append(button('Xem đơn',()=>showOrder(customer)));
@@ -296,6 +307,7 @@ export function orderPanel(socket) {
     if (!order) return listOrders(reveal);
     selected = order;
     pane('order',reveal);
+    const locked=order.managed && order.managed!=='draft';
     const name = node('div','','order-name');
     name.append(node('h3',title(order)),node('b',money(order.total)));
     body.append(name, node('p', order.username ? '@' + order.username : 'Khách tạm','muted'));
@@ -316,12 +328,13 @@ export function orderPanel(socket) {
         if (!line.sku) controls.append(button('Gắn SKU',() => editLine(order,line,true)));
         controls.append(button('Bỏ dòng',toggle,'remove-line small'));
       } else controls.append(button('Khôi phục',toggle,'restore-line small'));
-      if (!ended) card.append(controls);
+      if (!ended && !locked) card.append(controls);
       body.append(card);
     }
     messages(customer);
     const back = button('Tất cả đơn',() => listOrders());
-    if (ended) footer(back);
+    if (locked) footer(back,button('Quản lý đơn',()=>manage(scope.split(':').at(-1),customer),'small accent'));
+    else if (ended) footer(back);
     else footer(back,button('+ Thêm món',() => compose(null,order),'small accent'));
   }
 

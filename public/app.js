@@ -4,6 +4,7 @@ import { receive, resetFeed, timeOf } from './feed.js';
 import { trace, track } from './trace.js';
 import { orderPanel } from './orders.js';
 import { archivePanel } from './archive.js';
+import { management } from './management.js';
 
 const $ = selector => document.querySelector(selector);
 const input = $('#username');
@@ -11,8 +12,9 @@ const submit = $('#submit');
 const diagnostics = $('#diagnostics');
 const room = new URLSearchParams(location.search).get('phien') || '101';
 const socket = io({ transports: ['websocket'], autoConnect: false, auth: { room } });
-const orders = orderPanel(socket);
-const archive = archivePanel(socket);
+const manager = management(socket,()=>!wantLive || training || activeMode==='sale');
+const orders = orderPanel(socket,manager.open);
+const archive = archivePanel(socket,manager.open);
 track(socket);
 let training = false;
 let activeMode = 'view';
@@ -92,7 +94,7 @@ function render() {
   $('#notice').dataset.error = String(phase === 'error');
   $('#notice').textContent = hints.join(' ');
   $('#practice-room').textContent = phase === 'connected' ? 'Phòng ' + roomId : label;
-  for (const button of document.querySelectorAll('#practice-bar button:not(#fresh)')) button.disabled = !waitingForPractice();
+  for (const button of document.querySelectorAll('#practice-bar button:not(#fresh,#try-manage)')) button.disabled = !waitingForPractice();
 
   const waiting = phase === 'connected';
   $('#empty-title').textContent = waiting ? 'Đang chờ bình luận mới' : 'Chưa có bình luận';
@@ -112,6 +114,7 @@ function render() {
 function waitingForPractice() { return training && phase === 'connected'; }
 
 function start() {
+  if (!training && activeMode!=='sale') manager.clear();
   if (!training) archive.enable(false);
   orders.pause();
   refused = false;
@@ -134,6 +137,7 @@ $('#connect-form').addEventListener('submit', event => {
   inputError();
   const mode = $('#sale').checked ? 'sale' : 'view';
   if (candidate !== channel || activeMode !== mode) {
+    manager.clear();
     channel = candidate;
     activeMode = mode;
     resetFeed(channel);

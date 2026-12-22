@@ -17,10 +17,16 @@ function phrase(text, value) {
 function intentOf(text, original) {
   const words = text.replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
   if (/\bhuy\b/.test(words)) return 'Hủy';
+  // Sau khi bỏ dấu, “bỏ” dễ bị đọc thành đơn vị “bộ”. Xét cả chữ gốc.
+  const tokens = original.normalize('NFC').toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  if (tokens.includes('bỏ')) return 'Từ chối';
+  if (tokens.some((word,i) => word === 'bo' && (!/^\d+$/.test(tokens[i-1]) || /^(size|sz)$/.test(tokens[i-2])) &&
+      (!tokens[i+1] || /^(giup|dum|nha|nhe|di|cho|ra|luon)$/.test(fold(tokens[i+1]))))) return 'Từ chối';
   if (/\b(?:khong|ko|k|kh|chua|thoi|khoi|dung|bo)\s+(?:muon\s+)?(?:lay|mua|chot|dat|gui|nhan|giu)\b|\b(?:bo qua|thoi khong|khong can|ko can|khong nua|thoi nha)\b/.test(words)) return 'Từ chối';
   if (/\bdoi\b/.test(words)) return 'Đổi';
   if (/\b(?:hoac|hay|hay la)\b/.test(words)) return 'Lựa chọn';
   if (/[?？]/.test(original) ||
+      /\bgia\b(?!\s*\d)/.test(words) ||
       /\b(?:bao nhieu|bao tien|gia (?:nhieu|sao|nao|may)|nhieu (?:tien|vay)|bn|bnhiu|xin gia|hoi gia|tu van|con hang|het hang|cho hoi|co ban)\b/.test(words) ||
       /\b(?:khong|ko|k|kh)(?:\s+(?:a|vay|nhi|shop|chi|em|nha|ban|ha|ah))*$/.test(words) ||
       /\b(?:con|duoc|vua|co|hop)\b.*\b(?:ko|k|khong|kh)\b/.test(words)) return 'Hỏi';
@@ -67,19 +73,36 @@ function variantHits(text, all) {
 }
 
 // Ghép theo thứ tự khách viết. Không lấy tích tất cả màu với tất cả size.
-function variantLines(all, hits, quantities, text) {
+function variantLines(all, hits, quantities, text, parts) {
   const {colors,sizes} = hits;
   const count = Math.max(colors.length,sizes.length);
   const each = /\bmoi (?:loai|mau|size|sz|thu)\b/.test(text);
   const anchors = sizes.length === count ? sizes : colors;
+  // Mốc vị trí tính trên cùng chuỗi đã chuẩn hóa như khi tìm size và số lượng.
+  const groups = [];
+  for (const part of parts) {
+    const group = { firstItem: Infinity, firstQty: Infinity };
+    for (let i = 0; i <= part.length; i++) groups.push(group);
+  }
+  for (const {index} of anchors) groups[index].firstItem = Math.min(groups[index].firstItem,index);
+  for (const {index} of quantities) groups[index].firstQty = Math.min(groups[index].firstQty,index);
   const counts = Array(count).fill(1);
+  const assigned = new Set();
+  let before = -1;
   for (const q of quantities) {
     const value = Number(q[1] ?? q[2] ?? q[3]);
     if (each && quantities.length === 1) counts.fill(value);
     else {
-      const before = anchors.findLastIndex(hit=>hit.index < q.index);
-      const index = q[2] && before < count - 1 ? before + 1 : Math.max(0,before);
-      counts[index] = value;
+      const group = groups[q.index];
+      while (before + 1 < count && anchors[before+1].index < q.index) before++;
+      const after = before + 1;
+      const localBefore = before >= 0 && groups[anchors[before].index] === group;
+      const localAfter = after < count && groups[anchors[after].index] === group;
+      const prefix = q[2] && group.firstQty < group.firstItem;
+      const index = localAfter && (!localBefore || prefix) ? after : Math.max(0,before);
+      // Nếu một size có hai chỉ dẫn khác nhau, để trống và yêu cầu nhập lại.
+      counts[index] = assigned.has(index) ? null : value;
+      assigned.add(index);
     }
   }
   return Array.from({length:count},(_,i)=>{
@@ -93,7 +116,9 @@ function variantLines(all, hits, quantities, text) {
 }
 
 export function analyze(original, { catalog = [], thousands = true } = {}) {
-  const text = fold(original.replace(/\bhông\b/giu,'không')).replace(/[,;+/!?():]|[.](?!\d)/g,' ').replace(/\s+/g,' ').trim();
+  const parts = fold(original.replace(/\bhông\b/giu,'không')).split(/[,;+/]+/)
+    .map(s => s.replace(/[!?():]|[.](?!\d)/g,' ').replace(/\s+/g,' ').trim()).filter(Boolean);
+  const text = parts.join(' ');
   const intent = intentOf(text,original);
   const active = catalog.filter(v => v.active);
   const byCode = active.filter(v => phrase(text, v.code) || phrase(text, v.sku));
@@ -117,13 +142,13 @@ export function analyze(original, { catalog = [], thousands = true } = {}) {
   const qty = quantities[0];
   const quantity = qty ? Number(qty[1] ?? qty[2] ?? qty[3]) : 1;
   const badQty = quantity < 1 || quantity > 999 || quantities.length > 1;
-  if (!badQty) result.quantity = quantity;
+  result.quantity = badQty ? '' : quantity;
   const blank = part => ' '.repeat(part.length);
   const remaining = text.replace(quantityPattern,blank).replace(/\d+\s*kg\b/g, blank);
   const hits = variantHits(remaining,all);
   if (hits.sizes.length > 1 || hits.colors.length > 1) {
     result.intent = 'Nhiều món';
-    result.lines = variantLines(all,hits,quantities,text);
+    result.lines = variantLines(all,hits,quantities,text,parts);
     result.note = 'Kiểm tra ' + result.lines.length + ' biến thể';
     return result;
   }

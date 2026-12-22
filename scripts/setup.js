@@ -1,8 +1,7 @@
 import pg from 'pg';
-import { readFileSync } from 'node:fs';
-import { ConfigError, dbNotice, inspect, loadConfig, localOptions, migrationStatus, postgresDatabase } from '../lib/orders/database.js';
+import { migrations, latest, grantApplication, migrationStatus } from '../lib/orders/migrations.js';
+import { ConfigError, dbNotice, inspect, loadConfig, localOptions, postgresDatabase } from '../lib/orders/database.js';
 
-const migration = readFileSync(new URL('../migrations/001_drafts.sql', import.meta.url),'utf8');
 const env = loadConfig(true);
 const ident = pg.escapeIdentifier;
 const flags = process.argv.slice(2);
@@ -58,16 +57,14 @@ async function migrate(client, opts) {
   try {
     await client.query('CREATE SCHEMA IF NOT EXISTS ' + schema);
     await client.query('SET LOCAL search_path TO ' + schema);
-    await client.query(migration);
-    if (await migrationStatus(client,opts.schema) !== '001') throw new ConfigError('Thiếu bảng sau migration.');
+    await client.query("SET LOCAL lock_timeout='3s'");
+    for (const migration of migrations) await client.query(migration.sql);
     await client.query(`GRANT CONNECT ON DATABASE ` + ident(opts.database) + ' TO ' + user);
     await client.query(`GRANT USAGE ON SCHEMA ` + schema + ' TO ' + user);
-    // Giới hạn quyền DML vào đúng các bảng do migration của dự án quản lý.
-    const tables = [...migration.matchAll(/CREATE TABLE IF NOT EXISTS (draft_\w+)/g)]
-      .map(match => match[1]).filter(name => name !== 'draft_migrations').map(ident);
-    await client.query('GRANT SELECT ON draft_migrations TO ' + user);
-    await client.query('GRANT SELECT, INSERT, UPDATE, DELETE ON ' + tables.join(',') + ' TO ' + user);
-    await client.query('GRANT USAGE, SELECT ON SEQUENCE draft_lines_id_seq TO ' + user);
+    await grantApplication(client,opts.user);
+    if (await migrationStatus(client,opts.schema,opts.user) !== latest) {
+      throw new ConfigError('Cấu trúc, phiên bản hoặc quyền sau nâng cấp chưa đầy đủ.');
+    }
     await client.query('COMMIT');
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
@@ -91,6 +88,7 @@ try {
     const db = postgresDatabase(opts.target,env);
     try {
       const info = await db.check();
+      if (info.migration !== latest) throw new ConfigError('Cần kiểm tra lại quyền ứng dụng.');
       console.log(info.database_name, info.schema, '· migration',info.migration,'·',info.role_name);
     } finally { await db.close(); }
   }

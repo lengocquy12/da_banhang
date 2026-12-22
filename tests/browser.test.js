@@ -311,9 +311,34 @@ test('Chrome • chẩn đoán mặc định tắt, hai bộ 7 tin, hai tab ch�
   const row = p => p.locator('#chat-list li').filter({ hasText: 'A01 hồng 90 x2' }).first();
   const quick = p => row(p).getByRole('button',{name:'Tạo đơn nháp'});
   await quick(other).waitFor();
-  await Promise.all([quick(other).click(), quick(page).click()]);
-  await textIs('#value','130.000đ');
-  await row(other).getByText('Đã chốt nháp').waitFor();
+  // Chờ cả hai yêu cầu đến server trước khi trả kết quả. Nếu không, tab nhanh
+  // có thể làm mất nút ở tab kia trước khi trình duyệt kịp gửi thao tác.
+  const write = training.store.write.bind(training.store);
+  const gate = Promise.withResolvers();
+  const requests = [], replies = [];
+  training.store.write = async (...args) => {
+    const request = args[1];
+    if (request.op !== 'save') return write(...args);
+    requests.push(request);
+    if (requests.length === 2) gate.resolve();
+    await gate.promise;
+    const result = await write(...args);
+    replies.push(result.duplicate);
+    return result;
+  };
+  try {
+    await Promise.all([quick(other).click(), quick(page).click()]);
+    await textIs('#value','130.000đ');
+    await row(other).getByText('Đã chốt nháp').waitFor();
+    for (let i = 0; i < 100 && replies.length < 2; i++) await delay(20);
+    assert.equal(requests.length,2);
+    assert.notEqual(requests[0].id,requests[1].id);
+    assert.equal(requests[0].data.key,requests[1].data.key);
+    assert.deepEqual(replies.sort(),[false,true]);
+  } finally {
+    gate.resolve();
+    training.store.write = write;
+  }
   await page.locator('#chat-list li').filter({hasText:'N01 35k'}).first().getByText('Thêm vào đơn').click();
   await textIs('#value','165.000đ');
   await textIs('#items','3');
@@ -499,4 +524,93 @@ test('FIX thực hành • tin khó, chốt hai size và kết thúc đồng th�
     await textIs('#value','0đ');
     await fits(page);
     await other.close();
+});
+test('FIX-03 • Mẹ Na, mở phiếu không ghi, chốt cả hai bằng một lần bấm',options,async t=>{
+  const {page,textIs}=await startPage(t,1366,812,await createPractice());
+  await page.click('#play-examples');
+  await textIs('#count','14');
+  const row=page.locator('#chat-list li').filter({hasText:'A01 hồng 90 + N01'});
+  await row.locator('.comment').click();
+  const lines=await page.locator('.line-sku').evaluateAll(nodes=>nodes.map(n=>n.value));
+  assert.deepEqual({lines,hint:await row.locator('.suggestion').textContent().then(s=>/A01.*N01.*100\.000đ/.test(s))},
+    {lines:['A01-H-90','N01'],hint:true});
+  await textIs('#value','0đ');
+  await row.getByRole('button',{name:'Tạo đơn nháp'}).click();
+  await textIs('#value','100.000đ');
+  await textIs('#items','2');
+  await textIs('#order-count','1');
+});
+
+test('FIX-03 • Thử nhiều món, 9 khách riêng, xử lý giá, lựa chọn, lặp và chủ động sửa phiếu',
+  {...options,timeout:60000},async t=>{
+  const training=await createPractice(), {page,textIs,screenshot}=await startPage(t,1366,812,training);
+  page.on('dialog',d=>d.accept());
+  const row=id=>page.locator('#chat-list li').filter({hasText:'Khách thử '+id});
+  const open=id=>row(id).locator('.comment').click();
+  await page.click('#play-multi');
+  await textIs('#count','9');
+  await textIs('#value','0đ');
+  assert.equal(new Set(await page.locator('#chat-list .customer-code').allTextContents()).size,9);
+  await open('01');
+  await screenshot('fix03-thuc-hanh');
+  await open('04');
+  assert.match(await page.textContent('.group-line .attention'),/Còn thiếu size A01/);
+  await page.selectOption('.line-sku:visible','A01-H-100');
+  assert.match(await page.textContent('.group-total'),/100\.000đ/);
+  await page.click('#save-draft');
+  await textIs('#value','100.000đ');
+  await open('14');
+  assert.equal(await page.locator('.accept-price:visible').count(),1);
+  assert.equal(await page.isDisabled('#save-draft'),true);
+  await page.check('.accept-price:visible');
+  await page.click('#save-draft');
+  await textIs('#value','200.000đ');
+  await row('17').getByRole('button',{name:'Xem yêu cầu'}).click();
+  assert.equal(await page.locator('#save-draft').count(),0);
+  await page.getByRole('button',{name:'Chốt tay'}).click();
+  assert.equal(await page.locator('.line-sku').nth(1).inputValue(),'N01');
+  assert.equal(await page.locator('.line-sku').first().inputValue(),'?');
+  await open('19');
+  assert.equal(await page.locator('.line-more:visible').count(),1);
+  assert.equal(await page.isDisabled('#save-draft'),true);
+  await page.check('.line-more:visible');
+  await page.click('#save-draft');
+  await textIs('#value','270.000đ');
+  await open('01');
+  await page.locator('.discard-line').first().click();
+  await page.click('.edit-group');
+  await page.fill('.line-quantity:visible','2');
+  await page.fill('.line-price:visible','34000');
+  await page.check('.confirm-price:visible');
+  await page.fill('.price-reason:visible','Giá thử');
+  await page.click('#add-line');
+  await page.locator('.line-sku').last().selectOption('A01-H-90');
+  assert.equal(await page.locator('.line-quantity').first().inputValue(),'2');
+  await page.click('#save-draft');
+  await textIs('#value','403.000đ');
+  await page.reload();
+  await textIs('#value','403.000đ');
+  await textIs('#order-count','4');
+});
+test('FIX-03 • lỗi sau giao dịch, thử lại ca 02 giữ khóa và cả nhóm',options,async t=>{
+  const training=await createPractice(),requests=[];
+  const write=training.store.write.bind(training.store);
+  training.store.write=async(...args)=>{
+    requests.push(args[1]);
+    const result=await write(...args);
+    if(requests.length===1) throw new Error('Mất phản hồi thử');
+    return result;
+  };
+  const {page,textIs}=await startPage(t,1366,812,training);
+  await page.click('#play-multi');
+  await page.locator('#chat-list li').filter({hasText:'Khách thử 02'}).locator('.quick').click();
+  await page.waitForSelector('#draft-error:visible');
+  assert.deepEqual(await page.locator('.line-sku').evaluateAll(nodes=>nodes.map(n=>n.value)),['A01-H-90','N01']);
+  await page.click('#save-draft');
+  await textIs('#value','235.000đ');
+  assert.equal(requests.length,2);
+  assert.deepEqual(requests[1],requests[0]);
+  const saved=await training.store.open({channel:'shop_tap',roomId:'101'});
+  assert.equal(saved.events.length,1);
+  assert.equal(saved.orders[0].lines.length,2);
 });

@@ -8,6 +8,8 @@
   <link rel="icon" href="/mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/orders.css">
+  <link rel="stylesheet" href="/management.css">
+  <link rel="stylesheet" href="/print.css">
   <script type="module" src="/app.js"></script>
 </head>
 <body>
@@ -20,6 +22,10 @@
       </div>
       <div class="tools">
         <div id="web-indicator" class="web"><i class="dot"></i><span id="web-label">Đang kết nối web</span></div>
+        <button type="button" id="manage-open" class="small accent" hidden aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="17" rx="3"/><path d="M9 2v4m6-4v4M8 11h8m-8 5h5"/></svg>
+          Quản lý đơn
+        </button>
         <button type="button" id="archive-open" class="small" hidden aria-haspopup="dialog">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v4H3zM5 8v12h14V8M10 12h4"/></svg>
           Phiên đã lưu
@@ -106,6 +112,7 @@
       <button id="play-unique" class="small">Đổi ID lượt 3</button>
       <button id="play-examples" class="small accent">Phát mẫu A–D</button>
       <button id="play-review" class="small">Thử tin khó</button>
+      <button id="try-manage" class="small" hidden>Thử xác nhận và cọc</button>
       <button class="small" id="fresh">Phiên mới</button>
     </section>
     <div id="order-status" role="alert" hidden><span></span><button id="refresh-orders" class="small">Tải lại đơn</button></div>
@@ -204,5 +211,17 @@
       </form>
     </div>
   </dialog>
+  <dialog id="management" aria-labelledby="manage-title">
+    <div class="manage-head">
+      <button type="button" id="manage-back" hidden>‹ Danh sách</button>
+      <h2 id="manage-title">Quản lý đơn</h2>
+      <span id="manage-mode"></span>
+      <button type="button" id="manage-close" aria-label="Đóng quản lý đơn">×</button>
+    </div>
+    <div id="manage-alert" role="status" hidden></div>
+    <div id="manage-body"></div>
+    <div id="manage-actions" hidden></div>
+  </dialog>
+  <div id="print-sheet"></div>
 </body>
 </html>

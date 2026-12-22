@@ -1,0 +1,19 @@
+.group-head, .group-repeat { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.group-head strong { flex:1; min-width:80px; font-size:15px; }
+.group-head button, .group-repeat button { font-size:13px; padding:6px 9px; }
+.group-line .group-amount { font-weight:650; font-variant-numeric:tabular-nums; }
+.group-line.needs-review { border-color:#e6b765; background:#fffaf0; }
+.group-line .attention { font-size:14px; line-height:1.4; color:#924610; }
+.group-line .group-repeat { border-top:1px solid #e6b765; color:#85461b; }
+.group-line .group-repeat .check { margin-right:auto; }
+.group-line .pair > :only-child, .group-line .pair > [hidden] + label { grid-column:1 / -1; }
+.group-total { background:#edf7f3; color:#146148; font-size:15px; font-weight:700; line-height:1.5; margin:10px 0; padding:12px; border-radius:10px; }
+.group-total.pending { background:#fff5df; color:#8a4616; }
+.order-action .suggestion { overflow-wrap:anywhere; min-width:0; }
+.order-action .open-group { color:var(--accent); }
+#order-body .group-line :where(button,select,input) { scroll-margin:12px; }
+@media(max-width:650px) {
+  #practice-bar #play-multi, #practice-bar #try-manage { grid-column:span 2; }
+  .group-line { padding:10px; }
+  #order-body .group-line select, #order-body .group-line input:not([type=checkbox]) { font-size:16px; }
+}

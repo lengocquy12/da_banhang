@@ -1,0 +1,222 @@
+diff --git a/public/rules.js b/public/rules.js
+index 4e53be1..7861ef8 100644
+--- a/public/rules.js
++++ b/public/rules.js
+@@ -17,10 +17,16 @@ function phrase(text, value) {
+ function intentOf(text, original) {
+   const words = text.replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+   if (/\bhuy\b/.test(words)) return 'Hủy';
++  // Sau khi bỏ dấu, “bỏ” dễ bị đọc thành đơn vị “bộ”. Xét cả chữ gốc.
++  const tokens = original.normalize('NFC').toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
++  if (tokens.includes('bỏ')) return 'Từ chối';
++  if (tokens.some((word,i) => word === 'bo' && !/^\d+$/.test(tokens[i-1]) &&
++      (!tokens[i+1] || /^(giup|dum|nha|nhe|di|cho|ra|luon)$/.test(fold(tokens[i+1]))))) return 'Từ chối';
+   if (/\b(?:khong|ko|k|kh|chua|thoi|khoi|dung|bo)\s+(?:muon\s+)?(?:lay|mua|chot|dat|gui|nhan|giu)\b|\b(?:bo qua|thoi khong|khong can|ko can|khong nua|thoi nha)\b/.test(words)) return 'Từ chối';
+   if (/\bdoi\b/.test(words)) return 'Đổi';
+   if (/\b(?:hoac|hay|hay la)\b/.test(words)) return 'Lựa chọn';
+   if (/[?？]/.test(original) ||
++      /\bgia\b(?!\s*\d)/.test(words) ||
+       /\b(?:bao nhieu|bao tien|gia (?:nhieu|sao|nao|may)|nhieu (?:tien|vay)|bn|bnhiu|xin gia|hoi gia|tu van|con hang|het hang|cho hoi|co ban)\b/.test(words) ||
+       /\b(?:khong|ko|k|kh)(?:\s+(?:a|vay|nhi|shop|chi|em|nha|ban|ha|ah))*$/.test(words) ||
+       /\b(?:con|duoc|vua|co|hop)\b.*\b(?:ko|k|khong|kh)\b/.test(words)) return 'Hỏi';
+@@ -67,19 +73,36 @@ function variantHits(text, all) {
+ }
+ 
+ // Ghép theo thứ tự khách viết. Không lấy tích tất cả màu với tất cả size.
+-function variantLines(all, hits, quantities, text) {
++function variantLines(all, hits, quantities, text, parts) {
+   const {colors,sizes} = hits;
+   const count = Math.max(colors.length,sizes.length);
+   const each = /\bmoi (?:loai|mau|size|sz|thu)\b/.test(text);
+   const anchors = sizes.length === count ? sizes : colors;
++  // Mốc vị trí tính trên cùng chuỗi đã chuẩn hóa như khi tìm size và số lượng.
++  const groups = [];
++  for (const part of parts) {
++    const group = { firstItem: Infinity, firstQty: Infinity };
++    for (let i = 0; i <= part.length; i++) groups.push(group);
++  }
++  for (const {index} of anchors) groups[index].firstItem = Math.min(groups[index].firstItem,index);
++  for (const {index} of quantities) groups[index].firstQty = Math.min(groups[index].firstQty,index);
+   const counts = Array(count).fill(1);
++  const assigned = new Set();
++  let before = -1;
+   for (const q of quantities) {
+     const value = Number(q[1] ?? q[2] ?? q[3]);
+     if (each && quantities.length === 1) counts.fill(value);
+     else {
+-      const before = anchors.findLastIndex(hit=>hit.index < q.index);
+-      const index = q[2] && before < count - 1 ? before + 1 : Math.max(0,before);
+-      counts[index] = value;
++      const group = groups[q.index];
++      while (before + 1 < count && anchors[before+1].index < q.index) before++;
++      const after = before + 1;
++      const localBefore = before >= 0 && groups[anchors[before].index] === group;
++      const localAfter = after < count && groups[anchors[after].index] === group;
++      const prefix = q[2] && group.firstQty < group.firstItem;
++      const index = localAfter && (!localBefore || prefix) ? after : Math.max(0,before);
++      // Nếu một size có hai chỉ dẫn khác nhau, để trống và yêu cầu nhập lại.
++      counts[index] = assigned.has(index) ? null : value;
++      assigned.add(index);
+     }
+   }
+   return Array.from({length:count},(_,i)=>{
+@@ -93,7 +116,9 @@ function variantLines(all, hits, quantities, text) {
+ }
+ 
+ export function analyze(original, { catalog = [], thousands = true } = {}) {
+-  const text = fold(original.replace(/\bhông\b/giu,'không')).replace(/[,;+/!?():]|[.](?!\d)/g,' ').replace(/\s+/g,' ').trim();
++  const parts = fold(original.replace(/\bhông\b/giu,'không')).split(/[,;+/]+/)
++    .map(s => s.replace(/[!?():]|[.](?!\d)/g,' ').replace(/\s+/g,' ').trim()).filter(Boolean);
++  const text = parts.join(' ');
+   const intent = intentOf(text,original);
+   const active = catalog.filter(v => v.active);
+   const byCode = active.filter(v => phrase(text, v.code) || phrase(text, v.sku));
+@@ -123,7 +148,7 @@ export function analyze(original, { catalog = [], thousands = true } = {}) {
+   const hits = variantHits(remaining,all);
+   if (hits.sizes.length > 1 || hits.colors.length > 1) {
+     result.intent = 'Nhiều món';
+-    result.lines = variantLines(all,hits,quantities,text);
++    result.lines = variantLines(all,hits,quantities,text,parts);
+     result.note = 'Kiểm tra ' + result.lines.length + ' biến thể';
+     return result;
+   }
+diff --git a/tests/browser.test.js b/tests/browser.test.js
+index 71381fc..386b618 100644
+--- a/tests/browser.test.js
++++ b/tests/browser.test.js
+@@ -311,9 +311,34 @@ test('Chrome • chẩn đoán mặc định tắt, hai bộ 7 tin, hai tab ch
+   const row = p => p.locator('#chat-list li').filter({ hasText: 'A01 hồng 90 x2' }).first();
+   const quick = p => row(p).getByRole('button',{name:'Tạo đơn nháp'});
+   await quick(other).waitFor();
+-  await Promise.all([quick(other).click(), quick(page).click()]);
+-  await textIs('#value','130.000đ');
+-  await row(other).getByText('Đã chốt nháp').waitFor();
++  // Chờ cả hai yêu cầu đến server trước khi trả kết quả. Nếu không, tab nhanh
++  // có thể làm mất nút ở tab kia trước khi trình duyệt kịp gửi thao tác.
++  const write = training.store.write.bind(training.store);
++  const gate = Promise.withResolvers();
++  const requests = [], replies = [];
++  training.store.write = async (...args) => {
++    const request = args[1];
++    if (request.op !== 'save') return write(...args);
++    requests.push(request);
++    if (requests.length === 2) gate.resolve();
++    await gate.promise;
++    const result = await write(...args);
++    replies.push(result.duplicate);
++    return result;
++  };
++  try {
++    await Promise.all([quick(other).click(), quick(page).click()]);
++    await textIs('#value','130.000đ');
++    await row(other).getByText('Đã chốt nháp').waitFor();
++    for (let i = 0; i < 100 && replies.length < 2; i++) await delay(20);
++    assert.equal(requests.length,2);
++    assert.notEqual(requests[0].id,requests[1].id);
++    assert.equal(requests[0].data.key,requests[1].data.key);
++    assert.deepEqual(replies.sort(),[false,true]);
++  } finally {
++    gate.resolve();
++    training.store.write = write;
++  }
+   await page.locator('#chat-list li').filter({hasText:'N01 35k'}).first().getByText('Thêm vào đơn').click();
+   await textIs('#value','165.000đ');
+   await textIs('#items','3');
+diff --git a/tests/fix-browser.test.js b/tests/fix-browser.test.js
+index d89fb75..7db8d46 100644
+--- a/tests/fix-browser.test.js
++++ b/tests/fix-browser.test.js
+@@ -146,3 +146,28 @@ test('FIX Chrome 375 px • kết thúc LIVE, F5, xem lại 165.000đ chỉ đ
+   await total(page,'0đ');
+   assert.equal(await page.locator('#order-body .saved-item').count(),0);
+ });
++
++test('FIX-02 • hỏi hoặc bỏ chỉ xem, xác nhận 2 bộ và 3 bộ lưu đúng 325.000đ',options,async t=>{
++  const {open,store,room} = await setup(t);
++  const {page,chat} = await open();
++  for(const [i,text] of ['N01 giá ạ','N01 bỏ giúp chị','N01 bo nha','A01 hồng 90 giá shop'].entries()){
++    chat(String(510+i),text);
++    await row(page,text).click();
++    assert.equal(await row(page,text).locator('.quick').count(),0,text);
++    assert.equal(await page.locator('#save-draft:visible').count(),0,text);
++    await page.getByRole('button',{name:'Chốt tay',exact:true}).waitFor();
++  }
++  assert.equal((await store.open(room)).events.length,0);
++  const text = 'A01 hồng size 90 2 bộ, size 100 3 bộ';
++  chat('520',text);
++  await row(page,text).click();
++  const values = q => page.locator(q).evaluateAll(nodes=>nodes.map(n=>n.value));
++  assert.deepEqual(await values('.line-sku'),['A-90','A-100']);
++  assert.deepEqual(await values('.line-quantity'),['2','3']);
++  await page.click('#save-draft');
++  await total(page,'325.000đ');
++  const s = await store.open(room);
++  assert.equal(s.events.length,1);
++  assert.deepEqual(s.orders[0].lines.map(l=>[l.sku,l.quantity]),[['A-90',2],['A-100',3]]);
++  assert.equal(s.totals.value,325000);
++});
+diff --git a/tests/rules.test.js b/tests/rules.test.js
+index 3bfc249..73a1402 100644
+--- a/tests/rules.test.js
++++ b/tests/rules.test.js
+@@ -101,3 +101,38 @@ test('FIX • giữ số lượng theo từng size, phân biệt màu hồng v
+   assert.deepEqual(read('A01 hồng 90 và 100 mỗi loại 2 bộ').lines.map(l=>l.quantity),[2,2]);
+   assert.equal(read('A01 hồng 90, đen 100 hoặc 120').intent,'Lựa chọn');
+ });
++
++test('FIX-02 • hỏi giá ngắn không có dấu hỏi vẫn phải xem lại', () => {
++  for (const s of ['N01 giá ạ','N01 giá','N01 gia shop','N01 giá giúp em','A01 hồng 90 giá shop']) {
++    const a = read(s);
++    assert.equal(a.quick,false,s);
++    assert.equal(a.reviewOnly,true,s);
++  }
++  for (const s of ['N01 35k','N01 giá 35k','A01 hồng 90 x2']) assert.ok(read(s).quick,s);
++});
++
++test('FIX-02 • phân biệt bỏ món và đơn vị bộ trước khi bỏ dấu', () => {
++  for (const s of ['N01 bỏ nha','N01 bỏ giúp chị','N01 bỏ đi','N01 bo nha','BỎ N01','A01 hồng 90 bỏ giúp em'.normalize('NFD')]) {
++    const a = read(s);
++    assert.equal(a.quick,false,s);
++    assert.equal(a.reviewOnly,true,s);
++  }
++  for (const s of ['A01 hồng size 90 2 bộ nha','A01 hong size 90 2 bo nha']) {
++    assert.ok(read(s).quick,s);
++    assert.equal(read(s).quantity,2,s);
++  }
++});
++
++test('FIX-02 • ghép số bộ đứng trước hoặc sau từng size, không ghi đè số lượng', () => {
++  for (const s of ['A01 hồng size 90 2 bộ, size 100 3 bộ','A01 hồng 90 2 bộ 100 3 bộ',
++    'A01 hồng 2 bộ size 90, 3 bộ size 100','A01 hồng size 90 x2, size 100 x3',
++    'A01 hồng size 90 2 bộ và size 100 3 bộ','A01 hồng 2 bộ size 90, size 100 3 bộ']) {
++    const a = read(s);
++    assert.equal(a.quick,false,s);
++    assert.deepEqual(a.lines.map(l => [l.choice?.size,l.quantity]),[['90',2],['100',3]],s);
++  }
++  const qty = s => read('A01 hồng '+s).lines.map(l => l.quantity);
++  assert.deepEqual(qty('size 90 2 bộ, size 100'),[2,1]);
++  assert.deepEqual(qty('size 90, 2 bộ size 100'),[1,2]);
++  assert.deepEqual(qty('size 90 x2 x3, size 100'),['',1]);
++});
+diff --git a/tests/store.test.js b/tests/store.test.js
+index 3ab5139..bf5465b 100644
+--- a/tests/store.test.js
++++ b/tests/store.test.js
+@@ -249,3 +249,17 @@ test('FIX • hai nhân viên đồng thời đổi sang cùng SKU, chỉ một
+   assert.equal(catalog.length,3);
+   assert.equal(catalog.filter(v=>v.sku==='GAU-MOI').length,1);
+ });
++
++test('FIX-02 • server từ chối chốt nhanh và phiếu thiếu xác nhận tay cho tin ngắn',async ()=>{
++  const room = await fixture();
++  for(const [i,comment] of ['N01 giá ạ','N01 bỏ giúp chị','N01 bo nha'].entries()){
++    const chat = {...source(String(1100+i)),comment};
++    for(const reviewed of [false,true]){
++      const request = cmd('save',{key:chat.key,reviewed,lines:[hat]});
++      await assert.rejects(store.write(room,request,chat),{code:'REVIEW'});
++    }
++  }
++  const s = await store.open(room);
++  assert.equal(s.totals.value,0);
++  assert.equal(s.events.length,0);
++});

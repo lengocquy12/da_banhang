@@ -146,3 +146,228 @@ test('FIX Chrome 375 px • kết thúc LIVE, F5, xem lại 165.000đ chỉ đ�
   await total(page,'0đ');
   assert.equal(await page.locator('#order-body .saved-item').count(),0);
 });
+
+test('FIX-02 • hỏi hoặc bỏ chỉ xem, xác nhận 2 bộ và 3 bộ lưu đúng 325.000đ',options,async t=>{
+  const {open,store,room} = await setup(t);
+  const {page,chat} = await open();
+  for(const [i,text] of ['N01 giá ạ','N01 bỏ giúp chị','N01 bo nha','A01 hồng 90 giá shop'].entries()){
+    chat(String(510+i),text);
+    await row(page,text).click();
+    assert.equal(await row(page,text).locator('.quick').count(),0,text);
+    assert.equal(await page.locator('#save-draft:visible').count(),0,text);
+    await page.getByRole('button',{name:'Chốt tay',exact:true}).waitFor();
+  }
+  assert.equal((await store.open(room)).events.length,0);
+  const text = 'A01 hồng size 90 2 bộ, size 100 3 bộ';
+  chat('520',text);
+  await row(page,text).click();
+  const values = q => page.locator(q).evaluateAll(nodes=>nodes.map(n=>n.value));
+  assert.deepEqual(await values('.line-sku'),['A-90','A-100']);
+  assert.deepEqual(await values('.line-quantity'),['2','3']);
+  await page.click('#save-draft');
+  await total(page,'325.000đ');
+  const s = await store.open(room);
+  assert.equal(s.events.length,1);
+  assert.deepEqual(s.orders[0].lines.map(l=>[l.sku,l.quantity]),[['A-90',2],['A-100',3]]);
+  assert.equal(s.totals.value,325000);
+});
+
+const groupFields=page=>page.locator('.group-line').evaluateAll(rows=>rows.map(r=>
+  ['.line-sku','.line-quantity','.line-price'].map(sel=>r.querySelector(sel).value)));
+const full='A01 hồng 90 + N01', partial='A01 x2 + N01 x3', three=full+' + A01 hồng 100';
+const suit90=['A-90','1','65000'],hat=['N01','1','35000'];
+for(const width of [1366,375]) test('FIX-03 Chrome '+width+' • 01/05/06/13, ghim qua 1.000 tin, F5 và đối chiếu từng SKU',
+  {...options,timeout:90000},async t=>{
+  const {open,room,store}=await setup(t,width);
+  const {source,page}=await open();
+  const unknown='N01 + Z99 x2';
+  for (const [i,text] of [full,partial,three,unknown].entries()) {
+    source.chat(String(601+i),text,{...customer,id:String(51+i),nickname:'Khách thử '+(i+1)},room.roomId);
+  }
+  const close=async()=>{if(width===375) await page.click('#close-drawer');};
+  const take=async name=>{
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth &&
+      document.querySelector('#order-body').scrollWidth<=document.querySelector('#order-body').clientWidth));
+    if (process.env.LIVE_TEST_SCREENSHOTS) await page.screenshot({path:'test-results/fix03-'+name+'-'+width+'.png'});
+  };
+  await row(page,full).locator('.comment').click();
+  assert.deepEqual(await groupFields(page),[suit90,hat]);
+  await take('du');
+  assert.equal((await store.open(room)).events.length,0);
+  await close();
+  await row(page,full).getByRole('button',{name:'Tạo đơn nháp'}).click();
+  await total(page,'100.000đ');
+  await close();
+  await row(page,partial).locator('.comment').click();
+  assert.deepEqual(await groupFields(page),[['?','2',''],['N01','3','35000']]);
+  assert.equal(await page.isDisabled('#save-draft'),true);
+  assert.deepEqual(await page.locator('.group-line select:visible option').allTextContents(),['Chọn size…','90','100']);
+  assert.equal(await page.locator('.group-line input:visible').count(),0);
+  assert.ok(await page.evaluate(()=>document.activeElement.matches('.line-sku') &&
+    document.activeElement.getBoundingClientRect().bottom<=document.querySelector('#drawer-actions').getBoundingClientRect().top));
+  await take('size');
+  await page.selectOption('.line-sku:visible','A-90');
+  assert.deepEqual(await groupFields(page),[['A-90','2','65000'],['N01','3','35000']]);
+  assert.match(await page.textContent('.group-total'),/235\.000đ/);
+  await page.click('#save-draft');
+  await total(page,'335.000đ');
+  await close();
+  await row(page,three).locator('.comment').click();
+  assert.deepEqual(await groupFields(page),[suit90,hat,['A-100','1','65000']]);
+  await take('ba-mon');
+  await page.click('#save-draft');
+  await total(page,'500.000đ');
+  await close();
+  await row(page,unknown).locator('.comment').click();
+  assert.deepEqual(await groupFields(page),[hat,['?','2','']]);
+  assert.match(await page.textContent('.group-total'),/Tạm tính các món đã rõ · 35\.000đ.*1 dòng/);
+  await take('ma-la');
+  await page.selectOption('.line-sku:visible','');
+  await page.fill('.temp-name:visible','Nơ thử');
+  await page.fill('.line-price:visible','10000');
+  for(let i=0;i<1000;i++) source.chat(String(9000+i),'Tin thử '+i,customer,room.roomId);
+  await page.waitForFunction(()=>document.querySelector('#count').textContent==='1.004',null,{timeout:20000});
+  assert.equal(await page.locator('#chat-list li').count(),500);
+  assert.equal(await row(page,unknown).count(),0);
+  assert.equal(await page.inputValue('.temp-name:visible'),'Nơ thử');
+  assert.deepEqual(await groupFields(page),[hat,['','2','10000']]);
+  await page.click('#save-draft');
+  await total(page,'555.000đ');
+  source.emit(WebcastEvent.STREAM_END);
+  await page.locator('#live-status').filter({hasText:'LIVE đã kết thúc'}).waitFor();
+  await page.reload();
+  await page.click('#archive-open');
+  await page.locator('.archive-room').filter({hasText:'101'}).click();
+  await page.locator('#archive-dialog').getByText('555.000đ',{exact:true}).first().waitFor();
+  assert.equal(await page.locator('.archive-line').count(),9);
+  const saved=await store.open(room);
+  assert.equal(saved.events.length,4);
+  assert.deepEqual(saved.orders.map(o=>o.lines.map(l=>[l.sku,l.quantity])),[
+    [['A-90',1],['N01',1]],[['A-90',2],['N01',3]],[['A-90',1],['N01',1],['A-100',1]],[['N01',1],[null,2]]
+  ]);
+  assert.equal(saved.totals.value,555000);
+});
+
+test('FIX-03 Chrome • hai tab chốt 02 đồng thời, 05 chọn khác size giữ phiếu xung đột',options,async t=>{
+  const {open,room,store}=await setup(t);
+  const a=await open(), b=await open(),text='A01 hồng 90 x2 + N01 x3';
+  const write=store.write.bind(store),gate=Promise.withResolvers();
+  const ids=[];
+  store.write=async(...args)=>{
+    ids.push(args[1].id);
+    if (ids.length===2) gate.resolve();
+    await gate.promise;
+    return write(...args);
+  };
+  try {
+    for (const tab of [a,b]) tab.chat('631',text);
+    await Promise.all([a,b].map(tab=>row(tab.page,text).locator('.quick').click()));
+    await Promise.all([a,b].map(tab=>total(tab.page,'235.000đ')));
+    assert.equal(new Set(ids).size,2);
+  } finally { gate.resolve();store.write=write; }
+  const saved=await store.open(room);
+  assert.equal(saved.events.length,1);
+  assert.equal(saved.orders[0].lines.length,2);
+  assert.equal(saved.totals.value,235000);
+  for(const tab of [a,b]){
+    tab.source.chat('632',partial,{...customer,id:'22'},'101');
+    await row(tab.page,partial).locator('.comment').click();
+    await tab.page.selectOption('.line-sku:visible',tab===a?'A-90':'A-100');
+  }
+  await a.page.click('#save-draft');
+  await b.page.waitForSelector('#source-conflict');
+  assert.deepEqual(await groupFields(b.page),[['A-100','2','65000'],['N01','3','35000']]);
+  assert.match(await b.page.textContent('#source-conflict'),/size 90.*Nón mây/);
+  assert.equal((await store.open(room)).totals.value,470000);
+});
+
+test('FIX-03 Chrome • chỉ kiểm tra dòng đổi giá, giữ nguyên lựa chọn và báo mua lặp đúng nón',options,async t=>{
+  const {open,store,room}=await setup(t);
+  const {chat,page}=await open();
+  page.on('dialog',d=>d.accept());
+  const other=(await open()).page;
+  chat('640','N01 35k');
+  await row(page,'N01 35k').locator('.quick').click();
+  await total(page,'35.000đ');
+  chat('641',partial);
+  await row(page,partial).locator('.comment').click();
+  await page.selectOption('.line-sku:visible','A-100');
+  assert.equal(await page.locator('.line-more:visible').count(),1);
+  await other.click('#catalog');
+  await other.locator('.product-entry').filter({hasText:'Nón mây'}).click();
+  await other.fill('[name=livePrice]','30000');
+  await other.click('#product-form button');
+  await other.getByText('Đã lưu biến thể và giá.',{exact:true}).waitFor();
+  await page.locator('.refresh-line:visible').waitFor();
+  assert.equal(await page.locator('.refresh-line:visible').count(),1);
+  assert.equal(await page.isDisabled('#save-draft'),true);
+  await page.click('.refresh-line:visible');
+  assert.deepEqual(await groupFields(page),[['A-100','2','65000'],['N01','3','30000']]);
+  await page.click('.skip-line:visible');
+  await page.click('#save-draft');
+  await total(page,'165.000đ');
+  const saved=await store.open(room);
+  assert.deepEqual(saved.orders[0].lines.map(l=>l.sku),['N01','A-100']);
+});
+
+test('FIX-03 Chrome • số trần, thiếu ID, bổ sung đúng màu, sửa số lượng và giữ nhãn tăng thêm',options,async t=>{
+  const {open,store,room}=await setup(t);
+  await store.write(room,{id:randomUUID(),op:'catalog',data:{
+    code:'A01',name:'Bộ Gấu',sku:'A-D90',aliases:[],size:'90',color:'Đen',price:65000,active:true
+  }});
+  const {page,source,chat}=await open();
+  const color='A01 size 90 + N01';
+  chat('651',color);
+  await row(page,color).locator('.comment').click();
+  const choices=page.locator('.line-sku:visible');
+  assert.deepEqual((await choices.locator('option').allTextContents()).sort(),['Chọn màu…','Đen','Hồng'].sort());
+  await choices.selectOption('A-D90');
+  await page.click('#save-draft');
+  await total(page,'100.000đ');
+  const ambiguous='A01 90 + N01';
+  source.chat('652',ambiguous,{...customer,id:'22'},'101');
+  await row(page,ambiguous).locator('.comment').click();
+  assert.equal(await page.locator('.line-meaning:visible').count(),1);
+  assert.equal(await page.isDisabled('#save-draft'),true);
+  await page.selectOption('.line-meaning:visible','size');
+  await choices.selectOption('A-90');
+  await page.click('#save-draft');
+  await total(page,'200.000đ');
+  for(const [id,account] of [[null,{...customer,id:'24'}],['654',{}]]){
+    source.chat(id,full,account,'101');
+    const card=row(page,full).last();
+    await page.waitForFunction(n=>document.querySelectorAll('#chat-list li').length>=n,id?4:3);
+    assert.equal(await card.locator('.quick').count(),0);
+    await card.locator('.comment').click();
+    assert.deepEqual(await groupFields(page),[suit90,hat]);
+    if (id) await page.getByLabel('Thiếu định danh khách').selectOption('new');
+    await page.click('#save-draft');
+    await total(page,id?'400.000đ':'300.000đ');
+  }
+  const bad='A01 hồng 90 x2 + N01 x0';
+  source.chat('655',bad,{...customer,id:'25'},'101');
+  await row(page,bad).locator('.comment').click();
+  assert.equal(await page.isDisabled('#save-draft'),true);
+  assert.equal(await page.inputValue('.line-quantity:visible'),'0');
+  await page.fill('.line-quantity:visible','3');
+  await page.click('#save-draft');
+  await total(page,'635.000đ');
+  const addition='A01 hồng 90 + A01 hồng 100 + N01';
+  source.chat('657','A01 đen 90',{...customer,id:'26'},'101');
+  await row(page,'A01 đen 90').locator('.quick').click();
+  await total(page,'700.000đ');
+  source.chat('658',addition,{...customer,id:'26'},'101');
+  assert.match(await row(page,addition).locator('.suggestion').textContent(),/\+165\.000đ/);
+  await row(page,addition).getByRole('button',{name:'Thêm vào đơn'}).click();
+  await total(page,'865.000đ');
+  const another='A01 hồng 90, A01 hồng 100, N01';
+  chat('656',another);
+  assert.equal(await row(page,another).locator('.quick').count(),0);
+  await row(page,another).locator('.comment').click();
+  assert.equal(await page.locator('.line-more:visible').count(),1);
+  assert.equal(await page.isDisabled('#save-draft'),true);
+  await page.check('.line-more:visible');
+  await page.click('#save-draft');
+  await total(page,'1.030.000đ');
+  assert.equal((await store.open(room)).events.length,8);
+});

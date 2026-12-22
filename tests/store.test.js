@@ -23,7 +23,7 @@ before(async () => {
     db = postgresDatabase('test');
     const info = await db.check();
     assert.equal(info.schema, 'shop_tests');
-    assert.equal(info.migration,'001');
+    assert.equal(info.migration,'002');
   } else db = await testDatabase();
   store = createStore(db);
 });
@@ -248,4 +248,104 @@ test('FIX • hai nhân viên đồng thời đổi sang cùng SKU, chỉ một 
   const {catalog} = await store.open(room);
   assert.equal(catalog.length,3);
   assert.equal(catalog.filter(v=>v.sku==='GAU-MOI').length,1);
+});
+
+test('FIX-02 • server từ chối chốt nhanh và phiếu thiếu xác nhận tay cho tin ngắn',async ()=>{
+  const room = await fixture();
+  for(const [i,comment] of ['N01 giá ạ','N01 bỏ giúp chị','N01 bo nha'].entries()){
+    const chat = {...source(String(1100+i)),comment};
+    for(const reviewed of [false,true]){
+      const request = cmd('save',{key:chat.key,reviewed,lines:[hat]});
+      await assert.rejects(store.write(room,request,chat),{code:'REVIEW'});
+    }
+  }
+  const s = await store.open(room);
+  assert.equal(s.totals.value,0);
+  assert.equal(s.events.length,0);
+});
+
+const one={...suit,quantity:1};
+const pair=[one,hat];
+const groupChat=(id='9911',comment='A01 hồng 90 + N01',user='11')=>({...source(id,user),comment});
+const quick=(chat,lines=pair)=>cmd('save',{key:chat.key,lines});
+const keep=(line,slot)=>({...line,slot,action:'keep'});
+const omit=slot=>({slot,confirmed:true});
+const review=(chat,lines,omitted=[])=>cmd('save',{key:chat.key,reviewed:true,lines,omitted});
+const first=keep(one,'0-11-0'),second=keep(hat,'14-17-0');
+
+test('FIX-03 • toàn vẹn nguồn, chặn sai nhóm và sai phiên trước khi ghi',async()=>{
+  const room=await fixture(),a=groupChat(),before=await store.open(room);
+  for (const lines of [[one],[...pair,suit],[one,{...hat,quantity:2}],[one,{...hat,price:40000}],
+    [one,{...one,sku:'A100'}],[hat,one],[one,one],Array(21).fill(hat)]) {
+    await assert.rejects(store.write(room,quick(a,lines),a));
+  }
+  for(const change of [{roomId:'919'},{messageId:null},{userId:null},{comment:'A01 + N01'},{comment:'N01 + N01'}]){
+    await assert.rejects(store.write(room,quick(a),{...a,...change}));
+  }
+  for(const bad of [review(a,pair),review(a,[first]),review(a,[first,first]),review(a,[first,{...second,sku:'A90'}]),
+    review(a,[first],[{slot:second.slot}]),review(a,[first,second,{...hat,action:'add'}])]){
+    await assert.rejects(store.write(room,bad,a));
+  }
+  assert.deepEqual(await store.open(room),before);
+  await store.write(room,quick(a),a);
+  const state=await createStore(db).open(room);
+  assert.equal(state.events.length,1);
+  assert.equal(state.orders[0].lines.length,2);
+  assert.equal(state.totals.value,100000);
+  await store.finish(room);
+  const late=groupChat('9912');
+  await assert.rejects(store.write(room,quick(late),late),{code:'ENDED'});
+});
+
+test('FIX-03 • mất ACK, hai khóa cùng lúc, đổi thứ tự khóa JSON, đối chiếu đủ nhóm',async()=>{
+  const room=await fixture(), a=groupChat('9913','A01 hồng 90 x2 + N01 x3');
+  const lines=[suit,{...hat,quantity:3}], request=quick(a,lines);
+  const [x,y]=await Promise.all([store.write(room,request,a),store.write(room,quick(a,lines),a)]);
+  assert.equal([x,y].filter(r=>r.duplicate).length,1);
+  assert.deepEqual(await store.write(room,{...request,data:{lines:[{quantity:2,price:65000,sku:'A90'},lines[1]],key:a.key}},a),x);
+  await assert.rejects(store.write(room,quick(a,pair),a),{code:'SOURCE_CONFLICT'});
+  const state=await store.open(room);
+  assert.equal(state.totals.value,235000);
+  assert.equal(state.events.length,1);
+  assert.equal(state.history.filter(e=>e.op==='save').length,1);
+});
+
+test('FIX-03 • mua lặp theo từng dòng, bỏ cả dòng đầu, chỉnh và thêm có dấu vết',async()=>{
+  for(const buy of [true,false]) {
+    const room=await fixture(),a=groupChat(),prior=source('9910');
+    await store.write(room,save(prior,[hat]),prior);
+    await assert.rejects(store.write(room,quick(a),a),{code:'REPEAT'});
+    await assert.rejects(store.write(room,save(a,[first,second],true),a),{code:'REPEAT'});
+    await store.write(room,buy?review(a,[first,{...second,more:true}]):review(a,[first],[omit(second.slot)]),a);
+    assert.equal((await store.open(room)).totals.value,buy?135000:100000);
+    const another=groupChat('9912',a.comment,'12');
+    const changed={...second,sku:'A100',price:65000,action:'edit',confirmed:true};
+    const extra={...one,action:'add',confirmed:true};
+    await store.write(room,review(another,[changed,extra],[omit(first.slot)]),another);
+    const state=await store.open(room);
+    assert.deepEqual(state.history[0].detail.decisions.map(d=>d.action).sort(),['add','edit','omit']);
+    assert.equal(state.events.length,3);
+  }
+});
+
+test('FIX-03 • hàng tạm, xác minh ID thiếu, giá khách, giới hạn và rollback dòng lỗi giữa nhóm',async()=>{
+  const room=await fixture(),a=groupChat('9914','N01 + Z99 x2');
+  const n=keep(hat,'0-3-0'),z=keep({name:'Hàng tạm',quantity:2,price:10000},'6-12-0');
+  const before=await store.open(room);
+  for (const bad of [{price:0},{quantity:1000},{name:''}]) {
+    await assert.rejects(store.write(room,review(a,[n,{...z,...bad},{...one,action:'add',confirmed:true}]),a));
+    assert.deepEqual(await store.open(room),before);
+  }
+  await store.write(room,review(a,[n,z]),a);
+  assert.equal((await store.open(room)).totals.value,55000);
+  const weak={...groupChat('9915'),messageId:null,userId:null};
+  const r=review(weak,[first,second]);
+  r.data.guest='new';
+  await store.write(room,r,weak);
+  const price=groupChat('9916','A01 hồng 90 + N01 40k','44');
+  const p={...second,slot:'14-21-0'};
+  await assert.rejects(store.write(room,review(price,[first,p]),price));
+  await assert.rejects(store.write(room,review(price,[first,{...p,interpretation:'price'}]),price));
+  await store.write(room,review(price,[first,{...p,acceptPrice:true}]),price);
+  assert.equal((await store.open(room)).totals.value,255000);
 });

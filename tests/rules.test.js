@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { analyze, searchCatalog } from '../public/rules.js';
+import { searchCatalog } from '../public/rules.js';
+import { analyze } from '../public/groups.js';
 
 const catalog = [
   ...['90','100'].map(size => ({ code: 'A01', name: 'Bộ đẹp', aliases: ['Gấu'], color: 'Hồng', size,
@@ -31,7 +32,7 @@ test('B • mã, màu, size, số lượng, giá theo phiên và phụ kiện', 
   assert.equal(read('N01 45k').conflict, true);
   assert.equal(read('N01 0 bộ').quick, false);
 });
-test('D • câu tự do, mã săn, hỏi, hủy, đổi, nhiều món không được chốt nhanh', () => {
+test('D • câu tự do, mã săn, hỏi, hủy, đổi và nhiều món đủ thông tin', () => {
   for (const text of ['Dọn 10','don10','Đã săn','Chị lấy bộ bên trái cho bé 12kg']) {
     const suggestion = read(text);
     assert.equal(suggestion.quick, false);
@@ -40,10 +41,14 @@ test('D • câu tự do, mã săn, hỏi, hủy, đổi, nhiều món không đ
     assert.equal(suggestion.choice, null);
   }
   for (const [text, kind] of [['A01 còn không?', 'Hỏi'], ['N01 giá bao nhiêu?', 'Hỏi'],
-    ['hủy A01','Hủy'], ['đổi sang 100','Đổi'], ['A01 hồng 90 + N01','Nhiều món']]) {
+    ['hủy A01','Hủy'], ['đổi sang 100','Đổi']]) {
     assert.equal(read(text).intent, kind);
     assert.equal(read(text).quick, false);
   }
+  const group=read('A01 hồng 90 + N01');
+  assert.equal(group.intent,'Nhiều món');
+  assert.equal(group.quick,true);
+  assert.deepEqual(group.lines.map(l=>l.choice.sku),['A-90','N']);
   assert.equal(read('A01 hồng 12kg').choice, null);
   assert.equal(read('N01 35k?', {}).quick, false);
 });
@@ -100,4 +105,42 @@ test('FIX • giữ số lượng theo từng size, phân biệt màu hồng v�
   assert.deepEqual(read('A01 hồng 90 và 100 mỗi loại 2').lines.map(l=>l.quantity),[2,2]);
   assert.deepEqual(read('A01 hồng 90 và 100 mỗi loại 2 bộ').lines.map(l=>l.quantity),[2,2]);
   assert.equal(read('A01 hồng 90, đen 100 hoặc 120').intent,'Lựa chọn');
+});
+
+test('FIX-02 • hỏi giá ngắn không có dấu hỏi vẫn phải xem lại', () => {
+  for (const s of ['N01 giá ạ','N01 giá','N01 gia shop','N01 giá giúp em','A01 hồng 90 giá shop']) {
+    const a = read(s);
+    assert.equal(a.quick,false,s);
+    assert.equal(a.reviewOnly,true,s);
+  }
+  for (const s of ['N01 35k','N01 giá 35k','A01 hồng 90 x2']) assert.ok(read(s).quick,s);
+});
+
+test('FIX-02 • phân biệt bỏ món và đơn vị bộ trước khi bỏ dấu', () => {
+  for (const s of ['N01 bỏ nha','N01 bỏ giúp chị','N01 bỏ đi','N01 bo nha','BỎ N01','A01 hồng 90 bỏ giúp em'.normalize('NFD')]) {
+    const a = read(s);
+    assert.equal(a.quick,false,s);
+    assert.equal(a.reviewOnly,true,s);
+  }
+  for (const s of ['A01 hồng size 90 2 bộ nha','A01 hong size 90 2 bo nha']) {
+    assert.ok(read(s).quick,s);
+    assert.equal(read(s).quantity,2,s);
+  }
+});
+
+test('FIX-02 • ghép số bộ đứng trước hoặc sau từng size, không ghi đè số lượng', () => {
+  for (const s of ['A01 hồng size 90 2 bộ, size 100 3 bộ','A01 hồng 90 2 bộ 100 3 bộ',
+    'A01 hồng 2 bộ size 90, 3 bộ size 100','A01 hồng size 90 x2, size 100 x3',
+    'A01 hồng size 90 2 bộ và size 100 3 bộ','A01 hồng 2 bộ size 90, size 100 3 bộ']) {
+    const a = read(s);
+    assert.equal(a.quick,false,s);
+    assert.deepEqual(a.lines.map(l => [l.choice?.size,l.quantity]),[['90',2],['100',3]],s);
+  }
+  const qty = s => read('A01 hồng '+s).lines.map(l => l.quantity);
+  assert.deepEqual(qty('size 90 2 bộ, size 100'),[2,1]);
+  assert.deepEqual(qty('size 90, 2 bộ size 100'),[1,2]);
+  assert.deepEqual(qty('size 90 x2 x3, size 100'),['',1]);
+  assert.deepEqual(qty('90 x2, 100 x3'),[2,3]);
+  assert.equal(read('A01 hồng size 90 x2 x3').quantity,'');
+  assert.equal(read('A01 hong size 90 bo nha').quick,false);
 });

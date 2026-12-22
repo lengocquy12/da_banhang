@@ -8,7 +8,7 @@ function summary(room) {
   return [date.format(new Date(room.createdAt)),customers+' khách',items+' món',room.ended && 'Đã kết thúc'].filter(Boolean).join(' · ');
 }
 
-export function archivePanel(socket) {
+export function archivePanel(socket,manage) {
   const open = $('#archive-open');
   const dialog = $('#archive-dialog');
   const body = $('#archive-body');
@@ -39,6 +39,10 @@ export function archivePanel(socket) {
     const head = node('div','','archive-total');
     head.append(node('h3','Phiên '+room.roomId),node('b',money(room.totals.value)));
     body.append(head,node('p','@'+channel+' · '+summary(room)+' · Giờ Việt Nam','archive-note'));
+    if (!$('#manage-open').hidden) body.append(button('Quản lý đơn phiên này',()=>{
+      dialog.close();
+      manage(room.roomId);
+    },'small accent'));
     for (const order of room.orders) {
       const card = node('article','','archive-card');
       const header = node('div','','archive-total');
