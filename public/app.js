@@ -1,0 +1,204 @@
+import { io } from '/socket-client.js';
+import { normalizeChannel } from './channel.js';
+import { receive, resetFeed, timeOf } from './feed.js';
+
+const $ = selector => document.querySelector(selector);
+const input = $('#username');
+const submit = $('#submit');
+const diagnostics = $('#diagnostics');
+const socket = io({ transports: ['websocket'], autoConnect: false });
+const gapWarning = 'Có thể thiếu bình luận trong lúc gián đoạn.';
+const errors = {
+  INVALID_ID: 'TikTok ID không hợp lệ', NOT_FOUND: 'Không tìm thấy kênh', OFFLINE: 'Kênh chưa LIVE',
+  RATE_LIMIT: 'Đã đạt giới hạn', ACCESS_DENIED: 'Truy cập bị từ chối', SIGN_ACCESS: 'Dịch vụ ký từ chối',
+  SIGN_SERVICE: 'Lỗi dịch vụ ký', NETWORK: 'Mất kết nối LIVE', TIMEOUT: 'Kết nối quá hạn',
+  UNKNOWN: 'Không xác định được trạng thái LIVE'
+};
+const phases = {
+  idle: 'Chưa kết nối LIVE', connecting: 'Đang kết nối LIVE', connected: 'Đã kết nối LIVE',
+  lost: 'Mất kết nối web', stopped: 'Đã ngắt LIVE', retrying: 'Chờ kết nối lại', ended: 'LIVE đã kết thúc'
+};
+
+// Chỉ 'channel' là kênh đã xác nhận. Nội dung ô nhập có thể khác trong lúc xem.
+let channel = null;
+let id = 0;
+let wantLive = false;
+let phase = 'idle';
+let web = 'Đang kết nối';
+let gap = false;
+let issue;
+let retryIn;
+let roomId;
+let connectedAt;
+let retries = 0;
+let resumedRetries = 0;
+
+function inputError(text = '') {
+  $('#input-error').hidden = !text;
+  $('#input-error').textContent = text;
+  input.setAttribute('aria-invalid', String(Boolean(text)));
+}
+
+function controls() {
+  const candidate = normalizeChannel(input.value);
+  const switching = channel && candidate !== channel && input.value.trim();
+  const busy = wantLive && (candidate === channel || (!candidate && phase === 'connecting'));
+  const again = phase === 'error' || phase === 'ended';
+  const label = switching ? 'Chuyển kênh' : again ? 'Thử lại' :
+    phase === 'connecting' ? 'Đang kết nối' : 'Kết nối';
+  $('#submit span').textContent = label;
+  $('#submit path').setAttribute('d', switching
+    ? 'M3 7h18l-4-4m4 14H3l4 4'
+    : again ? 'M3 4v6h6M3 10a9 9 0 1 1 2 8'
+    : 'M7 3v6m10-6v6M5 9h14v3a7 7 0 0 1-14 0zM12 19v3');
+  submit.disabled = !socket.connected || Boolean(busy);
+  $('#disconnect').disabled = !wantLive;
+  $('#clear').hidden = !input.value;
+}
+
+function render() {
+  const label = phase === 'error' ? errors[issue.code] : phases[phase];
+  $('#live-status').textContent = label;
+  $('#live-badge').dataset.phase = phase;
+  $('#diagnostic-live').textContent = label;
+  $('#channel').textContent = channel ? '@' + channel : '';
+  $('#diagnostic-channel').textContent = channel ? '@' + channel : '—';
+  $('#room-id').textContent = roomId || '—';
+  $('#connected-at').textContent = timeOf(connectedAt);
+  $('#retry-count').textContent = retries;
+  $('#last-error').textContent = issue ? '[' + issue.code + '] ' + issue.message : '—';
+  $('#web-status').textContent = web;
+  $('#web-label').textContent = web + ' web';
+  $('#web-indicator').dataset.up = String(socket.connected);
+
+  const hints = [];
+  if (!socket.connected && web === 'Mất kết nối') hints.push('Mất kết nối web. Đang nối lại với máy chủ trên máy này.');
+  if (phase === 'retrying') hints.push(issue.message + ' Tự thử lại sau ' + retryIn + ' giây.');
+  if (phase === 'error') hints.push(issue.message + ' [' + issue.code + ']');
+  if (gap && phase !== 'stopped') hints.push(gapWarning);
+  $('#notice').hidden = !hints.length;
+  $('#notice').dataset.error = String(phase === 'error');
+  $('#notice').textContent = hints.join(' ');
+
+  const waiting = phase === 'connected';
+  $('#empty-title').textContent = waiting ? 'Đang chờ bình luận mới' : 'Chưa có bình luận';
+  if (channel) {
+    $('#empty-hint').textContent = waiting ? 'Bình luận của @' + channel + ' sẽ xuất hiện tại đây.' :
+      phase === 'connecting' ? 'Đang kết nối với @' + channel + '…' :
+      phase === 'retrying' || phase === 'lost' ? 'Đang chờ kết nối lại với @' + channel + '.' :
+      'Kết nối lại hoặc nhập TikTok ID khác để xem bình luận.';
+  }
+  controls();
+}
+
+function start() {
+  id++;
+  wantLive = true;
+  phase = 'connecting';
+  render();
+  socket.emit('live:start', { id, username: channel });
+}
+
+$('#connect-form').addEventListener('submit', event => {
+  event.preventDefault();
+  if (submit.disabled || !socket.connected) return;
+  const candidate = normalizeChannel(input.value);
+  if (!candidate) {
+    inputError(input.value.trim() ? 'TikTok ID không hợp lệ. Chỉ nhập tên sau dấu @, ví dụ ten_shop.' : 'Vui lòng nhập TikTok ID.');
+    input.focus();
+    return;
+  }
+  inputError();
+  if (candidate !== channel) {
+    channel = candidate;
+    resetFeed();
+    roomId = connectedAt = issue = undefined;
+    gap = false;
+  } else {
+    gap = Boolean(connectedAt);
+  }
+  retries = resumedRetries = 0;
+  input.value = candidate;
+  start();
+});
+
+input.addEventListener('input', () => { inputError(); controls(); });
+input.addEventListener('keydown', event => {
+  if (event.key === 'Enter' && event.repeat) event.preventDefault();
+});
+$('#clear').addEventListener('click', () => {
+  input.value = '';
+  inputError();
+  controls();
+  input.focus();
+});
+$('#disconnect').addEventListener('click', () => {
+  wantLive = false;
+  phase = 'stopped';
+  id++;
+  if (socket.connected) socket.emit('live:stop');
+  render();
+});
+
+socket.on('connect', () => {
+  web = 'Đã kết nối';
+  if (wantLive) {
+    resumedRetries = retries + 1;
+    retries = resumedRetries;
+    start();
+  } else render();
+});
+
+function webLost() {
+  web = 'Mất kết nối';
+  if (wantLive) {
+    gap = true;
+    phase = 'lost';
+    issue = { code: 'WEB_DISCONNECTED', message: 'Trình duyệt mất kết nối với máy chủ cục bộ.' };
+  }
+  render();
+}
+socket.on('disconnect', webLost);
+socket.on('connect_error', webLost);
+
+socket.on('live:state', state => {
+  if (!wantLive || state.id !== id) return;
+  phase = state.phase;
+  retries = resumedRetries + (state.retryCount || 0);
+  if (state.issue) issue = state.issue;
+  if (phase === 'connected') {
+    if (roomId && state.roomId && roomId !== state.roomId) {
+      resetFeed();
+      gap = false;
+    }
+    roomId = state.roomId;
+    connectedAt = state.connectedAt;
+  }
+  if (phase === 'retrying') {
+    gap = true;
+    retryIn = state.retryIn;
+  }
+  if (phase === 'ended' || phase === 'error') wantLive = false;
+  render();
+});
+socket.on('live:chat', packet => {
+  if (!wantLive || phase !== 'connected' || packet.id !== id) return;
+  if (!roomId && packet.chat.roomId) {
+    roomId = packet.chat.roomId;
+    $('#room-id').textContent = roomId;
+  }
+  receive(packet.chat);
+});
+
+document.addEventListener('click', event => {
+  if (!diagnostics.contains(event.target)) diagnostics.open = false;
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && diagnostics.open) {
+    diagnostics.open = false;
+    $('summary').focus();
+  }
+});
+window.addEventListener('pagehide', () => socket.disconnect());
+window.addEventListener('pageshow', event => { if (event.persisted) socket.connect(); });
+socket.connect();

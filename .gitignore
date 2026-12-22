@@ -1,0 +1,10 @@
+node_modules/
+.runtime/
+.env
+.env.*
+*.log
+coverage/
+test-results/
+playwright-report/
+Thumbs.db
+.DS_Store

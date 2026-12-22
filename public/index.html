@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="color-scheme" content="light">
+  <title>Bình luận TikTok LIVE</title>
+  <link rel="icon" href="/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="wrap top-inner">
+      <div class="brand">
+        <img src="/mark.svg" width="38" height="38" alt="">
+        <h1>TikTok LIVE</h1>
+      </div>
+      <div class="tools">
+        <div id="web-indicator" class="web"><i class="dot"></i><span id="web-label">Đang kết nối web</span></div>
+        <details id="diagnostics">
+          <summary>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h5l3-9 4 18 3-9h5"/></svg>
+            Chẩn đoán
+            <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </summary>
+          <section class="diagnostic-panel" aria-label="Chẩn đoán kết nối">
+            <h2>Chẩn đoán kết nối</h2>
+            <dl>
+              <div><dt>Web</dt><dd id="web-status">Đang kết nối</dd></div>
+              <div><dt>TikTok LIVE</dt><dd id="diagnostic-live">Chưa kết nối LIVE</dd></div>
+              <div><dt>Kênh</dt><dd id="diagnostic-channel">—</dd></div>
+              <div><dt>Room ID</dt><dd id="room-id">—</dd></div>
+              <div><dt>Số lần thử lại</dt><dd id="retry-count">0</dd></div>
+              <div><dt>Giờ kết nối LIVE</dt><dd id="connected-at">—</dd></div>
+              <div><dt>Bình luận đã nhận</dt><dd id="diagnostic-count">0</dd></div>
+              <div><dt>Nhận gần nhất</dt><dd id="diagnostic-time">—</dd></div>
+              <div><dt>Thiếu ID để lọc trùng</dt><dd id="missing-ids">0</dd></div>
+              <div class="error-detail"><dt>Lỗi gần nhất</dt><dd id="last-error">—</dd></div>
+            </dl>
+          </section>
+        </details>
+      </div>
+    </div>
+  </header>
+  <main class="wrap">
+    <section class="panel connection" aria-label="Kết nối kênh">
+      <div class="connect-heading">
+        <label for="username">TikTok ID</label>
+        <div class="watching" aria-live="polite">
+          <strong id="channel"></strong>
+          <span id="live-badge" class="badge"><i class="dot"></i><span id="live-status">Chưa kết nối LIVE</span></span>
+        </div>
+      </div>
+      <form id="connect-form" novalidate>
+        <div class="input-box">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M16 8v6a3 3 0 0 0 6 0v-2a10 10 0 1 0-4.8 8.55"/></svg>
+          <input id="username" type="text" autocomplete="off" spellcheck="false" autocapitalize="none" required
+            aria-describedby="input-error" placeholder="Nhập @username của shop đang LIVE công khai" enterkeyhint="go">
+          <button type="button" id="clear" aria-label="Xóa nội dung ô nhập" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+          </button>
+        </div>
+        <button id="submit" type="submit" class="primary" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3v6m10-6v6M5 9h14v3a7 7 0 0 1-14 0zM12 19v3"/></svg>
+          <span>Kết nối</span>
+        </button>
+        <button id="disconnect" type="button" class="secondary" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><rect x="8.5" y="8.5" width="7" height="7" rx="1" fill="currentColor" stroke="none"/></svg>
+          Ngắt
+        </button>
+      </form>
+      <p id="input-error" class="error" role="alert" hidden></p>
+      <p id="notice" role="status" hidden></p>
+    </section>
+    <section class="panel comments" aria-labelledby="comments-title">
+      <div class="feed-heading">
+        <div class="feed-title">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 4V6a2 2 0 0 1 2-2Z"/><path d="M7.5 9h9m-9 4h5"/></svg>
+          <h2 id="comments-title">Bình luận</h2>
+          <span id="count">0</span>
+        </div>
+        <div class="recent" title="Giờ nhận theo giờ Việt Nam">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.25"/><path d="M12 7v5l3.5 2"/></svg>
+          <span>Gần nhất</span><time id="last-time">--:--:--</time>
+        </div>
+      </div>
+      <div class="feed">
+        <div id="empty">
+          <img src="/conversation.svg" alt="" width="178" height="126">
+          <h3 id="empty-title">Chưa có bình luận</h3>
+          <p id="empty-hint">Nhập TikTok ID và nhấn <strong>Kết nối</strong> để xem bình luận trực tiếp.</p>
+        </div>
+        <ol id="chat-list" tabindex="0" aria-label="Bình luận mới nhất ở cuối" aria-live="polite" aria-relevant="additions"></ol>
+        <button id="new-comments" type="button" class="primary" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16m-7-7 7 7 7-7"/></svg>
+          <span></span>
+        </button>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

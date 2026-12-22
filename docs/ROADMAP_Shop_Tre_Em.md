@@ -1,0 +1,191 @@
+# Lộ trình phát triển hệ thống bán hàng và quản lý shop trẻ em
+
+**Mốc hiện tại • LIVE-01 — Xem bình luận TikTok LIVE trên web**  
+**Phạm vi lần chạy đầu • Chỉ triển khai LIVE-01 theo [Prompt_TikTok_LIVE_01.md](./Prompt_TikTok_LIVE_01.md).**
+
+Shop bán quần áo và phụ kiện trẻ em qua TikTok LIVE không gắn giỏ hàng và qua Zalo. Chủ shop muốn kiểm tra khả năng đọc bình luận trước, sau đó chốt đơn, bán trên website và theo dõi 10.000.000 đồng vốn ban đầu qua nhiều vòng nhập bán.
+
+## 1. Cách agent sử dụng tài liệu
+
+Đặt hai file Markdown cạnh nhau ở thư mục gốc dự án. Mỗi lần nhận việc, đọc hướng dẫn trong repo, lộ trình này, prompt chi tiết của mốc đang làm và nhật ký bàn giao gần nhất. Kiểm tra mã nguồn, thay đổi chưa commit và kết quả chạy thực tế trước khi quyết định viết mới hay tiếp tục.
+
+1. Chọn mốc theo yêu cầu mới nhất của chủ shop. Khi chưa có chỉ định khác, bắt đầu từ LIVE-01. Nếu mốc đang làm dở, tiếp tục từ phần còn thiếu. Không ghi đè công việc đã có.
+2. Lộ trình quy định thứ tự và phạm vi. Prompt của từng mốc quy định cách triển khai và kiểm thử chi tiết. Yêu cầu mới nhất của chủ shop được ưu tiên nếu thay đổi phạm vi. Có thể thực hiện mốc đã giao chỉ với tài liệu này khi chưa có prompt riêng, miễn là đủ thông tin.
+3. Trong mốc được giao, tự cài đặt, viết mã, chạy thử, sửa lỗi và kiểm tra lại. Khi có trở ngại, hoàn thành các phần độc lập còn làm được. Ghi rõ trở ngại và bằng chứng. Không tự mua dịch vụ, đăng ký tài khoản, phát hành công khai hoặc tạo giao dịch thật.
+4. Sau khi hoàn tất, cập nhật bảng tiến độ và nhật ký ở cuối bản trong repo. Chỉ chuyển sang mốc tiếp theo khi yêu cầu của chủ shop bao gồm mốc đó. Nếu đã được giao nhiều mốc, tiếp tục theo quan hệ phụ thuộc, không hỏi lại sau từng bước.
+5. Báo cáo riêng kết quả kiểm thử tự động, thử trên trình duyệt và kiểm chứng dịch vụ thật. Không dùng dữ liệu giả để kết luận đã kết nối TikTok, nhận thanh toán hoặc đối soát thành công.
+
+## 2. Bảng tiến độ
+
+Mỗi mã tương ứng với một phần có thể giao và nghiệm thu độc lập. Trạng thái ban đầu phản ánh phạm vi đã lên kế hoạch. Agent cần đối chiếu repo trước khi cập nhật.
+
+| Giai đoạn | Mã | Kết quả chủ shop sử dụng được | Phụ thuộc | Trạng thái |
+|---|---|---|---|---|
+| 1 | LIVE-01 | Nhập TikTok ID và xem bình luận trực tiếp | Không | Chờ kiểm chứng thực tế |
+| 2 | ORDER-01 | Tạo đơn nháp từ bình luận, gom theo khách | LIVE-01 | Chưa triển khai |
+| 2 | ORDER-02 | Xác nhận đơn, theo dõi cọc, in phiếu | ORDER-01 | Chưa triển khai |
+| 3 | STOCK-01 | Kiểm kê đầu kỳ, nhập hàng và quản lý kho theo size, màu | ORDER-02 | Chưa triển khai |
+| 3 | FIN-01 | Theo dõi vốn, thu chi, công nợ và ngân sách | STOCK-01 | Chưa triển khai |
+| 3 | WEB-01 | Khách tự đặt hàng trên web, shop tạo đơn Zalo | STOCK-01, FIN-01 | Chưa triển khai |
+| 3 | PAY-01 | Thanh toán trực tuyến, quản lý COD và đối soát | WEB-01, FIN-01 | Chưa triển khai |
+| 3 | REPORT-01 | Xem lợi nhuận và dòng tiền theo kênh, phiên LIVE | PAY-01 | Chưa triển khai |
+
+Dùng các trạng thái **Chưa triển khai**, **Đang làm**, **Chờ kiểm chứng thực tế**, **Bị chặn** hoặc **Đã nghiệm thu**. Nếu đã chạy test cục bộ nhưng thiếu phiên LIVE thật, ghi **Chờ kiểm chứng thực tế** và giữ nguyên kết quả đã đạt.
+
+## 3. Giai đoạn 1 — Xem bình luận TikTok LIVE
+
+### LIVE-01 · Nhập ID, kết nối, xem và chuyển kênh
+
+**Người dùng cần làm được gì?** Khi kênh của mình đang ngoại tuyến, chủ shop vẫn mở được web trên laptop, nhập `@ten_shop` hoặc `ten_shop` của shop khác đang LIVE công khai mà mình được phép xem để thử nghiệm, rồi nhấn Enter. Cùng ô nhập đó dùng được cho kênh của mình.
+
+**Triển khai**
+
+- Làm theo toàn bộ [prompt LIVE-01](./Prompt_TikTok_LIVE_01.md). Với repo trống, dùng Node.js LTS tương thích, `tiktok-live-connector` phía server, Express, Socket.IO và HTML/CSS/JavaScript. Chạy cục bộ tại `http://127.0.0.1:3000` theo mặc định.
+- Chỉ yêu cầu username. Connector tự dò phòng. Tách trạng thái web kết nối với server, server kết nối với LIVE và đã nhận được bình luận đầu tiên. Không yêu cầu mật khẩu, cookie hay khóa dịch vụ từ giao diện.
+- Hiển thị giờ Việt Nam, tên, username, nội dung, avatar nếu có và tổng số bình luận. Giữ tối đa 500 dòng trong bộ nhớ. Khi người dùng cuộn lên đọc, báo số bình luận mới và cho phép quay xuống cuối.
+- Xử lý ngắt, thử lại có giới hạn, mất mạng, phiên kết thúc, ID sai, giới hạn dịch vụ và chuyển kênh. Dọn kết nối cũ, chặn sự kiện đến muộn. Chống trùng bằng định danh sự kiện đáng tin cậy. Hai tin có nội dung giống nhau vẫn có thể là hai lần gửi hợp lệ.
+- Đây là công cụ chỉ đọc. Không thu thập danh sách khách, lưu lâu dài, gửi bình luận hay tạo đơn từ phòng của shop khác. Nếu nguồn hạn chế truy cập, báo đúng trạng thái và dừng thử liên tục.
+
+**Nghiệm thu**
+
+- [x] Trên Windows, làm theo README để chạy `npm ci`, `npm test`, `npm start` và mở đúng URL. Không cần cài DB hoặc .NET.
+- [x] Test tự động bao phủ toàn bộ bảng tình huống của prompt LIVE-01, gồm 1.000 tin hợp lệ, lỗi kết nối và trường hợp A gửi sự kiện muộn sau khi đã chọn B.
+- [ ] Với kênh công khai khác, đặt TikTok và web cạnh nhau. So sánh khoảng 10 bình luận mới hoặc quan sát 2 phút nếu phòng thưa. Ghi số lượng đối chiếu, thiếu, trùng và độ trễ quan sát được. Nếu cả hai màn hình đều im lặng, kết quả chưa đủ để xác nhận.
+- [ ] Chuyển từ A sang B, thử B ngoại tuyến, thử Ngắt và kết nối lại. Không còn dữ liệu A dưới tên B. Không tự chuyển sang dữ liệu mẫu.
+- [ ] Nếu có điều kiện, thử thêm trên kênh của mình với TEST-01 đến TEST-10 và theo dõi một phiên dài. Không gửi bình luận thử vào phòng của shop khác.
+
+**Điểm dừng lần chạy đầu:** Bàn giao web, URL, cách chạy, kết quả và giới hạn. Chưa xây đơn hàng, đăng nhập, kho, AI, thanh toán hay trang bán hàng. Nếu gặp lỗi phụ thuộc dịch vụ ngoài, ghi phiên bản Node, connector, mã lỗi đã lọc và bước tái hiện.
+
+## 4. Giai đoạn 2 — Chốt đơn trên kênh của shop
+
+Từ giai đoạn này, tách **chế độ xem thử** và **chế độ bán hàng**. Chỉ cho phép xử lý đơn trên kênh bán hàng của shop đã cấu hình. Kiểm tra quyền ở server. Không biến một username vừa nhập ở màn hình xem thử thành kênh bán hàng.
+
+### ORDER-01 · Tạo và gom đơn nháp
+
+- Giữ lại adapter nhận bình luận từ LIVE-01. Bổ sung danh mục tối thiểu gồm mã mẫu, màu, size, SKU, giá bán và trạng thái kinh doanh. Chưa hiển thị cam kết còn hàng khi chưa có dữ liệu tồn.
+- Đọc cú pháp như `A01 hồng 90 x2`. Tra đúng biến thể và giá từ danh mục của shop. Nếu thiếu size, chỉ có cân nặng, hoặc không khớp mã, đánh dấu cần tư vấn. Không suy đoán size chung cho mọi nhà cung cấp.
+- Nhân viên bấm **Tạo đơn** để ghi nhận. Gom các dòng theo kênh, phiên và định danh khách ổn định. Nếu không có định danh đáng tin cậy, yêu cầu kiểm tra trước khi gom. Không gộp chỉ vì trùng tên hiển thị.
+- Liên kết dòng đơn với sự kiện nguồn để chống tạo trùng khi nhấn hai lần hoặc có hai nhân viên cùng thao tác. Yêu cầu đổi hoặc hủy phải được xác nhận. Chỉ lưu dữ liệu phục vụ đơn đã chọn.
+- Khi cần lưu đơn bền vững, ưu tiên PostgreSQL và API nghiệp vụ ASP.NET Core nếu phù hợp repo. Giữ dịch vụ Node.js cho connector. Chưa cần chia thành nhiều microservice.
+
+**Nghiệm thu**
+
+- [ ] Khách A chọn hai mẫu trong cùng phiên tạo một đơn nháp có hai dòng. Khách B trùng tên hiển thị vẫn có đơn riêng.
+- [ ] Hai người bấm cùng một bình luận chỉ tạo một dòng. Hai bình luận khác nhau cùng nội dung được giữ để kiểm tra.
+- [ ] Câu hỏi giá, yêu cầu hủy và lời nhắn thiếu size không tự tạo đơn xác nhận. Khởi động lại server vẫn còn đơn đã lưu.
+
+### ORDER-02 · Xác nhận, cọc và in phiếu
+
+- Cho sửa số lượng, đổi biến thể, hủy dòng, nhập thông tin giao nhận từ nguồn khách tự cung cấp riêng và xác nhận đơn. Không suy ra địa chỉ hoặc số điện thoại từ tài khoản TikTok.
+- Tách trạng thái đơn, giao hàng và thanh toán. Ghi nhận tiền cọc với số tiền, thời điểm, tài khoản nhận và mã tham chiếu. Tạo mã phiếu, xem trước, in qua trình duyệt và in lại. Giữ lịch sử điều chỉnh.
+- Đồng bộ trạng thái giữa các màn hình. Hiển thị đơn còn thiếu thông tin, đã cọc và số còn phải thu khi kết thúc phiên.
+
+**Nghiệm thu**
+
+- [ ] Đơn 240.000đ đã cọc 50.000đ còn phải thu 190.000đ. In lại không phát sinh đơn hoặc khoản cọc mới.
+- [ ] Xử lý đổi, hủy và hoàn cọc có lịch sử. Chỉ ghi tiền hoàn khi thực tế đã hoàn. Chưa tính giá trị đơn nháp vào doanh thu.
+
+## 5. Giai đoạn 3 — Kho, tài chính và website bán hàng
+
+### STOCK-01 · Kiểm kê và tồn kho
+
+- Chọn thời điểm bắt đầu quản lý. Kiểm kê số lượng và giá vốn theo từng SKU, hàng đang giao, hàng đang hoàn và khoản còn nợ nhà cung cấp. Phân biệt dữ liệu chưa biết với số 0.
+- Quản lý nhà cung cấp, phiếu nhập, chi phí mua hàng phân bổ, giá vốn bình quân di động, kiểm kê và hàng lỗi. Lưu giá vốn tại thời điểm xuất để lần nhập sau không làm đổi lãi của đơn cũ.
+- Tách tồn thực tế, đang giữ, khả dụng và hàng đang vận chuyển. Giữ hàng bằng giao dịch nguyên tử khi xác nhận, giải phóng khi hủy hoặc hết hạn, xuất kho một lần khi giao cho hãng vận chuyển. Hàng hoàn cần kiểm tra trước khi nhập lại kho bán được.
+
+**Nghiệm thu**
+
+- [ ] Còn một bộ màu hồng size 90, hai người xác nhận đồng thời thì chỉ một đơn giữ được hàng. Hủy đơn giải phóng đúng một bộ.
+- [ ] Nhập 10 bộ giá 60.000đ và 10 bộ giá 80.000đ, chưa phát sinh xuất hoặc phí khác, giá vốn bình quân là 70.000đ. Hàng hỏng không tăng tồn khả dụng.
+
+### FIN-01 · Vốn, thu chi và phân bổ dòng tiền
+
+**Câu hỏi cốt lõi:** 10 triệu ban đầu hiện nằm ở tiền, hàng hay khoản chờ thu? Shop lãi bao nhiêu, còn bao nhiêu có thể nhập hàng hoặc rút sử dụng?
+
+- Ghi vốn ban đầu 10.000.000đ làm mốc lịch sử. Tại ngày kiểm kê, nhập tiền mặt, ngân hàng, giá trị hàng thuộc shop, COD chưa về, khoản phải thu khác, tiền khách ứng trước, nợ phải trả, vốn góp thêm và tiền chủ đã rút. Không cộng thêm 10 triệu vào số dư thực tế đã kiểm kê.
+- Dùng một sổ giao dịch có tham chiếu đến đơn, phiếu nhập, đợt đối soát hoặc khoản chi. Tổng hợp dữ liệu cọc giai đoạn 2 đúng một lần. Giao dịch đã nằm trong số dư đầu kỳ không được cộng lại. Tách góp vốn, rút vốn, chuyển quỹ, chi phí và thu hồi công nợ.
+- Tiền mua hàng làm thay đổi tiền và hàng tồn. Khi giao thành công mới ghi doanh thu và giá vốn theo quy tắc quản trị của shop. Cọc trước giao là khoản ứng trước, COD chưa chuyển là khoản phải thu. Tiền COD về ngân hàng làm giảm phải thu. Xử lý trả hàng bằng điều chỉnh có tham chiếu giao dịch gốc.
+- Ghi riêng phí giao, hoàn, bao bì, quảng cáo, phí thanh toán và các khoản thực tế khác. Khi hãng vận chuyển trừ phí trước lúc chuyển tiền, ghi rõ số gốc, phí và tiền ròng để tránh trừ phí hai lần.
+
+| Chỉ tiêu quản trị | Cách tính hoặc cách hiển thị |
+|---|---|
+| Tài sản ròng | Tiền + hàng thuộc shop theo giá vốn đã điều chỉnh + phải thu + tài sản khác − nợ phải trả, gồm nghĩa vụ với tiền ứng trước |
+| Lãi lỗ kỳ này | Doanh thu thuần − giá vốn đã bán − các chi phí của kỳ. Hiển thị rõ chi phí hoặc nghĩa vụ thuế chưa cập nhật |
+| Đối chiếu lãi lỗ tích lũy | Tài sản ròng hiện tại − vốn đầu − vốn góp thêm + tiền chủ đã rút, khi đủ dữ liệu và đã giải thích các điều chỉnh khác |
+| Tiền khả dụng | Tiền thực có − khoản phải dành trả, hoàn hoặc thanh toán sắp tới − dự phòng tối thiểu. Không cộng hàng tồn và COD chưa nhận |
+| Hạn mức nhập hoặc rút | Giới hạn theo phần ngân sách còn lại của quỹ tương ứng và tiền khả dụng. Nếu thiếu tiền, hiển thị số thiếu và không đề xuất rút |
+
+Nếu thiếu lịch sử rút vốn, góp vốn hoặc giá nhập, hiển thị **Chưa đủ dữ liệu để xác định lãi tích lũy**. Cho phép quản lý từ ngày kiểm kê và liệt kê phần cần bổ sung.
+
+Tạo quỹ nhập hàng, vận hành, marketing, dự phòng và thu nhập cá nhân. Cho phép chủ shop đặt tỷ lệ. Ví dụ tham khảo cho phần lợi nhuận đã thu được và có thể phân bổ là 50% tái đầu tư, 20% dự phòng, 10% marketing, 20% thu nhập cá nhân. Chỉ áp dụng sau khi chủ shop cấu hình, tổng tỷ lệ phải bằng 100%. Phân bổ nội bộ không làm phát sinh chi phí hoặc chuyển khoản ngân hàng. Không dùng cùng một khoản tiền để vừa đề xuất nhập hàng vừa đề xuất rút.
+
+**Nghiệm thu bằng bộ số liệu độc lập, chỉ dùng trong test**
+
+| Bước | Tiền thực có | Hàng theo giá vốn | COD phải thu | Tài sản ròng |
+|---|---:|---:|---:|---:|
+| Bắt đầu với vốn 10 triệu, không nợ | 10.000.000 | 0 | 0 | 10.000.000 |
+| Mua 100 bộ giá 60.000đ, trả ngay | 4.000.000 | 6.000.000 | 0 | 10.000.000 |
+| Giao thành công 2 bộ giá 120.000đ mỗi bộ, chưa thu COD | 4.000.000 | 5.880.000 | 240.000 | 10.120.000 |
+| Hãng chuyển 220.000đ và trừ phí 20.000đ ghi nhận lần đầu | 4.220.000 | 5.880.000 | 0 | 10.100.000 |
+
+- [ ] Lãi cuối ví dụ là 100.000đ. Nhận lại cùng bản đối soát không làm thay đổi bất kỳ số dư nào.
+- [ ] Nếu chủ shop rút 20.000đ sau bước cuối, tài sản ròng còn 10.080.000đ, lãi tích lũy vẫn là 100.000đ.
+- [ ] Kiểm tra trường hợp có tiền cọc, COD chưa về, thiếu lịch sử vốn và ngân sách âm. Không tự động coi toàn bộ số dư ngân hàng là tiền được rút.
+
+### WEB-01 · Website bán hàng và đơn Zalo
+
+- Ưu tiên trải nghiệm điện thoại. Dùng Angular SSR cho trang bán hàng nếu phù hợp dự án. Có danh mục, ảnh, lọc theo size, cân nặng, bảng kích thước riêng từng mẫu, chọn màu, giỏ hàng, đặt không cần tài khoản và trang xác nhận.
+- Dùng chung SKU, giá, kho và đơn với TikTok. Cho nhân viên tạo đơn nhanh từ Zalo và chia sẻ đường dẫn sản phẩm hoặc giỏ hàng. Ghi nguồn đơn rõ ràng. Tích hợp Zalo OA hoặc TikTok Shop chỉ khi có nhu cầu và quyền tương ứng.
+- Bảo vệ trang quản trị, phân quyền xem giá vốn và sửa sổ quỹ. Tính lại giá và kiểm tra tồn tại server khi khách gửi đơn. Tách dữ liệu thử và dữ liệu thật.
+
+**Nghiệm thu**
+
+- [ ] Khách tạo đơn trên màn hình 375 px và không cần tài khoản. Cùng SKU chỉ còn một bộ thì website và đơn LIVE không thể cùng giữ thành công.
+- [ ] Nhấn đặt hàng hai lần không tạo hai đơn. Khách không xem được giá vốn, sổ quỹ hoặc dữ liệu đơn của người khác.
+
+### PAY-01 · Thanh toán và vận chuyển
+
+- Hỗ trợ COD và thanh toán QR theo đơn. Ưu tiên đánh giá payOS theo tài liệu hiện hành. Dùng môi trường thử hoặc dữ liệu kiểm thử cô lập khi chưa được cấp cấu hình thật.
+- Backend kiểm tra chữ ký webhook theo tài liệu nhà cung cấp, mã đơn, số tiền và định danh giao dịch. Xử lý lặp an toàn. Trang quay về sau thanh toán chỉ hiển thị trạng thái do backend xác minh.
+- Ghi nhận từng vận đơn, giao thất bại, hàng hoàn, phí và tiền thực nhận. Đối soát theo đợt, chỉ ra khoản thiếu, thừa và chưa khớp. Cho phép đối soát thủ công khi chưa có API vận chuyển.
+
+**Nghiệm thu**
+
+- [ ] Webhook trùng chỉ ghi tiền một lần. Sai chữ ký hoặc sai số tiền không được tự đánh dấu đã trả đủ.
+- [ ] Đơn đã cọc chỉ thu phần còn thiếu. Giao thất bại, trả hàng và hoàn tiền cập nhật đúng kho, nghĩa vụ với khách và sổ quỹ.
+
+### REPORT-01 · Báo cáo điều hành
+
+- Trên màn hình đầu tiên hiển thị tài sản ròng, lãi lỗ, hạn mức nhập hàng và hạn mức rút. Cho bấm vào từng số để xem giao dịch cấu thành.
+- Lọc theo ngày, tuần, tháng, kênh và phiên LIVE. Phân biệt doanh số dự kiến của đơn đã chốt, doanh thu đã ghi nhận, tiền thực thu và lãi sau chi phí. Hiển thị hàng bán chậm theo SKU, giá vốn nằm trong kho và COD chờ đối soát.
+- Tính tiền bằng kiểu số chính xác, quy định làm tròn VND, đối chiếu theo giờ Việt Nam. Ghi rõ chi phí chung chưa phân bổ khi so sánh giữa các kênh.
+
+**Nghiệm thu**
+
+- [ ] Truy ngược được số trên dashboard về đơn, phiếu kho, giao dịch gốc. Bộ test FIN-01 cho cùng kết quả trên dashboard và sổ quỹ.
+- [ ] Tổng hợp TikTok, Zalo và website không tính trùng một đơn. Có thể giải thích vì sao shop có lãi trong khi tiền mặt giảm.
+
+## 6. Sau khi hệ thống cốt lõi ổn định
+
+Chỉ mở rộng khi có yêu cầu. Có thể bổ sung AI nhận diện bình luận tự do, gợi ý size, dự báo nhập hàng, tích hợp vận chuyển, Zalo OA hoặc TikTok Shop. Đánh giá từng tính năng bằng dữ liệu kiểm chứng được. AI không tự xác nhận thanh toán, tự thay đổi số dư hoặc tự hủy đơn của khách.
+
+## 7. Mẫu bàn giao sau mỗi lần chạy
+
+Cập nhật hàng tương ứng trong bảng tiến độ và thêm một mục ngắn bên dưới. Không đưa khóa dịch vụ, cookie, địa chỉ, số điện thoại hoặc nội dung bình luận của người xem vào nhật ký.
+
+### [Ngày] · [Mã mốc] · [Trạng thái]
+
+- **Đã làm** — chức năng sử dụng được, thư mục và tệp chính đã thay đổi.
+- **Cách chạy** — lệnh PowerShell, URL, phiên bản môi trường và cấu hình cần thiết.
+- **Đã kiểm tra** — lệnh test, số đạt và lỗi, kết quả trên trình duyệt, kết quả thử dịch vụ thật nếu có.
+- **Còn thiếu** — tiêu chí chưa đạt, nguyên nhân quan sát được và cách tái hiện.
+- **Bước tiếp theo** — việc cần xử lý trong mốc hiện tại hoặc mã mốc kế tiếp nếu đã nghiệm thu.
+
+### 22/12/2026 · LIVE-01 · Chờ kiểm chứng thực tế
+
+- **Đã làm** — Web chỉ đọc tại `D:\da_banhang`. Nhập ID của shop công khai, xem từng bình luận, đổi kênh, ngắt, nối lại và xem chẩn đoán. Mã nguồn ở `server.js`, `lib/`, `public/`, kiểm thử ở `tests/`. Đã thêm bộ tệp npm, lockfile và [README](../README.md).
+- **Cách chạy** — Trong PowerShell, chạy `Set-Location 'D:\da_banhang'` rồi `.\start-live.cmd`. Mở [http://127.0.0.1:3000](http://127.0.0.1:3000). Dùng Node 24.24.0 LTS riêng trong `.runtime`, npm 11.21.3 và `tiktok-live-connector` 2.6.0. Không đổi Node 16 mặc định của máy.
+- **Kiểm thử tự động** — `npm ci` thành công. `npm test` đạt 25/25, 0 lỗi, 0 bỏ qua, gồm 5 bài chạy trên Chrome với nguồn LIVE giả cô lập. Đã thử lọc trùng, 1.000 tin giữ 500 dòng, các loại lỗi, hủy thử lại, 30 lần nối/ngắt và sự kiện trễ của kênh cũ.
+- **Trình duyệt** — Đã kiểm tra 1366 × 768 và 375 × 812, chuyển sang kênh ngoại tuyến hoặc bị giới hạn, cuộn đọc và phục hồi khi mất kết nối web. Không ghi nhận lỗi console. Đã mở trang chạy qua `npm start`, xác nhận web kết nối, chưa chọn LIVE, bộ đếm 0.
+- **Còn thiếu** — **Chưa kiểm chứng LIVE thật** do chưa có kênh đang phát do chủ shop cung cấp. Chưa xác nhận kết nối dịch vụ, nhận CHAT thật, số thiếu, trùng, độ trễ hoặc độ ổn định khi xem lâu.
+- **Bước tiếp theo** — Đối chiếu khoảng 10 bình luận mới hoặc quan sát 2 phút trên LIVE công khai được phép xem, thử A → B và Ngắt → Kết nối. Nếu có điều kiện, thử TEST-01 đến TEST-10 trên kênh của mình. Chỉ ghi số liệu tổng hợp theo README. Giữ nguyên phạm vi LIVE-01.
