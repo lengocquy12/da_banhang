@@ -207,3 +207,76 @@ test('Không báo LIVE khi connect trả về trạng thái chưa kết nối', 
   assert.equal(last().phase, 'error');
   assert.equal(last().issue.code, 'UNKNOWN');
 });
+
+test('Phòng 101 từ chối gói phòng 202 kể cả trùng mã hoặc có mã mới', async t => {
+  const { session, connections, chats } = setup(t);
+  session.start({ username: 'shop', id: 1 });
+  const [source] = connections;
+  const user = { id: '11', displayId: 'u1' };
+  source.ready('101');
+  await tick();
+  source.chat('7001', 'Dọn 10', user, '101');
+  source.chat('7002', 'Dọn 10', { id: '22' });
+  source.chat('7001', 'Dọn 10', user, '202');
+  source.chat('7300000000000000002', 'Tin sai phòng', user, '202');
+  assert.deepEqual(chats.map(p => p.chat.messageId), ['7001', '7002']);
+  assert.equal(chats[1].chat.roomId, '101');
+});
+
+test('Duyệt lại phòng cho hàng đợi trước connect và phòng tạm không cho ghi', async t => {
+  const { session, connections, chats } = setup(t);
+  session.start({ username: 'shop', id: 1 });
+  const [source] = connections;
+  source.chat('40', 'chờ sai', {}, '202');
+  source.chat('41', 'chờ đúng');
+  source.ready('101');
+  await tick();
+  session.start({ username: 'shop_b', id: 2 });
+  connections[1].ready('');
+  await tick();
+  connections[1].chat('41', 'mốc tạm', {}, '202');
+  connections[1].chat('42', 'phòng khác', {}, '101');
+  assert.deepEqual(chats.map(p => p.chat.comment), ['chờ đúng', 'mốc tạm']);
+});
+
+test('Nối lại 5 lần chỉ nhận 1 bản tin và chỉ còn 1 listener', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { session, connections, chats } = setup(t);
+  session.start({ username: 'shop', id: 1 });
+  for (const wait of [2, 5, 10, 20, 30]) {
+    const current = connections.at(-1);
+    current.ready();
+    await tick();
+    current.chat('70');
+    current.emit(ControlEvent.DISCONNECTED, { code: 1006 });
+    t.mock.timers.tick(wait * 1000);
+    assert.equal(current.listenerCount(WebcastEvent.CHAT), 0);
+  }
+  const current = connections.at(-1);
+  current.ready();
+  await tick();
+  current.chat('70');
+  current.chat('71');
+  assert.equal(current.listenerCount(WebcastEvent.CHAT), 1);
+  assert.equal(chats.length, 2);
+});
+
+test('Dấu vết cùng mã cho bản phát lại, không đưa nội dung hoặc ID người dùng vào chẩn đoán', async t => {
+  const { createConnection, connections } = testSource();
+  const trace = [];
+  const session = new LiveSession({ createConnection, send(name,data) {
+    if (name === 'live:trace' && data.receivedAt) trace.push(data);
+  }});
+  t.after(() => session.stop());
+  session.track(true);
+  session.start({id:1,username:'shop'});
+  const [source] = connections;
+  source.ready('101');
+  await tick();
+  for (const r of ['101','101','202']) source.chat('331','Tin riêng',{ id:'9999990000',nickname:'Tên riêng' },r);
+  assert.equal(trace.length,3);
+  assert.equal(trace[0].ref,trace[1].ref);
+  assert.equal(trace[1].result,'Server bỏ trùng');
+  assert.equal(trace[2].stats.wrongRoom,1);
+  assert.doesNotMatch(JSON.stringify(trace),/Tin riêng|Tên riêng|9999990000/);
+});

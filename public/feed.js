@@ -1,4 +1,5 @@
 import { RecentIds } from './channel.js';
+import { clearTrace, counts, trace } from './trace.js';
 
 const clock = new Intl.DateTimeFormat('vi-VN', {
   timeZone: 'Asia/Ho_Chi_Minh', hourCycle: 'h23',
@@ -11,6 +12,27 @@ const empty = document.querySelector('#empty');
 const LIMIT = 500;
 let seen, total, missing, unread, frame, batchSize;
 const pending = [];
+let decorate;
+let stats;
+let latest = [];
+export function connectFeed(callback) { decorate = callback; }
+export function currentChats() { return Array.from(list.children, el => el.chat); }
+
+function visibleCount() {
+  const visible = list.querySelectorAll('li:not([hidden])').length;
+  counts({ visible });
+  document.querySelector('#no-matches').hidden = visible > 0 || !list.childElementCount;
+}
+
+export function refreshRows() {
+  const follow = atEnd();
+  const anchor = Array.from(list.children).find(el => !el.hidden && el.offsetTop + el.offsetHeight > list.scrollTop);
+  const delta = anchor ? list.scrollTop - anchor.offsetTop : 0;
+  for (const li of list.children) decorate?.(li,li.chat);
+  if (follow) goToEnd();
+  else if (anchor && !anchor.hidden) list.scrollTop = anchor.offsetTop + delta;
+  visibleCount();
+}
 
 export function timeOf(value) {
   return value ? clock.format(new Date(value)) : '—';
@@ -25,6 +47,7 @@ function element(tag, text, className) {
 
 function row(chat) {
   const li = element('li');
+  li.chat = chat;
   const name = chat.nickname || chat.username || 'Người xem';
   const avatar = element('span', Array.from(name)[0].toLocaleUpperCase('vi'), 'avatar');
   avatar.setAttribute('aria-hidden', 'true');
@@ -46,7 +69,11 @@ function row(chat) {
   const comment = element('p', chat.comment, 'comment');
   comment.dir = 'auto';
   body.append(meta, comment);
+  const reference = [chat.ref, chat.messageId ? 'Có ID' : 'ID yếu', 'P…' + (chat.roomId?.slice(-5) || '—'),
+    time.textContent + '.' + chat.receivedAt.slice(20,23),chat.repeat && 'Có thể khách nhắc lại'].filter(Boolean).join(' · ');
+  body.append(element('small',reference,'chat-ref'));
   li.append(avatar, body);
+  decorate?.(li,chat);
   return li;
 }
 
@@ -85,6 +112,9 @@ function flush() {
   const lines = document.createDocumentFragment();
   for (const chat of pending) lines.append(row(chat));
   list.append(lines);
+  stats.drawn += pending.length;
+  counts(stats);
+  visibleCount();
   empty.hidden = true;
   showTotals(pending.at(-1));
   if (follow) {
@@ -98,8 +128,19 @@ function flush() {
   pending.length = batchSize = frame = 0;
 }
 
-export function receive(chat) {
-  if (!seen.accept(chat)) return;
+export function receive(chat, wrongRoom = false) {
+  stats.browser++;
+  if (wrongRoom || !seen.accept(chat)) {
+    if (wrongRoom) stats.clientRoom++;
+    else stats.clientDup++;
+    trace(chat, wrongRoom ? 'Tab bỏ sai phòng' : 'Tab bỏ trùng');
+    counts(stats);
+    return;
+  }
+  chat.repeat = !!chat.userId && latest.some(item => item.userId === chat.userId &&
+    item.comment === chat.comment && Date.parse(chat.receivedAt) - Date.parse(item.receivedAt) < 60000);
+  latest.push(chat);
+  if (latest.length > 60) latest.shift();
   if (!chat.messageId || !chat.roomId) missing++;
   total++;
   batchSize++;
@@ -109,11 +150,15 @@ export function receive(chat) {
   if (!frame) frame = requestAnimationFrame(flush);
 }
 
-export function resetFeed() {
+export function resetFeed(channel) {
   cancelAnimationFrame(frame);
-  seen = new RecentIds();
+  seen = new RecentIds(2048, 'tiktok:' + channel);
+  stats = { browser: 0, drawn: 0, clientRoom: 0, clientDup: 0 };
+  latest = [];
+  clearTrace();
   total = missing = batchSize = frame = pending.length = 0;
   list.replaceChildren();
+  visibleCount();
   empty.hidden = false;
   clearUnread();
   showTotals();

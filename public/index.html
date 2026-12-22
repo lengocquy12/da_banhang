@@ -7,6 +7,7 @@
   <title>Bình luận TikTok LIVE</title>
   <link rel="icon" href="/mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/orders.css">
   <script type="module" src="/app.js"></script>
 </head>
 <body>
@@ -15,6 +16,7 @@
       <div class="brand">
         <img src="/mark.svg" width="38" height="38" alt="">
         <h1>TikTok LIVE</h1>
+        <span id="mode-badge">Xem thử</span>
       </div>
       <div class="tools">
         <div id="web-indicator" class="web"><i class="dot"></i><span id="web-label">Đang kết nối web</span></div>
@@ -38,6 +40,24 @@
               <div><dt>Thiếu ID để lọc trùng</dt><dd id="missing-ids">0</dd></div>
               <div class="error-detail"><dt>Lỗi gần nhất</dt><dd id="last-error">—</dd></div>
             </dl>
+            <label class="check"><input type="checkbox" id="trace-enabled">Theo dõi cục bộ</label>
+            <div id="trace" hidden>
+              <dl>
+                <div><dt>CHAT đầu vào</dt><dd id="trace-input">0</dd></div>
+                <div><dt>Server bỏ trùng</dt><dd id="trace-duplicate">0</dd></div>
+                <div><dt>Sai phòng</dt><dd id="trace-wrongRoom">0</dd></div>
+                <div><dt>Thiếu ID nguồn</dt><dd id="trace-missing">0</dd></div>
+                <div><dt>Server chấp nhận</dt><dd id="trace-accepted">0</dd></div>
+                <div><dt>Đã phát tới tab này</dt><dd id="trace-sent">0</dd></div>
+                <div><dt>Trình duyệt nhận</dt><dd id="trace-browser">0</dd></div>
+                <div><dt>Tab bỏ trùng</dt><dd id="trace-clientDup">0</dd></div>
+                <div><dt>Tab bỏ sai phòng</dt><dd id="trace-clientRoom">0</dd></div>
+                <div><dt>Lượt thêm dòng</dt><dd id="trace-drawn">0</dd></div>
+                <div><dt>Dòng đang hiển thị</dt><dd id="trace-visible">0</dd></div>
+              </dl>
+              <small>Server tính theo lần mở luồng. Tab tính từ lúc chọn kênh. Chỉ giữ 16 dấu vết mới nhất khi bật.</small>
+              <div id="trace-log"></div>
+            </div>
           </section>
         </details>
       </div>
@@ -47,6 +67,7 @@
     <section class="panel connection" aria-label="Kết nối kênh">
       <div class="connect-heading">
         <label for="username">TikTok ID</label>
+        <label class="check" id="sale-switch" hidden><input type="checkbox" id="sale">Bán hàng trên kênh đã cấu hình</label>
         <div class="watching" aria-live="polite">
           <strong id="channel"></strong>
           <span id="live-badge" class="badge"><i class="dot"></i><span id="live-status">Chưa kết nối LIVE</span></span>
@@ -73,6 +94,23 @@
       <p id="input-error" class="error" role="alert" hidden></p>
       <p id="notice" role="status" hidden></p>
     </section>
+    <section class="panel" id="practice-bar" hidden>
+      <div class="practice-title"><i class="dot"></i><b>@shop_tap</b><span id="practice-room"></span></div>
+      <button id="play-seven" class="small">Phát 7 tin</button>
+      <button id="play-unique" class="small">Đổi ID lượt 3</button>
+      <button id="play-examples" class="small accent">Phát mẫu A–D</button>
+      <button class="small" id="fresh">Phiên mới</button>
+    </section>
+    <div id="order-status" role="alert" hidden><span></span><button id="refresh-orders" class="small">Tải lại đơn</button></div>
+    <section id="order-tools" hidden>
+      <button id="all-drafts"><b id="customers">0</b> khách <span>·</span> <b id="order-count">0</b> đơn <span>·</span> <b id="items">0</b> món</button>
+      <div class="value-label">Tổng giá trị đơn nháp <strong id="value">0đ</strong></div>
+      <button id="catalog" class="small">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 5v9l-9 5-9-5V8l9-5ZM3 8l9 5 9-5m-9 5v9M7.5 5.5l9 5"/></svg>
+        Danh mục
+      </button>
+    </section>
+    <div class="workspace">
     <section class="panel comments" aria-labelledby="comments-title">
       <div class="feed-heading">
         <div class="feed-title">
@@ -85,7 +123,18 @@
           <span>Gần nhất</span><time id="last-time">--:--:--</time>
         </div>
       </div>
+      <div id="filters" hidden>
+        <div class="filter-row">
+          <button data-filter="all" aria-pressed="true">Tất cả</button>
+          <button data-filter="open">Chưa xử lý</button>
+          <button data-filter="review">Cần tư vấn</button>
+          <button data-filter="repeat">Nghi lặp</button>
+          <button data-filter="saved">Đã chốt</button>
+        </div>
+        <input type="search" id="find-chat" placeholder="Tìm khách, @username, nội dung…" aria-label="Tìm bình luận">
+      </div>
       <div class="feed">
+        <p id="no-matches" hidden>Không có bình luận phù hợp.</p>
         <div id="empty">
           <img src="/conversation.svg" alt="" width="178" height="126">
           <h3 id="empty-title">Chưa có bình luận</h3>
@@ -98,6 +147,47 @@
         </button>
       </div>
     </section>
+    <aside class="panel" id="drawer" hidden>
+      <div class="drawer-heading">
+        <button id="order-list" title="Xem danh sách đơn nháp">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="18" rx="2"/><rect x="9" y="2" width="6" height="4" rx="1" fill="white"/><path d="M9 11h6m-6 5h4"/></svg>
+          Đơn nháp
+        </button>
+        <button id="history">Lịch sử</button>
+        <button id="close-drawer" aria-label="Đóng bảng chốt">×</button>
+      </div>
+      <div id="order-body"></div>
+      <div id="draft-error" role="alert" hidden></div>
+      <div id="drawer-actions" hidden></div>
+    </aside>
+    </div>
   </main>
+  <dialog id="catalog-dialog" aria-labelledby="catalog-heading">
+    <div class="drawer-heading">
+      <h2 id="catalog-heading">Danh mục và giá LIVE</h2>
+      <button id="catalog-close" aria-label="Đóng danh mục">×</button>
+    </div>
+    <label class="check"><input type="checkbox" id="thousands">Gợi ý giá theo nghìn đồng cho số trần</label>
+    <div class="catalog-grid">
+      <div>
+        <input type="search" id="find-product" placeholder="Tìm mã, tên, bí danh…" aria-label="Tìm sản phẩm">
+        <div id="products"></div>
+        <button class="small" id="new-product">+ Thêm biến thể</button>
+      </div>
+      <form id="product-form">
+        <label>Mã mẫu<input name="code" required maxlength="40"></label>
+        <label>SKU<input name="sku" required maxlength="40"></label>
+        <label class="wide">Tên mẫu<input name="name" required maxlength="100"></label>
+        <label class="wide">Bí danh, cách nhau bằng dấu phẩy<input name="aliases"></label>
+        <label>Màu<input name="color"></label>
+        <label>Size (nếu có)<input name="size"></label>
+        <label>Giá gốc (đ)<input name="price" required type="number" min="1" max="100000000"></label>
+        <label>Giá LIVE (đ)<input name="livePrice" type="number" min="1" max="100000000" placeholder="Giá gốc"></label>
+        <label class="check wide"><input type="checkbox" name="active" checked>Đang bán</label>
+        <button class="small accent wide">Lưu biến thể</button>
+        <p id="catalog-message" class="wide" role="status"></p>
+      </form>
+    </div>
+  </dialog>
 </body>
 </html>

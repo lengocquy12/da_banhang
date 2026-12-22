@@ -7,18 +7,23 @@ export function normalizeChannel(input) {
 
 // Giữ cả ở tab để còn nhận ra tin lặp sau khi socket web được tạo lại.
 export class RecentIds {
-  #keys = new Set();
+  #keys = new Map();
 
-  constructor(limit = 2048) {
+  constructor(limit = 2048, scope = 'tiktok') {
     this.limit = limit;
+    this.scope = scope;
   }
 
-  accept({ roomId, messageId }) {
+  reference({roomId,messageId}) {
+    return this.#keys.get(this.scope + ':' + roomId + ':' + messageId);
+  }
+
+  accept({ roomId, messageId, ref }) {
     if (!roomId || !messageId) return true;
-    const key = roomId + ':' + messageId;
+    const key = this.scope + ':' + roomId + ':' + messageId;
     if (this.#keys.has(key)) return false;
-    this.#keys.add(key);
-    if (this.#keys.size > this.limit) this.#keys.delete(this.#keys.values().next().value);
+    this.#keys.set(key,ref);
+    if (this.#keys.size > this.limit) this.#keys.delete(this.#keys.keys().next().value);
     return true;
   }
 }

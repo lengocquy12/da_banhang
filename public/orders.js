@@ -1,0 +1,399 @@
+import { $, button, node, option, customerNo, field } from './ui.js';
+import { analyze, fold, describe, money, shopPrice } from './rules.js';
+import { connectFeed, currentChats, refreshRows, timeOf } from './feed.js';
+import { lineEditor } from './lines.js';
+import { catalogPanel } from './catalog.js';
+
+const customerKey = chat => chat.userId ? 'u:' + chat.userId : 't:' + chat.key;
+const title = customer => [customerNo(customer.number), customer.nickname || customer.username || 'Khách tạm'].join(' · ');
+const actionNames = { save: 'Chốt nháp', edit: 'Sửa dòng', remove: 'Bỏ dòng', restore: 'Khôi phục',
+  append: 'Thêm món', attach: 'Gắn SKU', catalog: 'Sửa danh mục', price: 'Giá LIVE', settings: 'Quy ước giá' };
+
+export function orderPanel(socket) {
+  const drawer = $('#drawer');
+  const body = $('#order-body');
+  const actions = $('#drawer-actions');
+  const error = $('#draft-error');
+  const status = $('#order-status');
+  const tools = $('#order-tools');
+  const catalog = catalogPanel(write, () => state);
+  const pending = new Map();
+  const ignored = new Set();
+  let token, scope, state, selected, view = 'list', filter = 'all';
+  let busy = false;
+  let byEvent = new Map(), byCustomer = new Map();
+
+  function notice(text) {
+    status.hidden = !text;
+    $('#order-status span').textContent = text || '';
+  }
+  function problem(text) {
+    error.hidden = !text;
+    error.textContent = text || '';
+  }
+  function pane(type, reveal = true) {
+    view = type;
+    if (reveal) drawer.classList.add('open');
+    body.replaceChildren();
+    body.scrollTop = 0;
+    actions.replaceChildren();
+    actions.hidden = true;
+    problem();
+  }
+  function footer(...buttons) {
+    actions.replaceChildren(...buttons);
+    actions.hidden = false;
+  }
+  function unpin() {
+    socket.emit('order:pin', { token, key: null });
+  }
+  function resetSelection() {
+    selected = undefined;
+    ignored.clear();
+    filter = 'all';
+    $('#find-chat').value = '';
+    setFilter('all');
+    drawer.classList.remove('open');
+    if (state) listOrders(false);
+  }
+  function clear() {
+    token = scope = state = selected = null;
+    byEvent.clear();
+    byCustomer.clear();
+    pending.clear();
+    $('#customers').textContent = $('#items').textContent = $('#order-count').textContent = '0';
+    $('#value').textContent = money(0);
+    catalog.close();
+    drawer.hidden = tools.hidden = $('#filters').hidden = true;
+    document.body.classList.remove('selling');
+    notice();
+    pane('list',false);
+    resetSelection();
+  }
+  function pause() {
+    token = null;
+    if (scope) notice('Đã ngắt phiên. Chỉ có thể lưu sau khi xác minh lại đúng phòng.');
+  }
+  function activate(data) {
+    if (scope !== data.scope) clear();
+    token = data.token;
+    scope = data.scope;
+    drawer.hidden = tools.hidden = $('#filters').hidden = false;
+    document.body.classList.add('selling');
+    if (!state) body.replaceChildren(node('p','Đang tải đơn nháp…','placeholder'));
+    if (selected?.key) socket.emit('order:pin', { token, key: selected.key });
+    notice();
+  }
+
+  // Giữ mã yêu cầu khi mất ACK. Phiếu chỉ đổi trạng thái theo kết quả từ DB.
+  async function write(op, data) {
+    if (!token || !socket.connected) return { ok: false, message: 'Phiên không còn kết nối.' };
+    const signature = JSON.stringify([op,data]);
+    const id = pending.get(signature) || crypto.randomUUID();
+    pending.set(signature,id);
+    const origin = scope;
+    try {
+      const answer = await socket.timeout(12000).emitWithAck('order:write',{ token,id,op,data });
+      if (scope !== origin) return { ok: false, message: 'Đã chuyển phiên.' };
+      if (answer.ok || answer.code !== 'DB') pending.delete(signature);
+      if (answer.code === 'STALE') socket.emit('order:sync');
+      return answer;
+    } catch {
+      return { ok: false, message: 'Chưa nhận được phản hồi. Giữ nguyên phiếu và thử lại để kiểm tra kết quả.' };
+    }
+  }
+  async function save(op,data) {
+    if (busy) return;
+    busy = true;
+    const origin = scope;
+    problem();
+    drawer.setAttribute('aria-busy','true');
+    const response = await write(op,data);
+    busy = false;
+    drawer.removeAttribute('aria-busy');
+    if (origin !== scope) return;
+    if (!response.ok) {
+      if (response.code === 'REPEAT' && selected?.key) compose(selected);
+      problem(response.message);
+      return;
+    }
+    unpin();
+    showOrder(response.customer);
+  }
+  function update(snapshot) {
+    if (!token || snapshot.scope !== scope || (state && snapshot.revision < state.revision)) return;
+    state = snapshot;
+    byCustomer = new Map(state.orders.map(order => [order.customer,order]));
+    byEvent = new Map(state.events.map(event => [event.key, event.customer]));
+    const totals = state.totals;
+    $('#customers').textContent = totals.customers;
+    $('#items').textContent = totals.items;
+    $('#order-count').textContent = totals.orders;
+    $('#value').textContent = money(totals.value);
+    notice();
+    refreshRows();
+    catalog.refresh();
+    if (view === 'list') listOrders(false);
+    else if (view === 'order') showOrder(selected.customer,false);
+    else if (view === 'history') history(false);
+    else if (view === 'compose' && selected?.key && byEvent.has(selected.key)) showOrder(byEvent.get(selected.key),false);
+  }
+  socket.on('order:state',update);
+  socket.on('order:error',result => { if (token) notice(result.message); });
+  $('#refresh-orders').onclick = () => socket.emit('order:sync');
+
+  function info(chat) {
+    const suggestion = analyze(chat.comment,state);
+    const processed = byEvent.has(chat.key);
+    const customer = byEvent.get(chat.key) || customerKey(chat);
+    const order = byCustomer.get(customer);
+    const prior = order?.lines.find(line => line.active && line.sku && line.sku === suggestion.choice?.sku);
+    const repeat = !processed && !!(chat.repeat || prior);
+    const review = !suggestion.quick || !chat.messageId || !chat.userId;
+    return { suggestion, processed, customer, order, prior, repeat, review };
+  }
+  function decorate(li,chat) {
+    if (!state || !scope) return;
+    const { suggestion, processed, customer, order, repeat, review } = info(chat);
+    const skipped = ignored.has(chat.key);
+    chat.number = order?.number ?? state.renumber?.[chat.number] ?? chat.number;
+    const number = customerNo(order?.number || chat.number);
+    const query = fold($('#find-chat').value);
+    const matches = { all: true, open: !processed && !skipped, review: review && !processed && !skipped,
+      repeat, saved: processed };
+    li.hidden = !matches[filter] || !fold([number,chat.nickname,'@' + chat.username,chat.comment].join(' ')).includes(query);
+    const active = processed && order?.lines.some(l => l.key === chat.key && l.active);
+    li.classList.toggle('saved',!!active);
+    li.classList.toggle('selected',chat.key === selected?.key);
+    li.querySelector('.customer-code')?.remove();
+    li.querySelector('.order-action')?.remove();
+    const who = button(number, () => customerView(chat), 'customer-code');
+    li.querySelector('.meta').prepend(who);
+    const action = node('div','','order-action');
+    const hint = node('span','','suggestion');
+    const item = suggestion.choice;
+    const caption = item ? describe(item) + ' × ' + suggestion.quantity + ' · ' + money(shopPrice(item)) :
+      suggestion.matches.length ? [...new Set(suggestion.matches.map(v => v.code))].join(' / ') : '';
+    const warning = !chat.messageId ? 'Thiếu ID' : !chat.userId ? 'Thiếu mã khách' : suggestion.note;
+    hint.textContent = processed ? (active ? 'Đã lưu' : 'Đã bỏ dòng') :
+      skipped ? 'Đã bỏ qua' : [repeat && 'Nghi lặp', warning, caption].filter(Boolean).join(' · ');
+    if (!processed && (repeat || review)) hint.classList.add('attention');
+    const label = processed ? (active ? 'Đã chốt nháp' : 'Xem đơn') : repeat ? 'So sánh' : review || skipped ? 'Xem phiếu' :
+      order?.total ? 'Thêm vào đơn' : 'Tạo đơn nháp';
+    const open = () => processed ? showOrder(customer) : compose(chat);
+    const control = button(label, async btn => {
+      if (busy) return;
+      if (processed || review || repeat || skipped) return open();
+      selected = chat;
+      socket.emit('order:pin',{ token, key:chat.key });
+      btn.disabled = true;
+      drawer.classList.add('open');
+      const data = { key: chat.key, lines: [{ sku: item.sku, price: shopPrice(item), quantity: suggestion.quantity }] };
+      await save('save',data);
+      btn.disabled = false;
+      if (!error.hidden && selected === chat && !byEvent.has(chat.key)) {
+        const reason = error.textContent;
+        compose(chat,null,data);
+        problem(reason);
+      }
+    }, 'small ' + (active ? 'success' : !processed && !review && !repeat && !skipped ? 'quick' : ''));
+    action.append(hint,control);
+    li.querySelector('.message').append(action);
+    li.onclick = () => { if (!busy) open(); };
+  }
+  connectFeed(decorate);
+  function setFilter(value) {
+    filter = value;
+    for (const btn of document.querySelectorAll('[data-filter]')) btn.setAttribute('aria-pressed',String(btn.dataset.filter === filter));
+    refreshRows();
+  }
+  for (const btn of document.querySelectorAll('[data-filter]')) btn.onclick = () => setFilter(btn.dataset.filter);
+  $('#find-chat').oninput = refreshRows;
+
+  function listOrders(reveal = true) {
+    selected = null;
+    pane('list',reveal);
+    if (!state) return;
+    if (!state.orders.length) {
+      const empty = node('div','','empty-orders');
+      empty.append(node('div','+','empty-symbol'),node('h3','Chưa có đơn nháp'),
+        node('p','Chọn một bình luận để xem khách và thêm món đầu tiên.'));
+      body.append(empty);
+      return;
+    }
+    for (const order of state.orders) {
+      const entry = button('',() => showOrder(order.customer),'order-entry');
+      entry.append(node('b',title(order)),node('span',order.total ? money(order.total) : 'Đã bỏ hết dòng'));
+      body.append(entry);
+    }
+  }
+  function history(reveal = true) {
+    pane('history',reveal);
+    for (const row of state?.history || []) {
+      const card = node('div','','saved-item');
+      const who = byCustomer.get(row.customer);
+      const detail = row.detail;
+      card.append(node('b',[timeOf(row.at), actionNames[row.op], who && customerNo(who.number)].filter(Boolean).join(' · ')));
+      if (detail.lines) {
+        for (const l of detail.lines) card.append(node('p',[l.name + ' × ' + l.quantity,money(l.price),l.reason].filter(Boolean).join(' · ')));
+      } else if (detail.before) {
+        const before = detail.before;
+        card.append(node('p',[detail.name, before.quantity + ' × ' + money(before.price),
+          detail.quantity && '→ ' + detail.quantity + ' × ' + money(detail.price),detail.sku,detail.reason].filter(Boolean).join(' ')));
+      } else card.append(node('p',detail.sku || (detail.thousands ? 'Bật quy ước nghìn đồng' : 'Tắt quy ước nghìn đồng')));
+      body.append(card);
+    }
+  }
+  function customerView(chat) {
+    const { customer, order } = info(chat);
+    if (order) return showOrder(customer);
+    selected = chat;
+    pane('customer');
+    body.append(node('h3',title(chat)),node('p','Chưa có món đã lưu.','muted'));
+    messages(customer);
+  }
+  function messages(customer) {
+    const messages = currentChats().filter(c => (byEvent.get(c.key) || customerKey(c)) === customer);
+    body.append(node('h4','Bình luận gần đây · ' + messages.length));
+    for (const chat of messages.reverse()) {
+      body.append(button(timeOf(chat.receivedAt) + '  ' + chat.comment, () => compose(chat),'past-chat'));
+    }
+  }
+  function showOrder(customer, reveal = true) {
+    const order = byCustomer.get(customer);
+    if (!order) return listOrders(reveal);
+    selected = order;
+    pane('order',reveal);
+    const name = node('div','','order-name');
+    name.append(node('h3',title(order)),node('b',money(order.total)));
+    body.append(name, node('p', order.username ? '@' + order.username : 'Khách tạm','muted'));
+    for (const line of order.lines) {
+      const card = node('div','','saved-item' + (line.active ? '' : ' removed'));
+      const controls = node('div','','row-buttons');
+      const source = state.events.find(e => e.key === line.key);
+      card.append(node('strong',line.name),node('p',line.quantity + ' × ' + money(line.price) + ' = ' + money(line.price * line.quantity)),
+        node('small','Từ tin “' + (source?.comment || '') + '”'));
+      if (!line.sku) card.append(node('p','Chưa gắn SKU','attention'));
+      const toggle = () => {
+        if (confirm(line.active ? 'Bỏ dòng này khỏi tổng đơn nháp?' : 'Khôi phục dòng này vào đơn nháp?')) {
+          save(line.active ? 'remove' : 'restore',{ lineId: line.id, version: order.version, confirmed: true });
+        }
+      };
+      if (line.active) {
+        controls.append(button('Sửa',() => editLine(order,line),'edit-line small'));
+        if (!line.sku) controls.append(button('Gắn SKU',() => editLine(order,line,true)));
+        controls.append(button('Bỏ dòng',toggle,'remove-line small'));
+      } else controls.append(button('Khôi phục',toggle,'restore-line small'));
+      card.append(controls);
+      body.append(card);
+    }
+    messages(customer);
+    footer(button('Tất cả đơn',() => listOrders()),button('+ Thêm món',() => compose(null,order),'small accent'));
+  }
+
+  function editLine(order,line,attach = false) {
+    pane('edit');
+    body.append(node('h3',title(order)));
+    const block = lineEditor(body, { catalog: state.catalog, item:line, attach });
+    const submit = button(attach ? 'Gắn SKU' : 'Lưu thay đổi', () => {
+      try {
+        const values = block.read();
+        if (attach && !confirm('Gắn SKU và giữ giá cũ?')) return;
+        save(attach ? 'attach' : 'edit', { lineId:line.id,version:order.version,...values,confirmed:attach });
+      } catch (e) { problem(e.message); }
+    }, 'small accent');
+    submit.id = 'save-changes';
+    footer(button('Quay lại',() => showOrder(order.customer)),submit);
+  }
+
+  function compose(chat, appendTo = null, retryData = null) {
+    const details = chat && info(chat);
+    if (details?.processed) return showOrder(details.customer);
+    const order = appendTo || details.order;
+    const s = details?.suggestion;
+    selected = chat || appendTo;
+    pane('compose');
+    if (chat) socket.emit('order:pin', { token, key:chat.key });
+    body.append(node('h3',title(order || chat)));
+    if (chat) body.append(node('blockquote',chat.comment));
+    const guest = node('select');
+    if (chat && !chat.userId) {
+      option(guest,'Xác minh khách…','');
+      option(guest,'Tạo khách tạm riêng','new');
+      for (const existing of state.orders) option(guest,title(existing),existing.customer);
+      body.append(field('Thiếu định danh khách',guest));
+    }
+    if (chat && !chat.messageId) body.append(node('p','Thiếu ID tin. Kiểm tra trước khi ghi nhận.','attention'));
+    if (s?.note || s?.price) {
+      body.append(node('p',[s.note,s.price && 'Giá khách gợi ý ' + money(s.price)].filter(Boolean).join(' · '),'attention'));
+    }
+    if (order) {
+      const prev = node('div','','previous');
+      prev.append(button('Đơn hiện có · ' + money(order.total),() => showOrder(order.customer),'inline-action'));
+      for (const l of order.lines.filter(l => l.active)) prev.append(node('small',l.name + ' × ' + l.quantity + ' · ' + money(l.price)));
+      body.append(prev);
+    }
+    const meaning = node('select');
+    if (s?.ambiguous) {
+      option(meaning,'Chọn cách hiểu…','');
+      option(meaning,'Size ' + s.size,'size');
+      option(meaning,'Giá ' + money(s.alternative),'price');
+      body.append(field('Cần xác minh',meaning));
+    }
+    const lines = node('div');
+    const add = (first = false) => {
+      let choices = state.catalog;
+      if (first && s?.matches.length && s.intent !== 'Nhiều món') {
+        choices = state.catalog.filter(v => s.matches.some(m => m.code === v.code));
+      }
+      const row = lineEditor(lines,{ catalog:choices, choice:first ? s?.choice : null,
+        quantity:first ? s?.quantity : 1, removable:!first, allowTemp: !s?.matches.length });
+      if (first && s?.ambiguous) meaning.onchange = () => {
+        const select = row.querySelector('select');
+        const matching = choices.filter(v => v.size === s.size);
+        select.value = meaning.value === 'size' && matching.length === 1 ? matching[0].sku : '?';
+        select.dispatchEvent(new Event('change'));
+      };
+    };
+    add(true);
+    if (s?.intent === 'Nhiều món') add();
+    const addButton = button('+ Thêm món', () => add(),'inline-action');
+    addButton.id = 'add-line';
+    body.append(lines,addButton);
+    const ignore = button('Bỏ qua',() => {
+      if (chat) ignored.add(chat.key);
+      unpin();
+      listOrders(false);
+      drawer.classList.remove('open');
+      refreshRows();
+    });
+    const label = details?.repeat && order?.total ? 'Mua thêm' : order?.total ? 'Thêm vào đơn' : 'Tạo đơn nháp';
+    const submit = button(label, () => {
+      try {
+        const values = [...lines.children].map(row => row.read());
+        if (s?.ambiguous && !meaning.value) return problem('Hãy chọn size hoặc giá.');
+        if (chat && !chat.userId && !guest.value) return problem('Hãy chọn khách hoặc tạo khách tạm.');
+        if (s && ['Đổi','Hủy','Hỏi'].includes(s.intent) && !confirm('Tin này có ý định hỏi, đổi hoặc hủy. Bạn vẫn muốn thêm món mới?')) return;
+        const target = order || byCustomer.get(guest.value);
+        const repeat = target?.lines.some(l => l.active && values.some(v => v.sku ? l.sku === v.sku : !l.sku && l.name === v.name));
+        if (repeat && label !== 'Mua thêm' && !confirm('Khách đã có món này. Xác nhận mua thêm?')) return;
+        const data = { lines: values, reviewed:true, more: !!repeat };
+        const sent = retryData?.lines[0];
+        if (sent && !repeat && values.length === 1 && sent.sku === values[0].sku &&
+            sent.price === values[0].price && sent.quantity === values[0].quantity) {
+          save('save',retryData);
+        } else if (appendTo) {
+          save('append',{ ...data, lineId:appendTo.lines[0].id, version:appendTo.version });
+        } else save('save',{ ...data, key:chat.key, guest:guest.value, interpretation:meaning.value });
+      } catch (e) { problem(e.message); }
+    },'small accent');
+    submit.id = 'save-draft';
+    footer(ignore,submit);
+    refreshRows();
+  }
+
+  $('#order-list').onclick = $('#all-drafts').onclick = () => listOrders();
+  $('#history').onclick = () => history();
+  $('#close-drawer').onclick = () => drawer.classList.remove('open');
+  return { activate, pause, clear, resetSelection };
+}

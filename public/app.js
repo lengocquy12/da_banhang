@@ -1,12 +1,20 @@
 import { io } from '/socket-client.js';
 import { normalizeChannel } from './channel.js';
 import { receive, resetFeed, timeOf } from './feed.js';
+import { trace, track } from './trace.js';
+import { orderPanel } from './orders.js';
 
 const $ = selector => document.querySelector(selector);
 const input = $('#username');
 const submit = $('#submit');
 const diagnostics = $('#diagnostics');
-const socket = io({ transports: ['websocket'], autoConnect: false });
+const room = new URLSearchParams(location.search).get('phien') || '101';
+const socket = io({ transports: ['websocket'], autoConnect: false, auth: { room } });
+const orders = orderPanel(socket);
+track(socket);
+let training = false;
+let activeMode = 'view';
+let refused = false;
 const gapWarning = 'Có thể thiếu bình luận trong lúc gián đoạn.';
 const errors = {
   INVALID_ID: 'TikTok ID không hợp lệ', NOT_FOUND: 'Không tìm thấy kênh', OFFLINE: 'Kênh chưa LIVE',
@@ -42,9 +50,10 @@ function inputError(text = '') {
 function controls() {
   const candidate = normalizeChannel(input.value);
   const switching = channel && candidate !== channel && input.value.trim();
-  const busy = wantLive && (candidate === channel || (!candidate && phase === 'connecting'));
+  const requested = $('#sale').checked ? 'sale' : 'view';
+  const busy = wantLive && requested === activeMode && (candidate === channel || (!candidate && phase === 'connecting'));
   const again = phase === 'error' || phase === 'ended';
-  const label = switching ? 'Chuyển kênh' : again ? 'Thử lại' :
+  const label = switching ? 'Chuyển kênh' : wantLive && requested !== activeMode ? 'Đổi chế độ' : again ? 'Thử lại' :
     phase === 'connecting' ? 'Đang kết nối' : 'Kết nối';
   $('#submit span').textContent = label;
   $('#submit path').setAttribute('d', switching
@@ -57,7 +66,7 @@ function controls() {
 }
 
 function render() {
-  const label = phase === 'error' ? errors[issue.code] : phases[phase];
+  const label = training && phase === 'connected' ? 'Đang thực hành' : phase === 'error' ? errors[issue.code] : phases[phase];
   $('#live-status').textContent = label;
   $('#live-badge').dataset.phase = phase;
   $('#diagnostic-live').textContent = label;
@@ -72,6 +81,7 @@ function render() {
   $('#web-indicator').dataset.up = String(socket.connected);
 
   const hints = [];
+  if (refused) hints.push('Chỉ xem thử. Kênh, chủ kênh hoặc Room ID chưa khớp cấu hình bán hàng.');
   if (!socket.connected && web === 'Mất kết nối') hints.push('Mất kết nối web. Đang nối lại với máy chủ trên máy này.');
   if (phase === 'retrying') hints.push(issue.message + ' Tự thử lại sau ' + retryIn + ' giây.');
   if (phase === 'error') hints.push(issue.message + ' [' + issue.code + ']');
@@ -79,6 +89,8 @@ function render() {
   $('#notice').hidden = !hints.length;
   $('#notice').dataset.error = String(phase === 'error');
   $('#notice').textContent = hints.join(' ');
+  $('#practice-room').textContent = phase === 'connected' ? 'Phòng ' + roomId : label;
+  for (const button of document.querySelectorAll('#practice-bar button:not(#fresh)')) button.disabled = !waitingForPractice();
 
   const waiting = phase === 'connected';
   $('#empty-title').textContent = waiting ? 'Đang chờ bình luận mới' : 'Chưa có bình luận';
@@ -88,15 +100,23 @@ function render() {
       phase === 'retrying' || phase === 'lost' ? 'Đang chờ kết nối lại với @' + channel + '.' :
       'Kết nối lại hoặc nhập TikTok ID khác để xem bình luận.';
   }
+  if (training) {
+    $('#empty-title').textContent = 'Sẵn sàng thực hành';
+    $('#empty-hint').textContent = 'Phát 7 tin để kiểm tra trùng hoặc phát mẫu A–D để thử chốt đơn.';
+  }
   controls();
 }
 
+function waitingForPractice() { return training && phase === 'connected'; }
+
 function start() {
+  orders.pause();
+  refused = false;
   id++;
   wantLive = true;
   phase = 'connecting';
   render();
-  socket.emit('live:start', { id, username: channel });
+  socket.emit('live:start', { id, username: channel, mode: activeMode });
 }
 
 $('#connect-form').addEventListener('submit', event => {
@@ -109,9 +129,12 @@ $('#connect-form').addEventListener('submit', event => {
     return;
   }
   inputError();
-  if (candidate !== channel) {
+  const mode = $('#sale').checked ? 'sale' : 'view';
+  if (candidate !== channel || activeMode !== mode) {
     channel = candidate;
-    resetFeed();
+    activeMode = mode;
+    resetFeed(channel);
+    orders.clear();
     roomId = connectedAt = issue = undefined;
     gap = false;
   } else {
@@ -123,6 +146,7 @@ $('#connect-form').addEventListener('submit', event => {
 });
 
 input.addEventListener('input', () => { inputError(); controls(); });
+$('#sale').addEventListener('change', controls);
 input.addEventListener('keydown', event => {
   if (event.key === 'Enter' && event.repeat) event.preventDefault();
 });
@@ -133,6 +157,7 @@ $('#clear').addEventListener('click', () => {
   input.focus();
 });
 $('#disconnect').addEventListener('click', () => {
+  orders.pause();
   wantLive = false;
   phase = 'stopped';
   id++;
@@ -140,6 +165,26 @@ $('#disconnect').addEventListener('click', () => {
   render();
 });
 
+socket.on('app:config', config => {
+  $('#sale-switch').hidden = !config.seller || config.practice;
+  if (!config.practice || training) return;
+  training = true;
+  channel = 'shop_tap';
+  activeMode = 'practice';
+  document.body.classList.add('training');
+  $('.connection').hidden = true;
+  $('#practice-bar').hidden = false;
+  $('#mode-badge').textContent = 'THỰC HÀNH · Dữ liệu giả';
+  for (const [selector,type] of [['#play-seven','replay'],['#play-unique','unique'],['#play-examples','examples']]) {
+    $(selector).onclick = () => socket.emit('practice:play', type);
+  }
+  $('#fresh').onclick = () => { location.search = '?phien=' + Date.now(); };
+  start();
+});
+socket.on('practice:reset', () => {
+  if (training) { resetFeed(channel); orders.resetSelection(); }
+});
+socket.on('live:trace', packet => { if (packet.id === id) trace(packet); });
 socket.on('connect', () => {
   web = 'Đã kết nối';
   if (wantLive) {
@@ -150,6 +195,7 @@ socket.on('connect', () => {
 });
 
 function webLost() {
+  orders.pause();
   web = 'Mất kết nối';
   if (wantLive) {
     gap = true;
@@ -168,12 +214,16 @@ socket.on('live:state', state => {
   if (state.issue) issue = state.issue;
   if (phase === 'connected') {
     if (roomId && state.roomId && roomId !== state.roomId) {
-      resetFeed();
+      resetFeed(channel);
       gap = false;
     }
     roomId = state.roomId;
     connectedAt = state.connectedAt;
-  }
+    refused = state.refused;
+    if (!training) $('#mode-badge').textContent = state.token ? 'Bán hàng' : 'Xem thử';
+    if (state.token) orders.activate(state);
+    else orders.clear();
+  } else orders.pause();
   if (phase === 'retrying') {
     gap = true;
     retryIn = state.retryIn;
@@ -183,6 +233,7 @@ socket.on('live:state', state => {
 });
 socket.on('live:chat', packet => {
   if (!wantLive || phase !== 'connected' || packet.id !== id) return;
+  if (roomId && packet.chat.roomId && packet.chat.roomId !== roomId) return receive(packet.chat, true);
   if (!roomId && packet.chat.roomId) {
     roomId = packet.chat.roomId;
     $('#room-id').textContent = roomId;

@@ -1,19 +1,13 @@
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright-core';
 import { ControlEvent, UserOfflineError, WebcastEvent } from 'tiktok-live-connector';
 import { createLiveServer } from '../lib/server.js';
-import { testSource } from './fixture.js';
+import { testSource, executablePath } from './fixture.js';
+import { testPractice as createPractice } from './engine.js';
 
-const executablePath = [
-  process.env.CHROME_PATH,
-  process.env.ProgramFiles + '/Google/Chrome/Application/chrome.exe',
-  process.env.LOCALAPPDATA + '/Google/Chrome/Application/chrome.exe',
-  process.env['ProgramFiles(x86)'] + '/Microsoft/Edge/Application/msedge.exe',
-  '/usr/bin/google-chrome', '/usr/bin/chromium', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
-].find(path => path && existsSync(path));
 const options = { timeout: 35000, skip: !executablePath && 'Cần Chrome, Edge hoặc CHROME_PATH' };
 let browser;
 
@@ -22,18 +16,20 @@ before(async () => {
 });
 after(async () => browser?.close());
 
-async function startPage(t, width = 1366, height = 768) {
+async function startPage(t, width = 1366, height = 768, practice = null) {
   const { connections, createConnection } = testSource();
-  const server = createLiveServer({ createConnection });
+  const server = createLiveServer({ createConnection, practice });
   const origin = await server.listen(0);
-  const page = await browser.newPage({ viewport: { width, height }, timezoneId: 'America/New_York' });
+  const context = await browser.newContext({ viewport: { width, height }, timezoneId: 'America/New_York' });
+  const page = await context.newPage();
   page.setDefaultTimeout(5000);
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', msg => { if (msg.type() === 'error') errors.push(msg.text()); });
   t.after(async () => {
-    await page.close();
+    await context.close();
     await server.close();
+    await practice?.close();
     assert.deepEqual(errors, [], 'Lỗi JavaScript hoặc console');
   });
   const response = await page.goto(origin);
@@ -252,4 +248,218 @@ test('Chrome • chuyển thẳng tới kênh bị giới hạn, bỏ phòng cũ
   await textIs('#channel', '@shop_b');
   assert.deepEqual(await page.locator('.comment').allTextContents(), []);
   assert.equal(connections.length, 2);
+});
+
+test('Chrome • 8 biến thể 7 gói CHAT trong prompt, kiểm tra riêng hàng rào phòng ở tab', options, async t => {
+  const { page, server, enter, nextSource, textIs } = await startPage(t);
+  const long = '7300000000000000001';
+  const other = '7300000000000000002';
+  const cases = [
+    [long, long, '101', 6, 0], [long, other, '101', 7, 0],
+    [null, null, '101', 7, 2], [long, null, '101', 7, 1],
+    [Number(long), Number(other), '101', 7, 2], [long, long, '202', 6, 0],
+    [long, long, '101', 6, 2], [long, '9001', '101', 7, 2]
+  ];
+  const results = [];
+  for (const [index, [first, second, room, count, missing]] of cases.entries()) {
+    await enter('shop' + index);
+    const source = await nextSource(index);
+    source.ready();
+    await textIs('#live-status', 'Đã kết nối LIVE');
+    const u1 = { id: '1' }, u2 = { id: '2' }, u3 = { id: '3' };
+    const input = index < 6 ? [
+      ['10', u2], ['11', u3], [first, u1], ['12', u2], [second, u1, room], ['13', u2]
+    ] : [[first, u1], ['8201', u2], [second, u1], [other, u1], [null, u3], [null, u3]];
+    for (const [id, user, r] of input) source.chat(id, 'Dọn 10', user, r ?? '101');
+    source.chat('8202', 'Đã săn', u2);
+    await page.getByText('Đã săn', { exact: true }).waitFor();
+    results.push([await page.locator('.comment').count(), Number(await page.textContent('#missing-ids'))]);
+    assert.equal(Number(await page.textContent('#count')), results.at(-1)[0]);
+  }
+  t.diagnostic('DOM / thiếu ID: ' + JSON.stringify(results));
+  const socket = [...server.io.sockets.sockets.values()][0];
+  for (const roomId of ['202','101']) socket.emit('live:chat', {
+    id: 8, chat: { roomId, messageId: '8989', receivedAt: new Date().toISOString(), comment: 'Kiểm tra ' + roomId }
+  });
+  await page.getByText('Kiểm tra 101', { exact: true }).waitFor();
+  assert.deepEqual(results, cases.map(row => row.slice(3)));
+  assert.equal(await page.getByText('Kiểm tra 202').count(), 0);
+  await textIs('#count', '8');
+});
+
+test('Chrome • chẩn đoán mặc định tắt, hai bộ 7 tin, hai tab chốt, sửa, tải lại', { ...options, timeout: 55000 }, async t => {
+  const training = await createPractice();
+  const { page, textIs, screenshot } = await startPage(t, 1366, 812, training);
+  assert.ok(await page.locator('#practice-bar').isVisible());
+  await page.click('summary');
+  assert.equal(await page.isChecked('#trace-enabled'), false);
+  await page.check('#trace-enabled');
+  await page.click('summary');
+  await page.click('#play-seven');
+  await textIs('#count', '6');
+  for (const [key,n] of Object.entries({input:7,duplicate:1,missing:2,accepted:6,sent:6,browser:6,drawn:6,visible:6})) {
+    await textIs('#trace-' + key, String(n));
+  }
+  await page.click('#play-unique');
+  await textIs('#count','7');
+  await page.click('#play-examples');
+  await textIs('#count','21');
+  await textIs('#value','0đ');
+  await screenshot('orders');
+  const other = await page.context().newPage();
+  await other.goto(page.url());
+  const row = p => p.locator('#chat-list li').filter({ hasText: 'A01 hồng 90 x2' }).first();
+  const quick = p => row(p).getByRole('button',{name:'Tạo đơn nháp'});
+  await quick(other).waitFor();
+  await Promise.all([quick(other).click(), quick(page).click()]);
+  await textIs('#value','130.000đ');
+  await row(other).getByText('Đã chốt nháp').waitFor();
+  await page.locator('#chat-list li').filter({hasText:'N01 35k'}).first().getByText('Thêm vào đơn').click();
+  await textIs('#value','165.000đ');
+  await textIs('#items','3');
+  await textIs('#customers','1');
+  await other.waitForFunction(() => document.querySelector('#value').textContent === '165.000đ');
+  await page.reload();
+  await textIs('#value','165.000đ');
+  await row(page).getByText('Đã chốt nháp').click();
+  await screenshot('draft');
+  await page.locator('.edit-line').first().click();
+  await page.fill('.line-quantity','1');
+  await page.click('#save-changes');
+  await textIs('#value','100.000đ');
+  await other.close();
+});
+
+test('Chrome 375 px • chốt tay, thêm món, bỏ và khôi phục, lọc bình luận', { ...options, timeout: 45000 }, async t => {
+  const { page, textIs, screenshot } = await startPage(t,375,812,await createPractice());
+  page.on('dialog', dialog => dialog.accept());
+  await page.click('#play-examples');
+  await textIs('#count','14');
+  await fits(page);
+  await screenshot('orders-mobile');
+  await page.getByText('Chị lấy bộ bên trái cho bé 12kg',{exact:true}).click();
+  await page.selectOption('.line-sku','');
+  await page.fill('.temp-name','Áo thử');
+  await page.fill('.line-price','55000');
+  await page.click('#add-line');
+  await page.locator('.line-sku').nth(1).selectOption('N01');
+  await screenshot('edit-mobile');
+  await page.click('#save-draft');
+  await textIs('#value','90.000đ');
+  await page.locator('.remove-line').first().click();
+  await textIs('#value','35.000đ');
+  await page.locator('.remove-line').first().click();
+  await textIs('#value','0đ');
+  await textIs('#order-count','0');
+  await page.locator('.restore-line').first().click();
+  await textIs('#value','55.000đ');
+  await page.click('#close-drawer');
+  await page.getByRole('button',{name:'Đã chốt',exact:true}).click();
+  assert.equal(await page.locator('#chat-list li:visible').count(), 1);
+  await fits(page);
+});
+
+test('Chrome • phiếu bám khách khi tin nguồn trôi khỏi 500 dòng, lưu qua mã đã ghim', { ...options, timeout: 45000 }, async t => {
+  const training = await createPractice();
+  const { page, textIs } = await startPage(t,1280,800,training);
+  await page.click('#play-examples');
+  await page.getByText('Gấu 65',{exact:true}).click();
+  await page.selectOption('.line-sku','A01-H-100');
+  await page.fill('.line-quantity','2');
+  for (let i = 0; i < 71; i++) training.play('101','examples');
+  await textIs('#count','1.008');
+  assert.equal(await page.locator('#chat-list li').count(),500);
+  assert.equal(await page.inputValue('.line-sku'),'A01-H-100');
+  await page.click('#save-draft');
+  await textIs('#value','130.000đ');
+});
+
+test('Chrome • mất DB khi chốt nhanh vẫn giữ giá, khách, nguồn và khóa lưu để thử lại', { ...options,timeout:45000 }, async t => {
+  const practice = await createPractice();
+  const ids = [];
+  const write = practice.store.write;
+  practice.store.write = async (...args) => {
+    ids.push(args[1].id);
+    if (ids.length === 1) throw new Error('Mật khẩu giả');
+    return write(...args);
+  };
+  const { page, textIs } = await startPage(t,1366,800,practice);
+  await page.click('#play-examples');
+  const row = page.locator('#chat-list li').filter({hasText:'A01 hồng 90 x2'}).first();
+  await row.getByText('Tạo đơn nháp').click();
+  await page.locator('#draft-error:not([hidden])').waitFor();
+  assert.doesNotMatch(await page.textContent('#draft-error'),/Mật khẩu giả/);
+  assert.equal(await page.inputValue('.line-quantity'),'2');
+  assert.equal(await page.inputValue('.line-price'),'65000');
+  assert.equal(await page.locator('.saved').count(),0);
+  await textIs('#value','0đ');
+  await page.click('#save-draft');
+  await textIs('#value','130.000đ');
+  assert.equal(ids.length,2);
+  assert.equal(ids[0],ids[1]);
+});
+
+test('Chrome • danh mục, giá LIVE, A/C chọn size, phân biệt giá, mua thêm và bỏ qua', { ...options,timeout:45000 }, async t => {
+  const { page, textIs } = await startPage(t,1366,812,await createPractice());
+  const row = text => page.locator('#chat-list li').filter({has:page.getByText(text,{ exact:true })});
+  await page.click('#play-examples');
+  await row('A01 65').getByText('Xem phiếu').click();
+  await page.click('#save-draft');
+  await page.locator('#draft-error:not([hidden])').waitFor();
+  await textIs('#value','0đ');
+  await row('A01 90').click();
+  const select = page.locator('#order-body select:not(.line-sku)');
+  assert.deepEqual(await select.locator('option').allTextContents(),['Chọn cách hiểu…','Size 90','Giá 90.000đ']);
+  await select.selectOption('size');
+  assert.equal(await page.inputValue('.line-sku'),'A01-H-90');
+  await row('Gấu 65').click();
+  await page.selectOption('.line-sku','A01-H-90');
+  await page.click('#save-draft');
+  await textIs('#value','65.000đ');
+  const repeats = row('A01 hồng 90 x2');
+  await repeats.first().getByText('So sánh').click();
+  await page.getByRole('button',{name:'Bỏ qua'}).click();
+  await repeats.last().getByText('So sánh').click();
+  await page.getByRole('button',{name:'Mua thêm'}).click();
+  await textIs('#value','195.000đ');
+  await page.click('#catalog');
+  await page.fill('#find-product','non may');
+  await page.locator('.product-entry').click();
+  await page.fill('[name=livePrice]','40000');
+  await page.click('#product-form button');
+  await textIs('#catalog-message','Đã lưu biến thể và giá.');
+  await page.click('#catalog-close');
+  await row('N01 40k').getByText('Tạo đơn nháp').click();
+  await textIs('#value','235.000đ');
+  await textIs('#customers','2');
+  await row('N01 35k').first().click();
+  await page.fill('.line-price','34000');
+  await page.click('#save-draft');
+  await page.locator('#draft-error:not([hidden])').waitFor();
+  await textIs('#value','235.000đ');
+  await page.fill('.price-reason','Ưu đãi khi mua nhiều');
+  await page.check('.confirm-price');
+  await page.click('#save-draft');
+  await textIs('#value','269.000đ');
+  await page.click('#history');
+  await page.getByText(/Ưu đãi khi mua nhiều/).waitFor();
+});
+
+test('Chrome • mã khách đã chốt giữ nguyên kể cả khi bình luận tới trước khi DB trả đơn', { ...options, timeout:45000 }, async t => {
+  const training = await createPractice();
+  const context = {channel:'shop_tap', roomId:'101'};
+  const old = {key:'m:88', messageId:'88', number:1, userId:'22', comment:'N01 35k', username:'u2', receivedAt:new Date().toISOString()};
+  await training.store.write(context,{op:'save',id:crypto.randomUUID(),data:{key:old.key,
+    lines:[{sku:'N01',quantity:1,price:35000}]}},old);
+  const open = training.store.open;
+  const gate = Promise.withResolvers();
+  training.store.open = async context => { await gate.promise; return open(context); };
+  const { page, textIs } = await startPage(t,1280,800,training);
+  await page.click('#play-examples');
+  await textIs('#count','14');
+  gate.resolve();
+  await textIs('#value','35.000đ');
+  const code = username => page.locator('#chat-list li').filter({hasText:username}).first().locator('.customer-code').textContent();
+  assert.equal(await code('@u2'),'#001');
+  assert.notEqual(await code('@u1'),await code('@u2'));
 });

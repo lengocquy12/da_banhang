@@ -1,13 +1,14 @@
 # Lộ trình phát triển hệ thống bán hàng và quản lý shop trẻ em
 
-**Mốc hiện tại • LIVE-01 — Xem bình luận TikTok LIVE trên web**  
-**Phạm vi lần chạy đầu • Chỉ triển khai LIVE-01 theo [Prompt_TikTok_LIVE_01.md](./Prompt_TikTok_LIVE_01.md).**
+**Mốc hiện tại • ORDER-01 — Chốt đơn nháp từ bình luận TikTok LIVE**
+
+Giữ LIVE-01, thực hiện [ORDER-01](./Prompt_TikTok_ORDER_01.md) theo phương án E kết hợp cả bốn cách chốt. Dùng PostgreSQL local trên máy Windows của shop. Dừng sau ORDER-01 để chủ shop kiểm tra.
 
 Shop bán quần áo và phụ kiện trẻ em qua TikTok LIVE không gắn giỏ hàng và qua Zalo. Chủ shop muốn kiểm tra khả năng đọc bình luận trước, sau đó chốt đơn, bán trên website và theo dõi 10.000.000 đồng vốn ban đầu qua nhiều vòng nhập bán.
 
 ## 1. Cách agent sử dụng tài liệu
 
-Đặt hai file Markdown cạnh nhau ở thư mục gốc dự án. Mỗi lần nhận việc, đọc hướng dẫn trong repo, lộ trình này, prompt chi tiết của mốc đang làm và nhật ký bàn giao gần nhất. Kiểm tra mã nguồn, thay đổi chưa commit và kết quả chạy thực tế trước khi quyết định viết mới hay tiếp tục.
+Giữ lộ trình và các prompt trong thư mục `docs/` của dự án. Mỗi lần nhận việc, đọc hướng dẫn trong repo, lộ trình này, prompt chi tiết của mốc đang làm và nhật ký bàn giao gần nhất. Kiểm tra mã nguồn, thay đổi chưa commit và kết quả chạy thực tế trước khi quyết định viết mới hay tiếp tục.
 
 1. Chọn mốc theo yêu cầu mới nhất của chủ shop. Khi chưa có chỉ định khác, bắt đầu từ LIVE-01. Nếu mốc đang làm dở, tiếp tục từ phần còn thiếu. Không ghi đè công việc đã có.
 2. Lộ trình quy định thứ tự và phạm vi. Prompt của từng mốc quy định cách triển khai và kiểm thử chi tiết. Yêu cầu mới nhất của chủ shop được ưu tiên nếu thay đổi phạm vi. Có thể thực hiện mốc đã giao chỉ với tài liệu này khi chưa có prompt riêng, miễn là đủ thông tin.
@@ -21,8 +22,8 @@ Mỗi mã tương ứng với một phần có thể giao và nghiệm thu độ
 
 | Giai đoạn | Mã | Kết quả chủ shop sử dụng được | Phụ thuộc | Trạng thái |
 |---|---|---|---|---|
-| 1 | LIVE-01 | Nhập TikTok ID và xem bình luận trực tiếp | Không | Chờ kiểm chứng thực tế |
-| 2 | ORDER-01 | Tạo đơn nháp từ bình luận, gom theo khách | LIVE-01 | Chưa triển khai |
+| 1 | LIVE-01 | Nhập TikTok ID và xem bình luận trực tiếp | Không | Chờ kiểm chứng thực tế · Đã nhận CHAT thật, cần đối chiếu dài hơn |
+| 2 | ORDER-01 | Chốt A–D, gom đơn nháp theo khách, lưu PostgreSQL local | LIVE-01 | Chờ kiểm chứng thực tế · Đã kiểm thử hai tab và DB thử |
 | 2 | ORDER-02 | Xác nhận đơn, theo dõi cọc, in phiếu | ORDER-01 | Chưa triển khai |
 | 3 | STOCK-01 | Kiểm kê đầu kỳ, nhập hàng và quản lý kho theo size, màu | ORDER-02 | Chưa triển khai |
 | 3 | FIN-01 | Theo dõi vốn, thu chi, công nợ và ngân sách | STOCK-01 | Chưa triển khai |
@@ -50,11 +51,12 @@ Dùng các trạng thái **Chưa triển khai**, **Đang làm**, **Chờ kiểm 
 
 - [x] Trên Windows, làm theo README để chạy `npm ci`, `npm test`, `npm start` và mở đúng URL. Không cần cài DB hoặc .NET.
 - [x] Test tự động bao phủ toàn bộ bảng tình huống của prompt LIVE-01, gồm 1.000 tin hợp lệ, lỗi kết nối và trường hợp A gửi sự kiện muộn sau khi đã chọn B.
+- [x] Chủ shop đã nhận được bình luận trên một kênh công khai. Đã xác minh thêm trên giao diện mới và chặn gói sai Room ID ở server lẫn trình duyệt.
 - [ ] Với kênh công khai khác, đặt TikTok và web cạnh nhau. So sánh khoảng 10 bình luận mới hoặc quan sát 2 phút nếu phòng thưa. Ghi số lượng đối chiếu, thiếu, trùng và độ trễ quan sát được. Nếu cả hai màn hình đều im lặng, kết quả chưa đủ để xác nhận.
 - [ ] Chuyển từ A sang B, thử B ngoại tuyến, thử Ngắt và kết nối lại. Không còn dữ liệu A dưới tên B. Không tự chuyển sang dữ liệu mẫu.
 - [ ] Nếu có điều kiện, thử thêm trên kênh của mình với TEST-01 đến TEST-10 và theo dõi một phiên dài. Không gửi bình luận thử vào phòng của shop khác.
 
-**Điểm dừng lần chạy đầu:** Bàn giao web, URL, cách chạy, kết quả và giới hạn. Chưa xây đơn hàng, đăng nhập, kho, AI, thanh toán hay trang bán hàng. Nếu gặp lỗi phụ thuộc dịch vụ ngoài, ghi phiên bản Node, connector, mã lỗi đã lọc và bước tái hiện.
+**Bàn giao LIVE-01** — Giữ chế độ xem thử mặc định. Phần chốt đơn thuộc ORDER-01 bên dưới.
 
 ## 4. Giai đoạn 2 — Chốt đơn trên kênh của shop
 
@@ -64,15 +66,20 @@ Từ giai đoạn này, tách **chế độ xem thử** và **chế độ bán h
 
 - Giữ lại adapter nhận bình luận từ LIVE-01. Bổ sung danh mục tối thiểu gồm mã mẫu, màu, size, SKU, giá bán và trạng thái kinh doanh. Chưa hiển thị cam kết còn hàng khi chưa có dữ liệu tồn.
 - Đọc cú pháp như `A01 hồng 90 x2`. Tra đúng biến thể và giá từ danh mục của shop. Nếu thiếu size, chỉ có cân nặng, hoặc không khớp mã, đánh dấu cần tư vấn. Không suy đoán size chung cho mọi nhà cung cấp.
-- Nhân viên bấm **Tạo đơn** để ghi nhận. Gom các dòng theo kênh, phiên và định danh khách ổn định. Nếu không có định danh đáng tin cậy, yêu cầu kiểm tra trước khi gom. Không gộp chỉ vì trùng tên hiển thị.
+- Phân tích đồng thời mã và giá, mã kèm màu và size, tên gọi và giá hoặc câu tự do. Kiểm tra giá gốc, giá LIVE, số lượng và ý định hỏi, đổi, hủy.
+- Nhân viên bấm **Tạo đơn nháp** hoặc **Thêm vào đơn** để ghi nhận. Gom các dòng theo kênh, phiên và định danh khách ổn định. Nếu không có định danh đáng tin cậy, yêu cầu kiểm tra trước khi gom. Không gộp chỉ vì trùng tên hiển thị.
 - Liên kết dòng đơn với sự kiện nguồn để chống tạo trùng khi nhấn hai lần hoặc có hai nhân viên cùng thao tác. Yêu cầu đổi hoặc hủy phải được xác nhận. Chỉ lưu dữ liệu phục vụ đơn đã chọn.
-- Khi cần lưu đơn bền vững, ưu tiên PostgreSQL và API nghiệp vụ ASP.NET Core nếu phù hợp repo. Giữ dịch vụ Node.js cho connector. Chưa cần chia thành nhiều microservice.
+- Dùng Node.js, Socket.IO và `pg` trên PostgreSQL 17 local. Tách database bán hàng và thử nghiệm. Tách tiếp schema thực hành với kiểm thử tự động. Chỉ dùng tài khoản quản trị ở bước khởi tạo.
 
 **Nghiệm thu**
 
-- [ ] Khách A chọn hai mẫu trong cùng phiên tạo một đơn nháp có hai dòng. Khách B trùng tên hiển thị vẫn có đơn riêng.
-- [ ] Hai người bấm cùng một bình luận chỉ tạo một dòng. Hai bình luận khác nhau cùng nội dung được giữ để kiểm tra.
-- [ ] Câu hỏi giá, yêu cầu hủy và lời nhắn thiếu size không tự tạo đơn xác nhận. Khởi động lại server vẫn còn đơn đã lưu.
+- [x] Khách A chọn hai mẫu trong cùng phiên tạo một đơn nháp có hai dòng. Khách B trùng tên hiển thị vẫn có đơn riêng.
+- [x] Hai người bấm cùng một bình luận chỉ tạo một nhóm dòng, kể cả khi tin có nhiều món. Hai bình luận khác nhau cùng nội dung được giữ để kiểm tra.
+- [x] Câu hỏi giá, yêu cầu hủy và lời nhắn thiếu size không tự tạo đơn xác nhận. Khởi động lại server vẫn còn đơn đã lưu.
+- [x] Xác minh 17 tình huống theo [kết quả kiểm thử ORDER-01](./KIEM_THU_ORDER_01.md), gồm 375 px, hơn 1.000 bình luận, mất phản hồi, phân quyền ghi, khôi phục và kiểm tra đích PostgreSQL.
+- [ ] Chủ shop kiểm tra luồng chốt trên [trang thực hành](http://127.0.0.1:3001/?phien=101), sau đó đối chiếu khi kênh bán của mình LIVE.
+
+**Điểm dừng** — Chờ chủ shop nghiệm thu ORDER-01. Chưa triển khai ORDER-02.
 
 ### ORDER-02 · Xác nhận, cọc và in phiếu
 
@@ -189,3 +196,13 @@ Cập nhật hàng tương ứng trong bảng tiến độ và thêm một mục
 - **Trình duyệt** — Đã kiểm tra 1366 × 768 và 375 × 812, chuyển sang kênh ngoại tuyến hoặc bị giới hạn, cuộn đọc và phục hồi khi mất kết nối web. Không ghi nhận lỗi console. Đã mở trang chạy qua `npm start`, xác nhận web kết nối, chưa chọn LIVE, bộ đếm 0.
 - **Còn thiếu** — **Chưa kiểm chứng LIVE thật** do chưa có kênh đang phát do chủ shop cung cấp. Chưa xác nhận kết nối dịch vụ, nhận CHAT thật, số thiếu, trùng, độ trễ hoặc độ ổn định khi xem lâu.
 - **Bước tiếp theo** — Đối chiếu khoảng 10 bình luận mới hoặc quan sát 2 phút trên LIVE công khai được phép xem, thử A → B và Ngắt → Kết nối. Nếu có điều kiện, thử TEST-01 đến TEST-10 trên kênh của mình. Chỉ ghi số liệu tổng hợp theo README. Giữ nguyên phạm vi LIVE-01.
+
+### 22/12/2026 · ORDER-01 · Chờ kiểm chứng thực tế
+
+- **Bình luận** — Không đủ dữ liệu để kết luận về hai dòng trong ảnh. Đã tái hiện và sửa lỗi gói 202 đi vào phòng 101 tại `lib/session.js` và `public/app.js`. Biến thể sai phòng giảm từ 7 xuống 6 dòng, 7 biến thể còn lại giữ nguyên. Bộ 7 tin bắt buộc loại 1 bản phát lại, giữ cả 2 tin thiếu ID và hiện 6 dòng.
+- **Đã làm** — Cả bốn cách chốt trên một màn hình, giá và biến thể theo SKU, phiếu nhiều món, hàng tạm, gom khách, lịch sử, sửa, bỏ và khôi phục. Kiểm tra quyền, nguồn, phiên bản đơn và khóa yêu cầu ở server. Các phần chính ở `lib/orders/`, `migrations/`, `public/`, `scripts/` và `tests/`.
+- **Dữ liệu** — Đã chạy `npm run db:setup` và `npm run db:check` trên PostgreSQL 17.9 tại `localhost:5432`. Migration 001 ở `da_banhang.shop_live`, `da_banhang_test.shop_practice` và `da_banhang_test.shop_tests`. Chạy lại trên DB thử vẫn giữ dữ liệu. Ứng dụng dùng `shop_app`. Tệp cấu hình cục bộ nằm ngoài Git. Không thay đổi dịch vụ, firewall hay cấu hình mạng.
+- **Kiểm thử** — `npm test` đạt 54/54, gồm 12 bài Chrome. `npm run test:pg` đạt 9/9, gồm kiểm tra đồng thời bằng hai tab Chrome dùng PostgreSQL thật. Cả hai nhóm 0 lỗi, 0 bỏ qua. Một khách, hai nguồn, ba món được 165.000đ, sửa còn 100.000đ. [Bảng kết quả và giới hạn](./KIEM_THU_ORDER_01.md).
+- **LIVE thật** — Chủ shop đã thấy tin ở bản trước. Trên tab mới ở chế độ xem thử, đã quan sát 14 CHAT vào, 14 phát, 14 nhận, 14 dòng. Tại thời điểm kiểm tra không thấy ID yếu, sai phòng hay bản phát lại bị loại. Khi cập nhật server có gián đoạn kết nối, chưa đo số tin thiếu. Không dùng dữ liệu của người xem để chốt thử.
+- **Cách chạy** — Trong `D:\da_banhang` chạy `.\start-live.cmd` cho [trang xem](http://127.0.0.1:3000/) và `.\start-practice.cmd` cho [thực hành](http://127.0.0.1:3001/?phien=101). Dùng Node riêng 24.24.0, connector 2.6.0. [README](../README.md) có lệnh PowerShell và cách thử hai tab.
+- **Còn kiểm chứng** — Đối chiếu với màn hình TikTok gốc về thiếu, trùng và độ trễ trong phiên dài. Chủ shop thử chốt nháp trên dữ liệu giả rồi kiểm tra kênh bán của mình. Giữ nguyên điểm dừng ORDER-01.
