@@ -9,7 +9,7 @@ try {
     throw new ConfigError('Chưa sẵn sàng schema shop_tests. Chạy npm run db:setup -- --test.');
   }
   console.log('PostgreSQL',info.pg_version,info.database_name,info.schema,info.role_name);
-  const test = spawnSync(process.execPath,['--test','tests/store.test.js','tests/integration.pg.js'], {
+  const test = spawnSync(process.execPath,['--test','tests/store.test.js','tests/integration.pg.js','tests/fix-browser.test.js'], {
     env: { ...process.env, ORDER_PG_TEST:'1' }, windowsHide:true, stdio:'inherit'
   });
   process.exitCode = test.status ?? 1;

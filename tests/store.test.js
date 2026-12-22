@@ -105,7 +105,8 @@ test('DB • rollback lỗi giữa nhóm, bỏ dòng cuối, khôi phục đúng
     await store.write(room, cmd('remove', { lineId: line.id, version: version++, confirmed: true }));
   }
   assert.equal((await store.open(room)).totals.orders, 0);
-  const replay = await store.write(room, save(a, [hat]), a);
+  await assert.rejects(store.write(room,save(a,[hat]),a),{code:'SOURCE_CONFLICT'});
+  const replay = await store.write(room, save(a, [hat,suit]), a);
   assert.ok(replay.duplicate);
   await store.write(room, cmd('restore', { lineId: order.lines[0].id, version, confirmed: true }));
   const state = await store.open(room);
@@ -152,4 +153,99 @@ test('DB • kiểm tra mã mẫu gốc và biến thể ngay cả khi web tự 
   await assert.rejects(store.write(room,save(a,[hat]),a),{code:'SKU'});
   await store.write(room,save(a,[suit]),a);
   assert.equal((await store.open(room)).totals.value,130000);
+});
+
+test('FIX • nguồn so theo lựa chọn ban đầu, kể cả khi đổi thứ tự JSON, sửa dòng hoặc gửi lại sau mất ACK', async () => {
+  const room = await fixture();
+  const a = { ...source('2201'), comment:'A01 hồng size 90 và size 100' };
+  const small = { ...suit,quantity:1 };
+  const big = { ...small,sku:'A100' };
+  const command = save(a,[small,big]);
+  const ack = await store.write(room,command,a);
+  const retry = { ...command, data:{more:false,lines:[{quantity:1,sku:'A90',price:65000},big],key:a.key,reviewed:true} };
+  assert.deepEqual(await store.write(room,retry,a),ack);
+  const initial = await store.open(room);
+  assert.equal(initial.events.length,1);
+  assert.equal(initial.orders[0].lines.length,2);
+  assert.equal(initial.totals.value,130000);
+  assert.ok((await store.write(room,save(a,[big,small]),a)).duplicate);
+  const order = initial.orders[0];
+  await store.write(room,cmd('edit',{version:order.version,lineId:order.lines[0].id,quantity:2,price:65000}));
+  assert.ok((await store.write(room,save(a,[small,big]),a)).duplicate);
+  for (const lines of [[big],[small,{...big,quantity:2}],[small,{...big,price:66000}]]) {
+    await assert.rejects(store.write(room,save(a,lines),a),{code:'SOURCE_CONFLICT'});
+  }
+  await assert.rejects(store.write(room,save(a,[small,big]),{...a,userId:'22'}),{code:'SOURCE_CONFLICT'});
+  assert.equal((await store.open(room)).totals.value,195000);
+});
+
+test('FIX • SKU đã dùng ở phòng khác, kể cả đã bỏ, không được đổi để vượt cảnh báo mua thêm', async () => {
+  const room = await fixture();
+  const a = source('901'), b = source('902');
+  await store.write(room,save(a,[hat]),a);
+  const other = {...room,roomId:'777'};
+  const rename = cmd('catalog',{...products[0],oldSku:'N',sku:'N-MOI'});
+  await assert.rejects(store.write(other,rename),{code:'SKU_IN_USE'});
+  await assert.rejects(store.write(room,save(b,[hat]),b),{code:'REPEAT'});
+  assert.equal((await store.open(room)).totals.value,35000);
+  await store.write(room,save(b,[hat],true),b);
+  const [order] = (await store.open(room)).orders;
+  assert.equal(order.total,70000);
+  let version = order.version;
+  for (const line of order.lines) await store.write(room,cmd('remove',{lineId:line.id,version:version++,confirmed:true}));
+  await assert.rejects(store.write(room,rename),{code:'SKU_IN_USE'});
+  await store.write(room,cmd('catalog',{...products[0],oldSku:'N',name:'Nón mới',price:55000}));
+  const later = await store.open(room);
+  assert.equal(later.catalog.find(v=>v.sku==='N').price,55000);
+  assert.equal(later.orders[0].lines[0].price,35000);
+  assert.ok(later.orders[0].lines[0].name.includes('Mũ'));
+  const fresh = await fixture();
+  await store.write(fresh,rename);
+  await assert.rejects(store.write(fresh,cmd('catalog',{...products[0],oldSku:'N',sku:'N-KHAC'})),{code:'STALE'});
+  await assert.rejects(store.write(fresh,cmd('catalog',{...products[1],oldSku:'A90',sku:'N-MOI'})),{code:'SKU'});
+});
+
+test('FIX • lịch sử không tự tạo phòng, lọc đúng kênh, đóng phiên không cho ghi thêm', async () => {
+  const room = await fixture(), unrelated = await fixture();
+  const a = source('800');
+  await store.write(room,save(a,[hat]),a);
+  await store.finish(room);
+  await store.finish(room);
+  const restored = createStore(db);
+  assert.equal((await restored.listRooms(room.channel)).length,1);
+  assert.equal((await restored.listRooms(unrelated.channel)).length,0);
+  assert.equal(await restored.readRoom({...room,channel:unrelated.channel}),null);
+  const detail = await restored.readRoom(room);
+  assert.equal(detail.totals.value,35000);
+  assert.ok(detail.ended);
+  await assert.rejects(store.write(room,cmd('settings',{thousands:false})),{code:'ENDED'});
+  const next = {...room,roomId:'8888'};
+  assert.equal((await restored.open(next)).totals.value,0);
+  assert.equal((await restored.listRooms(room.channel)).length,1);
+});
+
+test('FIX • cấm chốt nhanh câu hỏi và hủy, chốt tay phải có ý định rõ ràng',async ()=>{
+  const room = await fixture();
+  for (const [index,comment] of ['N01 giá nhiêu','N01 k chốt nha','N01 còn ko','hủy N01','đổi N01'].entries()) {
+    const a = {...source(String(501 + index)),comment};
+    for (const reviewed of [false,true]) {
+      const request = cmd('save',{key:a.key,reviewed,lines:[hat]});
+      await assert.rejects(store.write(room,request,a),{code:'REVIEW'});
+    }
+  }
+  assert.equal((await store.open(room)).events.length,0);
+  const a = {...source('501'),comment:'N01 giá nhiêu'};
+  await store.write(room,cmd('save',{key:a.key,manual:true,reviewed:true,lines:[hat]}),a);
+  assert.equal((await store.open(room)).totals.value,35000);
+});
+
+test('FIX • hai nhân viên đồng thời đổi sang cùng SKU, chỉ một người thành công',async ()=>{
+  const room = await fixture();
+  const edits = products.slice(1).map(v=>cmd('catalog',{...v,oldSku:v.sku,sku:'GAU-MOI'}));
+  const results = await Promise.allSettled(edits.map(request=>store.write(room,request)));
+  assert.equal(results.filter(r=>r.status==='fulfilled').length,1);
+  assert.equal(results.find(r=>r.status==='rejected').reason.code,'SKU');
+  const {catalog} = await store.open(room);
+  assert.equal(catalog.length,3);
+  assert.equal(catalog.filter(v=>v.sku==='GAU-MOI').length,1);
 });

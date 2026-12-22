@@ -9,6 +9,22 @@ Dùng trên máy Windows chạy ứng dụng. Cả hai trang chỉ lắng nghe t
 
 Chủ shop đã thấy bình luận trong một LIVE công khai. Ảnh bàn giao chưa cho biết tỷ lệ thiếu, trùng hoặc độ ổn định lâu dài. [Bằng chứng kiểm thử và giới hạn](docs/KIEM_THU_ORDER_01.md).
 
+## Xem lại sau khi LIVE kết thúc
+
+Trên phiên bản FIX-01, chọn **Phiên đã lưu** ở đầu trang sau khi LIVE kết thúc hoặc sau khi tải lại. Có thể mở danh sách ngay từ màn hình ban đầu khi máy đã cấu hình kênh shop. Chọn số phiên để xem giờ Việt Nam, khách, từng SKU, số lượng, đơn giá và giá trị nháp. Các dòng đã bỏ vẫn hiện để đối chiếu và được loại khỏi tổng. Bấm **Tất cả phiên** để quay lại.
+
+- Cổng 3000 chỉ cho đọc phiên của kênh cấu hình tại máy. Khi đang xem một kênh công khai, tab đó không có quyền truy vấn đơn bán hàng. Cổng 3001 chỉ hiển thị phiên giả của thực hành.
+- Danh sách gồm các phiên đã có dòng đơn. Nhãn **Đã kết thúc** xuất hiện khi hệ thống đã ghi nhận tín hiệu kết thúc. Phiên lưu trước FIX-01 có thể chưa có nhãn này. Mọi phiên mở từ danh sách đều chỉ đọc.
+- Nút **Ngắt** chỉ ngắt kết nối của tab. Khi nhận tín hiệu kết thúc thật, server khóa ghi cho tất cả các tab của phòng đó. Trong thực hành, dùng **Kết thúc** để thử và **Phiên mới** để tiếp tục tập chốt.
+
+## Thử các tình huống FIX-01
+
+1. Mở [trang thực hành](http://127.0.0.1:3001/), chọn **Phiên mới** và **Thử tin khó**. Dùng cùng URL ở hai tab. Câu hỏi, từ chối, hủy, đổi hoặc hai lựa chọn nối bằng “hoặc” mở bước kiểm tra. Nếu khách xác nhận mua, bấm **Chốt tay** riêng. Với đơn đã có, chọn **Xem đơn hiện có** để đối chiếu trước khi thay đổi.
+2. Mở câu có size 90 và size 100. Kiểm tra hai dòng rồi mới lưu. Với giá mẫu, mỗi dòng một bộ sẽ được **130.000đ**.
+3. Cùng mở tin `A01 65` ở hai tab. Tab A chọn size 90, tab B chọn size 100. Lưu A trước. B giữ nguyên lựa chọn, báo **Đã chốt ở tab khác** và cho **Tải lại đơn gốc**. Hai tab chọn cùng size chỉ ghi nhận một lần.
+4. Thử đổi SKU từng dùng trong đơn nháp. Hệ thống chặn cả khi dòng đã bỏ. Giữ mã cũ để chỉnh tên hoặc giá. Giá của các dòng đã lưu vẫn được giữ nguyên.
+5. Để thử xem lại đúng tổng **165.000đ**, bắt đầu một phiên mới và thực hiện bài thử bên dưới đến hết bước thêm nón. Bấm **Kết thúc**, xác nhận, nhấn F5 rồi mở **Phiên đã lưu**.
+
 ## Thử ngay với hai tab
 
 1. Mở [thực hành](http://127.0.0.1:3001/?phien=101) ở hai tab. Để bắt đầu với đơn trống, bấm **Phiên mới** rồi sao chép nguyên URL có `?phien=…` sang tab thứ hai. Hai tab phải cùng số phòng. Giá mặc định trong bài thử là 65.000đ một bộ và 35.000đ một nón.
@@ -82,6 +98,8 @@ npm.cmd run db:check
 npm.cmd run db:check -- --test --practice
 npm.cmd run test:pg
 ```
+
+Chạy riêng bộ hồi quy bằng `node --test tests/order01-fix01.test.js`. Lệnh `npm.cmd test` đã gồm các ca đó. Lệnh `npm.cmd run test:pg` dùng PostgreSQL thật với kênh và tin giả trong `shop_tests`. FIX-01 tiếp tục dùng migration 001.
 
 `db:setup` tạo role ứng dụng nếu thiếu, giữ mật khẩu đã có, tạo hai database, ba schema và chạy [migration 001](migrations/001_drafts.sql) theo giao dịch cho từng schema. Có thể chạy lại và chọn đích bằng `-- --live`, `-- --practice` hoặc `-- --test`. Role ứng dụng chỉ cần quyền dùng schema, bảng và sequence tương ứng. `db:check` hiển thị máy, cổng, database, role, phiên bản và migration. Trong DBeaver, chọn đúng database rồi xem schema tương ứng và chạy truy vấn sau để đối chiếu.
 

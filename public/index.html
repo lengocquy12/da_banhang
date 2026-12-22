@@ -20,6 +20,10 @@
       </div>
       <div class="tools">
         <div id="web-indicator" class="web"><i class="dot"></i><span id="web-label">Đang kết nối web</span></div>
+        <button type="button" id="archive-open" class="small" hidden aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v4H3zM5 8v12h14V8M10 12h4"/></svg>
+          Phiên đã lưu
+        </button>
         <details id="diagnostics">
           <summary>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h5l3-9 4 18 3-9h5"/></svg>
@@ -95,10 +99,13 @@
       <p id="notice" role="status" hidden></p>
     </section>
     <section class="panel" id="practice-bar" hidden>
-      <div class="practice-title"><i class="dot"></i><b>@shop_tap</b><span id="practice-room"></span></div>
+      <div class="practice-title"><i class="dot"></i><b>@shop_tap</b><span id="practice-room"></span>
+        <button id="end-practice" class="small">Kết thúc</button>
+      </div>
       <button id="play-seven" class="small">Phát 7 tin</button>
       <button id="play-unique" class="small">Đổi ID lượt 3</button>
       <button id="play-examples" class="small accent">Phát mẫu A–D</button>
+      <button id="play-review" class="small">Thử tin khó</button>
       <button class="small" id="fresh">Phiên mới</button>
     </section>
     <div id="order-status" role="alert" hidden><span></span><button id="refresh-orders" class="small">Tải lại đơn</button></div>
@@ -162,6 +169,14 @@
     </aside>
     </div>
   </main>
+  <dialog id="archive-dialog" aria-labelledby="archive-heading">
+    <div class="drawer-heading">
+      <h2 id="archive-heading">Phiên đã lưu</h2>
+      <span class="readonly">Chỉ đọc</span>
+      <button id="archive-close" aria-label="Đóng phiên đã lưu">×</button>
+    </div>
+    <div id="archive-body" aria-live="polite"></div>
+  </dialog>
   <dialog id="catalog-dialog" aria-labelledby="catalog-heading">
     <div class="drawer-heading">
       <h2 id="catalog-heading">Danh mục và giá LIVE</h2>

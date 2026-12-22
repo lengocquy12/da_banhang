@@ -50,6 +50,7 @@ export function catalogPanel(write, getState) {
     data.active = control('active').checked;
     data.aliases = data.aliases.split(',').map(s => s.trim()).filter(Boolean);
     data.oldSku = original?.sku;
+    data.creating = !original;
     if (!original && getState().catalog.some(v => v.sku === data.sku.trim().toUpperCase())) {
       message.textContent = 'SKU đã có. Chọn biến thể trong danh sách để sửa.';
       return;

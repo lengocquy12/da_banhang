@@ -463,3 +463,40 @@ test('Chrome • mã khách đã chốt giữ nguyên kể cả khi bình luận
   assert.equal(await code('@u2'),'#001');
   assert.notEqual(await code('@u1'),await code('@u2'));
 });
+
+test('FIX thực hành • tin khó, chốt hai size và kết thúc đồng thời hai tab, không thể ghi sau F5',
+  {...options,timeout:60000},async t=>{
+    const {page,textIs,screenshot} = await startPage(t,375,812,await createPractice());
+    page.on('dialog',d=>d.accept());
+    await page.click('#play-review');
+    await textIs('#count','8');
+    await fits(page);
+    const other = await page.context().newPage();
+    other.setDefaultTimeout(7000);
+    await other.goto(page.url());
+    await other.getByText('A01 hồng size 90 và size 100',{exact:true}).waitFor();
+    await page.getByText('A01 hồng size 90 và size 100',{exact:true}).click();
+    await page.click('#save-draft');
+    await textIs('#value','130.000đ');
+    await page.click('#close-drawer');
+    await page.click('#end-practice');
+    await textIs('#practice-room','LIVE đã kết thúc');
+    await other.locator('#practice-room').filter({hasText:'LIVE đã kết thúc'}).waitFor();
+    assert.equal(await other.locator('#chat-list .quick').count(),0);
+    await page.reload();
+    await textIs('#practice-room','LIVE đã kết thúc');
+    assert.ok(await page.isDisabled('#play-seven'));
+    await page.click('#archive-open');
+    await page.locator('.archive-room').filter({hasText:'101'}).click();
+    await page.locator('#archive-body .archive-line').first().waitFor();
+    const text = await page.textContent('#archive-body');
+    assert.match(text,/@shop_tap/);
+    assert.match(text,/130.000đ/);
+    await screenshot('review-mobile');
+    await page.click('#archive-close');
+    await page.click('#fresh');
+    await page.locator('#play-review:enabled').waitFor();
+    await textIs('#value','0đ');
+    await fits(page);
+    await other.close();
+});

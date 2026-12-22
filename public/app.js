@@ -3,6 +3,7 @@ import { normalizeChannel } from './channel.js';
 import { receive, resetFeed, timeOf } from './feed.js';
 import { trace, track } from './trace.js';
 import { orderPanel } from './orders.js';
+import { archivePanel } from './archive.js';
 
 const $ = selector => document.querySelector(selector);
 const input = $('#username');
@@ -11,6 +12,7 @@ const diagnostics = $('#diagnostics');
 const room = new URLSearchParams(location.search).get('phien') || '101';
 const socket = io({ transports: ['websocket'], autoConnect: false, auth: { room } });
 const orders = orderPanel(socket);
+const archive = archivePanel(socket);
 track(socket);
 let training = false;
 let activeMode = 'view';
@@ -110,6 +112,7 @@ function render() {
 function waitingForPractice() { return training && phase === 'connected'; }
 
 function start() {
+  if (!training) archive.enable(false);
   orders.pause();
   refused = false;
   id++;
@@ -167,6 +170,7 @@ $('#disconnect').addEventListener('click', () => {
 
 socket.on('app:config', config => {
   $('#sale-switch').hidden = !config.seller || config.practice;
+  archive.enable(config.archive && (config.practice || !wantLive));
   if (!config.practice || training) return;
   training = true;
   channel = 'shop_tap';
@@ -175,14 +179,26 @@ socket.on('app:config', config => {
   $('.connection').hidden = true;
   $('#practice-bar').hidden = false;
   $('#mode-badge').textContent = 'THỰC HÀNH · Dữ liệu giả';
-  for (const [selector,type] of [['#play-seven','replay'],['#play-unique','unique'],['#play-examples','examples']]) {
+  for (const [selector,type] of [['#play-seven','replay'],['#play-unique','unique'],['#play-examples','examples'],['#play-review','review']]) {
     $(selector).onclick = () => socket.emit('practice:play', type);
   }
   $('#fresh').onclick = () => { location.search = '?phien=' + Date.now(); };
+  $('#end-practice').onclick = () => {
+    if (confirm('Kết thúc phiên thực hành ở tất cả các tab? Đơn đã lưu sẽ chuyển sang chế độ chỉ đọc.')) {
+      socket.emit('practice:play','end');
+    }
+  };
   start();
 });
+socket.on('order:ended', ({scope}) => {
+  if (!orders.finish(scope)) return;
+  phase = 'ended';
+  wantLive = false;
+  socket.emit('live:stop');
+  render();
+});
 socket.on('practice:reset', () => {
-  if (training) { resetFeed(channel); orders.resetSelection(); }
+  if (training && wantLive) { resetFeed(channel); orders.resetSelection(); }
 });
 socket.on('live:trace', packet => { if (packet.id === id) trace(packet); });
 socket.on('connect', () => {

@@ -3,6 +3,7 @@ import { analyze, fold, describe, money, shopPrice } from './rules.js';
 import { connectFeed, currentChats, refreshRows, timeOf } from './feed.js';
 import { lineEditor } from './lines.js';
 import { catalogPanel } from './catalog.js';
+import { sameSelection } from './selection.js';
 
 const customerKey = chat => chat.userId ? 'u:' + chat.userId : 't:' + chat.key;
 const title = customer => [customerNo(customer.number), customer.nickname || customer.username || 'Khách tạm'].join(' · ');
@@ -21,6 +22,7 @@ export function orderPanel(socket) {
   const ignored = new Set();
   let token, scope, state, selected, view = 'list', filter = 'all';
   let busy = false;
+  let compareSaved, ended = false;
   let byEvent = new Map(), byCustomer = new Map();
 
   function notice(text) {
@@ -32,6 +34,7 @@ export function orderPanel(socket) {
     error.textContent = text || '';
   }
   function pane(type, reveal = true) {
+    compareSaved = null;
     view = type;
     if (reveal) drawer.classList.add('open');
     body.replaceChildren();
@@ -57,6 +60,8 @@ export function orderPanel(socket) {
     if (state) listOrders(false);
   }
   function clear() {
+    ended = false;
+    $('#catalog').hidden = false;
     token = scope = state = selected = null;
     byEvent.clear();
     byCustomer.clear();
@@ -74,8 +79,23 @@ export function orderPanel(socket) {
     token = null;
     if (scope) notice('Đã ngắt phiên. Chỉ có thể lưu sau khi xác minh lại đúng phòng.');
   }
+  function finish(key) {
+    if (scope !== key) return false;
+    token = null;
+    ended = true;
+    catalog.close();
+    $('#catalog').hidden = true;
+    $('#refresh-orders').hidden = true;
+    notice('Phiên đã kết thúc. Mở Phiên đã lưu để xem lại các đơn ở chế độ chỉ đọc.');
+    drawer.classList.remove('open');
+    if (!state) drawer.hidden = tools.hidden = $('#filters').hidden = true;
+    listOrders(false);
+    refreshRows();
+    return true;
+  }
   function activate(data) {
-    if (scope !== data.scope) clear();
+    if (scope !== data.scope || ended) clear();
+    $('#refresh-orders').hidden = false;
     token = data.token;
     scope = data.scope;
     drawer.hidden = tools.hidden = $('#filters').hidden = false;
@@ -96,7 +116,7 @@ export function orderPanel(socket) {
       const answer = await socket.timeout(12000).emitWithAck('order:write',{ token,id,op,data });
       if (scope !== origin) return { ok: false, message: 'Đã chuyển phiên.' };
       if (answer.ok || answer.code !== 'DB') pending.delete(signature);
-      if (answer.code === 'STALE') socket.emit('order:sync');
+      if (answer.code === 'STALE' || answer.code === 'SOURCE_CONFLICT') socket.emit('order:sync');
       return answer;
     } catch {
       return { ok: false, message: 'Chưa nhận được phản hồi. Giữ nguyên phiếu và thử lại để kiểm tra kết quả.' };
@@ -136,7 +156,11 @@ export function orderPanel(socket) {
     if (view === 'list') listOrders(false);
     else if (view === 'order') showOrder(selected.customer,false);
     else if (view === 'history') history(false);
-    else if (view === 'compose' && selected?.key && byEvent.has(selected.key)) showOrder(byEvent.get(selected.key),false);
+    else if (view === 'compose' && selected?.key && byEvent.has(selected.key)) {
+      const customer = byEvent.get(selected.key);
+      if (compareSaved) compareSaved(byCustomer.get(customer));
+      else showOrder(customer,false);
+    }
   }
   socket.on('order:state',update);
   socket.on('order:error',result => { if (token) notice(result.message); });
@@ -170,6 +194,12 @@ export function orderPanel(socket) {
     const who = button(number, () => customerView(chat), 'customer-code');
     li.querySelector('.meta').prepend(who);
     const action = node('div','','order-action');
+    if (ended) {
+      li.onclick = null;
+      if (processed) action.append(button('Xem đơn',()=>showOrder(customer)));
+      li.querySelector('.message').append(action);
+      return;
+    }
     const hint = node('span','','suggestion');
     const item = suggestion.choice;
     const caption = item ? describe(item) + ' × ' + suggestion.quantity + ' · ' + money(shopPrice(item)) :
@@ -178,7 +208,8 @@ export function orderPanel(socket) {
     hint.textContent = processed ? (active ? 'Đã lưu' : 'Đã bỏ dòng') :
       skipped ? 'Đã bỏ qua' : [repeat && 'Nghi lặp', warning, caption].filter(Boolean).join(' · ');
     if (!processed && (repeat || review)) hint.classList.add('attention');
-    const label = processed ? (active ? 'Đã chốt nháp' : 'Xem đơn') : repeat ? 'So sánh' : review || skipped ? 'Xem phiếu' :
+    const label = processed ? (active ? 'Đã chốt nháp' : 'Xem đơn') : suggestion.reviewOnly ? 'Xem yêu cầu' :
+      repeat ? 'So sánh' : review || skipped ? 'Xem phiếu' :
       order?.total ? 'Thêm vào đơn' : 'Tạo đơn nháp';
     const open = () => processed ? showOrder(customer) : compose(chat);
     const control = button(label, async btn => {
@@ -256,7 +287,8 @@ export function orderPanel(socket) {
     const messages = currentChats().filter(c => (byEvent.get(c.key) || customerKey(c)) === customer);
     body.append(node('h4','Bình luận gần đây · ' + messages.length));
     for (const chat of messages.reverse()) {
-      body.append(button(timeOf(chat.receivedAt) + '  ' + chat.comment, () => compose(chat),'past-chat'));
+      const content = timeOf(chat.receivedAt) + '  ' + chat.comment;
+      body.append(ended ? node('p',content) : button(content, () => compose(chat),'past-chat'));
     }
   }
   function showOrder(customer, reveal = true) {
@@ -284,11 +316,13 @@ export function orderPanel(socket) {
         if (!line.sku) controls.append(button('Gắn SKU',() => editLine(order,line,true)));
         controls.append(button('Bỏ dòng',toggle,'remove-line small'));
       } else controls.append(button('Khôi phục',toggle,'restore-line small'));
-      card.append(controls);
+      if (!ended) card.append(controls);
       body.append(card);
     }
     messages(customer);
-    footer(button('Tất cả đơn',() => listOrders()),button('+ Thêm món',() => compose(null,order),'small accent'));
+    const back = button('Tất cả đơn',() => listOrders());
+    if (ended) footer(back);
+    else footer(back,button('+ Thêm món',() => compose(null,order),'small accent'));
   }
 
   function editLine(order,line,attach = false) {
@@ -306,7 +340,8 @@ export function orderPanel(socket) {
     footer(button('Quay lại',() => showOrder(order.customer)),submit);
   }
 
-  function compose(chat, appendTo = null, retryData = null) {
+  function compose(chat, appendTo = null, retryData = null, manual = false) {
+    if (ended) return;
     const details = chat && info(chat);
     if (details?.processed) return showOrder(details.customer);
     const order = appendTo || details.order;
@@ -316,6 +351,30 @@ export function orderPanel(socket) {
     if (chat) socket.emit('order:pin', { token, key:chat.key });
     body.append(node('h3',title(order || chat)));
     if (chat) body.append(node('blockquote',chat.comment));
+    const ignore = button('Bỏ qua',() => {
+      if (chat) ignored.add(chat.key);
+      unpin();
+      listOrders(false);
+      drawer.classList.remove('open');
+      refreshRows();
+    });
+    if (s?.reviewOnly && !manual) {
+      body.append(node('h4',s.note,'attention'));
+      const guidance = s.intent === 'Hỏi' ? 'Trả lời câu hỏi của khách trước khi chốt.' :
+        s.intent === 'Lựa chọn' ? 'Hỏi lại khách muốn chọn loại nào trước khi chốt.' :
+        'Kiểm tra đơn hiện có trước khi sửa hoặc bỏ dòng. Chưa thay đổi đơn của khách.';
+      body.append(node('p',guidance));
+      if (order) {
+        for (const l of order.lines.filter(l=>l.active)) {
+          body.append(node('div',l.name + ' × ' + l.quantity + ' · ' + money(l.price),'saved-item'));
+        }
+      }
+      body.append(button('Chốt tay',()=>compose(chat,null,null,true),'inline-action'));
+      if (order) footer(ignore,button('Xem đơn hiện có',()=>showOrder(order.customer),'small accent'));
+      else footer(ignore);
+      refreshRows();
+      return;
+    }
     const guest = node('select');
     if (chat && !chat.userId) {
       option(guest,'Xác minh khách…','');
@@ -341,13 +400,13 @@ export function orderPanel(socket) {
       body.append(field('Cần xác minh',meaning));
     }
     const lines = node('div');
-    const add = (first = false) => {
+    const add = (first = false, proposed = null) => {
       let choices = state.catalog;
       if (first && s?.matches.length && s.intent !== 'Nhiều món') {
         choices = state.catalog.filter(v => s.matches.some(m => m.code === v.code));
       }
-      const row = lineEditor(lines,{ catalog:choices, choice:first ? s?.choice : null,
-        quantity:first ? s?.quantity : 1, removable:!first, allowTemp: !s?.matches.length });
+      const row = lineEditor(lines,{ catalog:choices, choice:proposed ? proposed.choice : first ? s?.choice : null,
+        quantity:proposed ? proposed.quantity : first ? s?.quantity : 1, removable:!first, allowTemp: !s?.matches.length });
       if (first && s?.ambiguous) meaning.onchange = () => {
         const select = row.querySelector('select');
         const matching = choices.filter(v => v.size === s.size);
@@ -355,29 +414,50 @@ export function orderPanel(socket) {
         select.dispatchEvent(new Event('change'));
       };
     };
-    add(true);
-    if (s?.intent === 'Nhiều món') add();
+    if (s?.lines.length) s.lines.forEach((line,i)=>add(i===0,line));
+    else {
+      add(true);
+      if (s?.intent === 'Nhiều món') add();
+    }
     const addButton = button('+ Thêm món', () => add(),'inline-action');
     addButton.id = 'add-line';
     body.append(lines,addButton);
-    const ignore = button('Bỏ qua',() => {
-      if (chat) ignored.add(chat.key);
-      unpin();
-      listOrders(false);
-      drawer.classList.remove('open');
-      refreshRows();
-    });
+    if (chat) compareSaved = saved => {
+      const original = saved.lines.filter(line=>line.key === chat.key);
+      const customer = chat.userId || guest.value === 'new' ? customerKey(chat) : guest.value;
+      let local;
+      try { local = [...lines.children].map(row=>row.read()); }
+      catch { local = null; } // Giữ nguyên cả phiếu còn nhập dở.
+      if (customer === saved.customer && sameSelection(local,original)) {
+        unpin();
+        return showOrder(saved.customer,false);
+      }
+      const box = node('section','','collision');
+      box.id = 'source-conflict';
+      box.setAttribute('role','alert');
+      box.append(node('strong','Đã chốt ở tab khác'),node('p','Đơn đã lưu · ' + title(saved)));
+      for (const line of original) {
+        box.append(node('p',line.name + ' × ' + line.quantity + ' · ' + money(line.price) + (line.active ? '' : ' · Đã bỏ')));
+      }
+      box.append(node('p','Lựa chọn của bạn ở bên dưới chưa được lưu.'));
+      body.querySelector('#source-conflict')?.remove();
+      body.prepend(box);
+      body.scrollTop = 0;
+      addButton.hidden = true;
+      for (const el of body.querySelectorAll('input,select,button')) el.disabled = true;
+      footer(button('Tải lại đơn gốc',()=>{ unpin(); showOrder(saved.customer); },'small accent'));
+    };
     const label = details?.repeat && order?.total ? 'Mua thêm' : order?.total ? 'Thêm vào đơn' : 'Tạo đơn nháp';
     const submit = button(label, () => {
       try {
         const values = [...lines.children].map(row => row.read());
         if (s?.ambiguous && !meaning.value) return problem('Hãy chọn size hoặc giá.');
         if (chat && !chat.userId && !guest.value) return problem('Hãy chọn khách hoặc tạo khách tạm.');
-        if (s && ['Đổi','Hủy','Hỏi'].includes(s.intent) && !confirm('Tin này có ý định hỏi, đổi hoặc hủy. Bạn vẫn muốn thêm món mới?')) return;
+        if (s?.reviewOnly && !confirm('Đã xác nhận lại với khách và muốn chốt tay món mới?')) return;
         const target = order || byCustomer.get(guest.value);
         const repeat = target?.lines.some(l => l.active && values.some(v => v.sku ? l.sku === v.sku : !l.sku && l.name === v.name));
         if (repeat && label !== 'Mua thêm' && !confirm('Khách đã có món này. Xác nhận mua thêm?')) return;
-        const data = { lines: values, reviewed:true, more: !!repeat };
+        const data = { lines: values, reviewed:true, more: !!repeat, manual };
         const sent = retryData?.lines[0];
         if (sent && !repeat && values.length === 1 && sent.sku === values[0].sku &&
             sent.price === values[0].price && sent.quantity === values[0].quantity) {
@@ -395,5 +475,5 @@ export function orderPanel(socket) {
   $('#order-list').onclick = $('#all-drafts').onclick = () => listOrders();
   $('#history').onclick = () => history();
   $('#close-drawer').onclick = () => drawer.classList.remove('open');
-  return { activate, pause, clear, resetSelection };
+  return { activate, pause, clear, resetSelection, finish };
 }

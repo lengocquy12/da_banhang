@@ -1,6 +1,6 @@
 # Lộ trình phát triển hệ thống bán hàng và quản lý shop trẻ em
 
-**Mốc hiện tại • ORDER-01 — Chốt đơn nháp từ bình luận TikTok LIVE**
+**Mốc hiện tại • ORDER-01 · FIX-01 — Chốt đơn nháp và xem lại phiên LIVE**
 
 Giữ LIVE-01, thực hiện [ORDER-01](./Prompt_TikTok_ORDER_01.md) theo phương án E kết hợp cả bốn cách chốt. Dùng PostgreSQL local trên máy Windows của shop. Dừng sau ORDER-01 để chủ shop kiểm tra.
 
@@ -23,7 +23,7 @@ Mỗi mã tương ứng với một phần có thể giao và nghiệm thu độ
 | Giai đoạn | Mã | Kết quả chủ shop sử dụng được | Phụ thuộc | Trạng thái |
 |---|---|---|---|---|
 | 1 | LIVE-01 | Nhập TikTok ID và xem bình luận trực tiếp | Không | Chờ kiểm chứng thực tế · Đã nhận CHAT thật, cần đối chiếu dài hơn |
-| 2 | ORDER-01 | Chốt A–D, gom đơn nháp theo khách, lưu PostgreSQL local | LIVE-01 | Chờ kiểm chứng thực tế · Đã kiểm thử hai tab và DB thử |
+| 2 | ORDER-01 | Chốt A–D, xử lý xung đột hai tab, xem lại phiên trên PostgreSQL local | LIVE-01 | Chờ kiểm chứng thực tế · FIX-01 đã chạy ở cổng 3001 |
 | 2 | ORDER-02 | Xác nhận đơn, theo dõi cọc, in phiếu | ORDER-01 | Chưa triển khai |
 | 3 | STOCK-01 | Kiểm kê đầu kỳ, nhập hàng và quản lý kho theo size, màu | ORDER-02 | Chưa triển khai |
 | 3 | FIN-01 | Theo dõi vốn, thu chi, công nợ và ngân sách | STOCK-01 | Chưa triển khai |
@@ -77,6 +77,8 @@ Từ giai đoạn này, tách **chế độ xem thử** và **chế độ bán h
 - [x] Hai người bấm cùng một bình luận chỉ tạo một nhóm dòng, kể cả khi tin có nhiều món. Hai bình luận khác nhau cùng nội dung được giữ để kiểm tra.
 - [x] Câu hỏi giá, yêu cầu hủy và lời nhắn thiếu size không tự tạo đơn xác nhận. Khởi động lại server vẫn còn đơn đã lưu.
 - [x] Xác minh 17 tình huống theo [kết quả kiểm thử ORDER-01](./KIEM_THU_ORDER_01.md), gồm 375 px, hơn 1.000 bình luận, mất phản hồi, phân quyền ghi, khôi phục và kiểm tra đích PostgreSQL.
+- [x] [FIX-01](./Prompt_TikTok_ORDER_01_FIX_01.md) chặn chốt nhanh câu hỏi, từ chối và lựa chọn. Giữ đủ biến thể và số lượng, so sánh hai phiếu, bảo vệ mã SKU đã dùng.
+- [x] Khi kết thúc LIVE, khóa ghi trên các tab cùng phòng. Sau F5, **Phiên đã lưu** cho xem từng dòng với giờ Việt Nam. Xác minh với Chrome và PostgreSQL thử trên 375 px.
 - [ ] Chủ shop kiểm tra luồng chốt trên [trang thực hành](http://127.0.0.1:3001/?phien=101), sau đó đối chiếu khi kênh bán của mình LIVE.
 
 **Điểm dừng** — Chờ chủ shop nghiệm thu ORDER-01. Chưa triển khai ORDER-02.
@@ -206,3 +208,12 @@ Cập nhật hàng tương ứng trong bảng tiến độ và thêm một mục
 - **LIVE thật** — Chủ shop đã thấy tin ở bản trước. Trên tab mới ở chế độ xem thử, đã quan sát 14 CHAT vào, 14 phát, 14 nhận, 14 dòng. Tại thời điểm kiểm tra không thấy ID yếu, sai phòng hay bản phát lại bị loại. Khi cập nhật server có gián đoạn kết nối, chưa đo số tin thiếu. Không dùng dữ liệu của người xem để chốt thử.
 - **Cách chạy** — Trong `D:\da_banhang` chạy `.\start-live.cmd` cho [trang xem](http://127.0.0.1:3000/) và `.\start-practice.cmd` cho [thực hành](http://127.0.0.1:3001/?phien=101). Dùng Node riêng 24.24.0, connector 2.6.0. [README](../README.md) có lệnh PowerShell và cách thử hai tab.
 - **Còn kiểm chứng** — Đối chiếu với màn hình TikTok gốc về thiếu, trùng và độ trễ trong phiên dài. Chủ shop thử chốt nháp trên dữ liệu giả rồi kiểm tra kênh bán của mình. Giữ nguyên điểm dừng ORDER-01.
+
+### 22/12/2026 · ORDER-01 FIX-01 · Chờ kiểm chứng thực tế
+
+- **Tái hiện** — Trên commit `01c9a1f`, bộ bổ sung đạt 3/12. Chín ca chưa đạt thuộc ba nhóm. Đã tái hiện thêm trên Chrome việc mất lựa chọn của tab B và thiếu đường mở lại sau F5.
+- **Đã sửa** — `public/rules.js` và `public/orders.js` xử lý ý định, nhiều màu, nhiều size và số lượng. `lib/orders/store.js` phân biệt gửi lại với lựa chọn khác, giữ giao dịch nguyên tử và chặn đổi SKU có dòng đã dùng trong kênh. Xung đột hiện cả đơn gốc và lựa chọn còn trên phiếu.
+- **Sau phiên** — `lib/orders/archive.js`, `lib/orders/gateway.js` và `public/archive.js` giới hạn đọc theo kênh và môi trường. Ghi mốc kết thúc vào lịch sử sẵn có. PostgreSQL 17.9 local giữ migration 001. Không đổi cấu hình dịch vụ hoặc mạng.
+- **Kiểm thử** — Bộ bổ sung đạt 12/12, đã tính trong 79/79 của `npm test`. `npm run db:check -- --test` đúng `da_banhang_test.shop_tests`. `npm run test:pg` đạt 17/17. Hai lượt chạy đều 0 lỗi và 0 bỏ qua. [Chi tiết trước và sau](./KIEM_THU_ORDER_01.md#order-01-fix-01).
+- **Bàn giao** — Chỉ nạp FIX-01 ở [thực hành 3001](http://127.0.0.1:3001/). Bấm **Phiên mới**, **Thử tin khó**, chốt hai size, **Kết thúc**, F5 rồi mở **Phiên đã lưu**. [README](../README.md) có kịch bản hai tab và ba món.
+- **Còn kiểm chứng** — Theo yêu cầu của chủ shop, tiến trình LIVE 3000 đang chạy vẫn dùng backend cũ. Khi hết LIVE, dừng đúng tiến trình web cũ, chạy lại `.\start-live.cmd` và tải lại trang để dùng FIX-01. Chưa thử kết thúc phiên bán hàng thật. Chưa triển khai ORDER-02.

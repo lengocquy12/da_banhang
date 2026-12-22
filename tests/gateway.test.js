@@ -68,3 +68,20 @@ test('Mất DB • luồng xem tiếp tục, không báo lưu thành công, khô
   assert.equal(response.ok, false);
   assert.doesNotMatch(JSON.stringify(response), /secret/);
 });
+
+test('FIX • quản trị cục bộ giới hạn đúng shop, không cho kênh xem thử đọc hoặc chỉ định shop khác', { timeout:10000 },async t=>{
+  const calls = [];
+  const {socket,start} = await setup(t,{
+    async listRooms(channel) { calls.push(channel); return [{roomId:'101'}]; },
+    async readRoom(room) { calls.push(room.channel); return {roomId:room.roomId}; }
+  });
+  const read = data=>socket.timeout(1500).emitWithAck('order:archive',data);
+  assert.deepEqual((await read({})).rooms,[{roomId:'101'}]);
+  assert.equal((await read({roomId:'101'})).room.roomId,'101');
+  assert.equal((await read({channel:'other',roomId:'101'})).ok,false);
+  assert.equal((await read({roomId:'shop:101'})).ok,false);
+  await start('view','khac');
+  assert.equal((await read({})).ok,false);
+  assert.equal((await read({roomId:'101'})).ok,false);
+  assert.deepEqual(calls,['shop','shop']);
+});
