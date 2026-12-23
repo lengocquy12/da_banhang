@@ -1,10 +1,45 @@
-import {orderPanel,locked,availability} from './stock.js';
+import {orderPanel,locked,availability,watchStock} from './stock.js';
 import {button,field,input,node} from './ui.js';
 import {money} from './rules.js';
 import {analyze} from './groups.js';
 import {groupEditor} from './group-editor.js';
-import {detailView as detail, editForm as edit, header} from './managed-base.js';
+import {detailView as detail, editForm as edit, header, overview as list, paymentForm as payment} from './managed-base.js';
 export * from './managed-base.js';
+
+export function overview(api,rooms,state) {
+  list(api,rooms,state);
+  const pending=rooms.flatMap(r=>r.orders.filter(o=>o.unheldPayment).map(o=>({...o,roomId:r.roomId})));
+  const top=api.body.firstElementChild;
+  if(pending.length) {
+    const box=node('section','','stock-warning');
+    box.append(node('strong','Cần xử lý · Đã nhận tiền nhưng chưa giữ hàng'));
+    for(const o of pending)box.append(button(o.code+' · '+money(o.net)+' · Xử lý',
+      ()=>api.detail(o.roomId,o.customer),'small stock-unheld'));
+    api.body.prepend(box);
+  }
+  // Giữ lại không đổi version của đơn, chỉ phát bản tin kho.
+  if(top)watchStock(top,(_updates,refresh,id)=>{
+    if(refresh || pending.some(o=>o.id===id))api.list(state.roomId);
+  });
+}
+
+export function paymentForm(api,o,refund) {
+  payment(api,o,refund);
+  if(refund || !o.inventory)return;
+  const alert=node('p','','stock-warning');
+  alert.setAttribute('role','alert');
+  api.body.querySelector('.order-intro').after(alert);
+  function display(latest) {
+    const s=latest.stock;
+    alert.hidden=!(s?.state==='released' || s?.state==='held' && s.overdue && !latest.net);
+    alert.textContent='Hết hạn giữ · Ghi nhận tiền không tự giữ lại hàng. Chỉ lưu khoản đã thực nhận và đối chiếu hàng trước khi giao.';
+  }
+  display(o);
+  watchStock(alert,async()=>{
+    const res=await api.request({op:'detail',roomId:o.roomId,customer:o.customer});
+    if(alert.isConnected && res?.ok)display(res.result);
+  });
+}
 
 function allowed(o,chat) {
   return chat?.isCurrent() && !locked(o) && o.canAdd && !o.stale && o.status==='confirmed' &&

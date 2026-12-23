@@ -2,6 +2,7 @@ import test,{before,after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {createStore,postgresDatabase} from '../lib/orders/database.js';
+import {verifyVariants} from '../lib/stock/identity.js';
 import {testDatabase} from './engine.js';
 const pg=process.env.ORDER_PG_TEST==='1';
 let db,second,store,peer;
@@ -330,5 +331,159 @@ test('STOCK 02,13,16 • đơn đi trước mốc, lô hoàn ngoài, chặn trù
   await a.write('adjust',change);
   const [row]=await store.stockHistory(a.channel,'A90');
   assert.deepEqual([row.receiptId,row.reason,row.delta.good,row.after.goodValue],[r.id,change.reason,-1,130000]);
+  await a.clean();
+});
+
+test('S3 • khóa danh tính ngay khi có nháp, cho đổi tên, giá và ngừng bán',async()=>{
+  const a=await shop();
+  const chat={key:'m:111',messageId:'111',userId:'111',roomId:'101',comment:'Mẫu thử',receivedAt:now()};
+  await store.write(a.context,cmd('save',{key:chat.key,lines:[item('A90')],more:true,reviewed:true}),chat);
+  for (const changes of [{size:'110'},{color:'Đỏ'},{code:'K01'},{oldSku:'A90',sku:'A110'}]) {
+    await assert.rejects(peer.write(a.context,cmd('catalog',{...products[0],...changes})),{code:'SKU_IN_USE'});
+  }
+  await peer.write(a.context,cmd('catalog',{...products[0],name:'Gấu nhỏ',price:75000,active:false}));
+  await peer.write(a.context,cmd('catalog',{...products[0],sku:'A110',size:'110',name:'Gấu nhỏ',creating:true}));
+  assert.equal((await a.balance()).active,false);
+  assert.equal((await store.open(a.context)).orders[0].total,65000);
+});
+test('S3 • thiếu căn cứ ở một dòng phải chặn cả đơn, không đoán từ SKU',()=>{
+  const line={sku:'A90',name:'A01 · Tên cũ · Hồng · size 90',color:'Hồng',size:'90'};
+  const next={...line,sku:'A100',name:'A01 · Tên cũ · Hồng · size 100',size:'100'};
+  for(const fields of [{name:'A100'},{size:null},{color:null},{name:'A01 · Tên cũ · Hồng'}]) {
+    assert.throws(()=>verifyVariants(123,[line,{...next,...fields}],products),err=>
+      err.code==='VARIANT_MISMATCH' && /DH000123.*A100.*thiếu căn cứ.*A01.*Hồng.*100.*đối chiếu/i.test(err.message));
+  }
+  assert.doesNotThrow(()=>verifyVariants(123,[line,next],products));
+});
+test('S3 • dữ liệu cũ lệch size trước khi mở màn hình, chặn chốt kho và giữ nháp cũ',async()=>{
+  const a=await shop(),x=await a.order(),y=await a.order([item('A100')]);
+  await x.confirm();
+  const o=await x.detail();
+  const mutate=(sku,size)=>db.transaction(tx=>tx.query('UPDATE draft_variants SET size=$3 WHERE channel=$1 AND sku=$2',[a.channel,sku,size]));
+  await mutate('A90','110');
+  const input=await a.plan([1,1,0],{orders:[{id:o.id,version:o.version,state:'held'}]});
+  const mismatch=/DH\d+.*A90.*90.*110.*đối chiếu/i;
+  await assert.rejects(a.write('open',input),mismatch);
+  assert.equal((await a.read()).enabled,false);
+  assert.match((await a.read()).orders[0].issues[0],mismatch);
+  await mutate('A90','90');
+  await mutate('A100','120');
+  await a.write('open',await a.plan([1,1,0],{orders:input.orders}));
+  await assert.rejects(y.confirm(),/DH\d+.*A100.*100.*120.*đối chiếu/i);
+  assert.equal((await y.detail()).status,'draft');
+  assert.equal((await a.balance('A100')).held,0);
+  await a.clean();
+});
+test('S1 • cùng mã nguồn đầu kỳ, nháp, hàng về sau, hai tab và hai shop',async()=>{
+  const debt={supplier:'NCC1',source:'PN-001',payable:600000,paid:0};
+  const a=await shop([0,0,0],{debts:[debt]}),b=await shop([0,0,0]);
+  const lines=[buy('A90',10,60000)],external=' pn- 001 ';
+  const draft=invoice(lines,{external});
+  await a.write('receiptDraft',draft);draft.version++;
+  await assert.rejects(a.write('receipt',draft),{code:'OPENING_SOURCE'});
+  const review={kind:'late',source:debt.source,confirmed:true,reason:'Đã ứng trước, kiểm lại biên bản nhận mới'};
+  await assert.rejects(a.write('receipt',{...draft,review,payable:600000}),{code:'DEBT'});
+  await assert.rejects(a.write('receipt',{...draft,review:{...review,kind:'separate'}}),{code:'OPENING_SOURCE'});
+  const input={...draft,paid:0,payable:0,review};
+  const first=cmd('receipt',input),second=cmd('receipt',{...input,id:randomUUID(),version:0,external:'Pn-001'});
+  const result=await Promise.allSettled([store.stockWrite(a.channel,first),peer.stockWrite(a.channel,second)]);
+  assert.equal(result.filter(r=>r.status==='fulfilled').length,1);
+  const i=result.findIndex(r=>r.status==='fulfilled');
+  assert.deepEqual(await peer.stockWrite(a.channel,[first,second][i]),result[i].value);
+  assert.equal((await a.balance()).good,10);
+  const v=await a.read();
+  assert.equal(v.debts.concat(v.receipts.filter(r=>r.posted).map(r=>r.data)).reduce((n,r)=>n+r.payable-r.paid,0),600000);
+  await b.receive(lines,{external,payable:600000});
+  assert.equal((await b.balance()).good,10);
+  await a.clean();await b.clean();
+});
+test('S1 • nguồn cũ là ghi chú, phải đối chiếu, chứng từ mới cùng số tiền vẫn được ghi',async()=>{
+  const a=await shop([10,0,0],{debts:[{supplier:'NCC1',source:'Nợ xưởng tháng trước',payable:600000,paid:0}]});
+  const data={external:'PN-02',payable:600000,paid:0};
+  const lines=[buy('A90',10,60000)];
+  await assert.rejects(a.receive(lines,data),{code:'OPENING_SOURCE'});
+  const review={kind:'separate',confirmed:true,reason:'Đã kiểm chứng từ mua lô mới'};
+  await a.receive(lines,{...data,review});
+  assert.equal((await a.balance()).good,20);
+  await a.clean();
+});
+test('S1 • cùng ghi chú đầu kỳ chỉ nhận hàng về sau một lần dù đổi số phiếu',async()=>{
+  const debt={supplier:'NCC1',source:'T12',sourceKind:'note',payable:60000,paid:0};
+  const a=await shop([0,0,0],{debts:[debt]});
+  const lines=[buy('A90',1,60000)],data={external:'P01',paid:0,payable:0};
+  const review={kind:'late',source:debt.source,reason:'Biên bản nhận muộn',confirmed:true};
+  await assert.rejects(a.receive(lines,data),{code:'OPENING_SOURCE'});
+  await assert.rejects(a.receive(lines,{...data,review:{...review,reason:' '}}),{code:'REASON'});
+  await a.receive(lines,{...data,review});
+  await assert.rejects(a.receive(lines,{...data,external:'P02',review}),{code:'DUPLICATE'});
+  assert.equal((await a.balance()).good,1);
+  assert.equal((await a.read()).receipts.length,1);
+  await a.clean();
+});
+test('S2 • hai lô hoàn, vốn chờ thường từ phiếu nhập, lấy phần chưa rõ ra trước',async()=>{
+  const a=await shop([0,0,0],{external:[null,30000].map((cost,i)=>({
+    sku:'A90',quantity:1,state:'returning',source:'HT'+i,cost
+  }))});
+  const act=async(source,action,split={})=>{
+    const p=(await a.read()).parcels.find(x=>x.source===source);
+    await a.write('parcel',{id:p.id,version:p.version,action,quantity:1,source:randomUUID(),...split});
+  };
+  await act('HT0','receive');
+  assert.equal((await a.balance()).returningValue,30000);
+  await act('HT1','receive');
+  await a.receive([buy('A90',2,60000,{pending:2,good:0})],{fee:1});
+  let b=await a.balance();
+  assert.deepEqual(b.pendingSplit,{qty:2,value:120001,returnValue:null});
+  await a.write('adjust',{sku:'A90',version:b.version,kind:'fail',quantity:1,reason:'Kiểm lô nhập'});
+  b=await a.balance();
+  assert.deepEqual([b.badValue,b.pendingValue,b.pendingSplit.value],[60001,null,60000]);
+  await act('HT0','inspect',{good:0,bad:1});
+  assert.equal((await a.balance()).pendingValue,90000);
+  await act('HT1','inspect',{good:1,bad:0});
+  b=await a.balance();
+  assert.deepEqual([b.goodValue,b.pendingValue,b.pending,b.badValue],[30000,60000,1,null]);
+  await a.clean();
+});
+test('S2 • kiểm đảo thứ tự, vốn thường và hoàn độc lập, tách lỗi và kiểm từng phần',async()=>{
+  for(const [regular,returned,first] of [[60000,null,true],[60000,null,false],[null,25000,true],[60000,25000,false],[0,null,true]]) {
+    const a=await shop();
+    const data=await a.plan([1,0,0],{external:[{sku:'A90',quantity:2,state:'returning',cost:returned,source:'V01'}]});
+    Object.assign(data.lines[0],{pending:2,cost:regular});
+    await a.write('open',data);
+    const parcel=async(action,quantity,split={})=>{
+      const [p]=(await a.read()).parcels;
+      await a.write('parcel',{id:p.id,version:p.version,action,quantity,source:randomUUID(),...split});
+    };
+    const ordinary=async()=>a.write('adjust',{sku:'A90',version:(await a.balance()).version,kind:'pass',quantity:1,reason:'Kiểm phần thường'});
+    const inspect=()=>parcel('inspect',1,{good:0,bad:1});
+    await parcel('receive',2);
+    for(const act of first?[ordinary,inspect]:[inspect,ordinary])await act();
+    const middle=await a.balance();
+    assert.deepEqual([middle.good,middle.goodValue,middle.pending,middle.returnPending,middle.bad,middle.badValue,middle.pendingValue],
+      [2,regular===null?null:2*regular,2,1,1,returned,returned===null||regular===null?null:regular+returned]);
+    if(first)await ordinary();else await inspect();
+    assert.equal((await a.balance()).pendingValue,first?returned:regular);
+    if(first)await inspect();else await ordinary();
+    const done=await a.balance();
+    assert.deepEqual([done.goodValue,done.pendingValue,done.badValue],[regular===null?null:3*regular,0,returned===null?null:2*returned]);
+    await a.clean();
+  }
+});
+test('Hết hạn • thu muộn sau khi khách khác giữ món cuối, không được giao và phải nằm trong danh sách cần xử lý',async()=>{
+  const a=await shop([1,0,0],{minutes:1});
+  const x=await a.order(),y=await a.order([item('A90')],'202',peer);
+  await x.confirm();await x.ready();
+  await db.transaction(tx=>tx.query("UPDATE stock_orders SET expires_at=clock_timestamp()-interval '1 second' WHERE channel=$1",[a.channel]));
+  await y.confirm();
+  const receive=await x.command('receive',payment(65000));
+  assert.deepEqual(await x.send(receive),await peer.manage(x.room,receive));
+  const old=await x.detail(),winner=await y.detail();
+  assert.deepEqual([old.stock.state,old.net,old.stock.holds.length,winner.stock.holds[0].quantity],['released',65000,0,1]);
+  const room=(await peer.managedRooms(a.channel)).find(r=>r.roomId==='101');
+  assert.equal(room.totals.pending,1);
+  assert.equal(room.orders[0].unheldPayment,true);
+  await assert.rejects(x.move('ship'),{code:'STATE'});
+  await assert.rejects(x.move('rehold'),{code:'SHORT'});
+  assert.equal((await a.balance()).available,0);
   await a.clean();
 });

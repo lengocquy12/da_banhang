@@ -70,9 +70,9 @@ if (pg) test('04,14 • tiến trình mới đọc lại cọc, SQL chặn sửa
   assert.equal((await a.read()).payments.length,1);
 });
 
-async function fixture({room={channel:'f'+randomUUID().slice(0,8),roomId:'101'},user='11',lines=items}={}) {
+async function fixture({room={channel:'f'+randomUUID().slice(0,8),roomId:'101'},user='11',lines=items,catalog=products}={}) {
   const customer='u:'+user;
-  for(const v of products) await store.write(room,cmd('catalog',{...v,aliases:[],active:true}));
+  for(const v of catalog) await store.write(room,cmd('catalog',{...v,aliases:[],active:true}));
   const add=(key,lines)=>store.write(room,cmd('save',{key,reviewed:true,lines,more:true}),event(key,user));
   await add(user,lines);
   const read=()=>store.managedDetail(room,customer);
@@ -290,11 +290,12 @@ test('FIX-04 • đối chiếu ID thu đã tạo từ 002 sau nâng cấp',asyn
 });
 
 async function confirmedSource() {
-  const a=await fixture({lines:[{sku:'A100',price:65000,quantity:1}]});
-  for (const v of [
+  // Mã mẫu A01 phải có trước khi lưu nháp, không đổi danh tính A100 sau khi dùng.
+  const catalog=[
     ...['90','100'].map(size=>({code:'A01',name:'Bộ Gấu',size,color:'Hồng',sku:'A'+size,price:65000})),
     {code:'N01',sku:'N01',name:'Nón mây',size:'',color:'',price:35000}
-  ]) await store.write(a.room,cmd('catalog',{...v,aliases:[],active:true}));
+  ];
+  const a=await fixture({catalog,lines:[{sku:'A100',price:65000,quantity:1}]});
   await a.confirm();
   await a.act('receive',receipt(50000));
   const chat={...event('m:901'),messageId:'901',roomId:a.room.roomId,comment:'A01 hồng 90 + N01'};

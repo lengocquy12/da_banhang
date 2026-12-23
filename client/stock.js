@@ -66,6 +66,9 @@ export function attachStock(socket,update) {
   $('#connect-form').addEventListener('submit',()=>{if(!$('#sale').checked)clear();});
 }
 
+export function watchStock(element,refresh) {
+  activeOrder={element,refresh};
+}
 const labels={ship:'Bàn giao hãng',deliver:'Giao thành công',fail:'Giao thất bại',return:'Khách trả hàng',
   receive:'Nhận hàng hoàn',inspect:'Kiểm hàng hoàn',rehold:'Giữ lại hàng'};
 const desc={held:'Đang giữ hàng',released:'Hết hạn · Cần giữ lại',shipped:'Đã bàn giao',closed:'Đã đối chiếu trước mốc kho',cancelled:'Đã nhả hàng'};
@@ -77,6 +80,12 @@ export function orderPanel(api,o) {
   const s=o.stock;
   const title=node('h3',!o.inventory?'Chưa khởi tạo kho':s?desc[s.state]:'Khả dụng khi xác nhận');
   panel.append(title);
+  if(o.unheldPayment) {
+    const alert=node('p','Đã nhận '+money(o.net)+' nhưng chưa giữ hàng. Kiểm tra tồn và giữ lại trước khi giao. Nếu hết hàng, liên hệ khách để xử lý.','stock-warning');
+    alert.setAttribute('role','alert');
+    panel.append(alert);
+  }
+  for(const issue of o.variantIssues??[])panel.append(node('p',issue,'stock-low'));
   const info=node('div','','stock-needed');
   function totals() {
     const counts=new Map();

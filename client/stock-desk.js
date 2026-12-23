@@ -201,6 +201,8 @@ function detail(api,v) {
       v.held && hint('Đang giữ · '+holdsText(v))),
     card(title('Giá vốn theo nhóm'),
       metrics([['Bình quân tốt',average(v),'focus'],...costKeys.map(key => [columns.get(key),amount(v[key+'Value'])])]),
+      v.pendingSplit && hint('Chờ thường '+v.pendingSplit.qty+' · Vốn '+amount(v.pendingSplit.value)+
+        ' · Hoàn chờ kiểm '+v.returnPending+' · Vốn '+amount(v.pendingSplit.returnValue)),
       affected.length && box('st-notice','Thiếu vốn · '+affected.map(key => columns.get(key)+' × '+v[key]).join(' · '))),
     card(title('Nhật ký kho'),hint('Mở từng chứng từ để đối chiếu số dư và giá vốn sau giao dịch.'),history)
   );

@@ -35,6 +35,8 @@
 .stock-need span { color:#56617b; }
 .stock-low { color:#a43c15; }
 .stock-ok { color:#107458; }
+#management .stock-warning { margin:10px 0; padding:12px; border-radius:10px; border-left:4px solid #c27419; color:#743805; background:#fff2db; line-height:1.45; overflow-wrap:anywhere; }
+.stock-warning .stock-unheld { display:block; margin-top:8px; background:white; color:#723600; }
 #management .stock-order button { border:1px solid #d4dbe7; margin-right:8px; }
 #management .stock-order .ship-ship { background:#0e755b; color:#fff; }
 .ship-editor,.shipment-line { padding:12px; border-radius:10px; background:#f3f6fa; }

@@ -1,3 +1,4 @@
+import {openingMatch} from './stock-sources.js';
 import { button, field, input, node, option } from './ui.js';
 import { describe, fold, money } from './rules.js';
 
@@ -135,6 +136,7 @@ function openingExtras(api,draft) {
     const items = o.lines.map(l => (l.sku || 'Chưa gắn SKU')+' × '+l.quantity).join(' · ');
     return {
       el:box('st-grid st-order',box('',node('strong',o.code),hint(items),
+        ...(o.issues??[]).map(issue=>box('st-notice',issue)),
         draft.stamp && !old && chip(saved ? 'Đơn đã thay đổi' : 'Đơn mới','warning')),
         field('Đối chiếu đơn',state),field('Nguồn đối chiếu',source)),
       read:final => ({
@@ -189,11 +191,12 @@ function openingExtras(api,draft) {
     '+ Thêm công nợ',draft.debts,d => {
       const supplier = supplierChoice(suppliers,d.supplier);
       const source = textField('source',d.source);
+      const kind=pick('sourceKind',[['','Nhận dạng theo mã'],['document','Số chứng từ'],['note','Ghi chú cần đối chiếu']],d.sourceKind);
       const debt = debtFields(d);
       return {
-        controls:[field('Nhà cung cấp',supplier),field('Nguồn đối chiếu',source),...debt.controls],
+        controls:[field('Nhà cung cấp',supplier),field('Nguồn đối chiếu',source),field('Loại nguồn',kind),...debt.controls],
         read:final => ({supplier:final ? required(supplier) : supplier.value,
-          source:final ? required(source) : source.value.trim(),...debt.read()})
+          source:final ? required(source) : source.value.trim(),...(kind.value?{sourceKind:kind.value}:{}),...debt.read()})
       };
     });
   return {
@@ -299,6 +302,7 @@ export function openingSummary(data,d,review=false) {
   const held = new Map();
   const orders = d.orders.map(order => {
     const info = data.orders.find(o => o.id === order.id);
+    if(review && info?.issues?.length) throw new Error(info.issues.join('\n'));
     const code = info?.code ?? order.code ?? 'DH'+String(order.id).padStart(6,'0');
     const lines = info?.lines ?? order.lines ?? [];
     if (review && order.state === 'held') {
@@ -396,6 +400,47 @@ function receiptLine(v,line,remove) {
   }};
 }
 
+function sourceReview(data,d,supplier,external) {
+  const panel=card();
+  let choice,why,confirmed,options;
+  function render(saved) {
+    const match=openingMatch(data.debts,supplier.value,external.value.trim());
+    options=match.rows;
+    panel.hidden=!options.length;
+    panel.replaceChildren();
+    if(panel.hidden)return;
+    const choices=[['','Chọn sau khi đối chiếu']];
+    if(!match.exact)choices.push(['separate','Lô khác, chưa tính hàng hoặc nợ']);
+    for(const [i,o] of options.entries())choices.push([String(i),'Hàng về sau · Nợ '+o.source]);
+    const selected=saved?.kind==='late'?String(options.findIndex(o=>o.source===saved.source)):saved?.kind;
+    choice=pick('openingReview',choices,selected);
+    why=textField('reviewReason',saved?.reason,240,'Chứng từ hoặc biên bản xác minh');
+    confirmed=input('checkbox','','');
+    confirmed.name='reviewedOpening';
+    confirmed.checked=!!saved?.confirmed;
+    const note=hint('');
+    function explain() {
+      note.textContent=choice.value && choice.value!=='separate'?
+        'Chỉ nhận nếu hàng thực sự về sau mốc. Nhập 0 cho cả phải trả và đã trả trên phiếu này để giữ nguyên nợ cũ.':
+        'Nếu đã đếm lô hàng này, dừng nhập. Chỉ điều chỉnh từ phiếu gốc khi có bằng chứng.';
+    }
+    choice.onchange=()=>{confirmed.checked=false;explain();};
+    explain();
+    panel.append(title('Đối chiếu công nợ đầu kỳ'),
+      box('st-notice',(match.exact?'Trùng chứng từ đầu kỳ · ':'Cần làm rõ nguồn đầu kỳ · ')+options.map(o=>o.source).join(', ')),
+      grid(field('Kết quả đối chiếu',choice),field('Căn cứ',why)),note,
+      field('Đã kiểm tra hàng chưa tính đầu kỳ và nợ không bị ghi lại',confirmed));
+  }
+  supplier.addEventListener('change',()=>render());
+  external.addEventListener('input',()=>render());
+  render(d.review);
+  return {panel,read() {
+    if(panel.hidden || !choice.value)return {};
+    const selected=choice.value==='separate'?{kind:'separate'}:{kind:'late',source:options[Number(choice.value)].source};
+    return {review:{...selected,confirmed:confirmed.checked,reason:why.value.trim()}};
+  }};
+}
+
 export function receiptForm(api,receipt) {
   const {body,actions,data} = api;
   const d = receipt?.data ?? {};
@@ -403,6 +448,7 @@ export function receiptForm(api,receipt) {
   const version = receipt?.version ?? 0;
   const supplier = supplierChoice(data.suppliers,d.supplier);
   const external = textField('external',d.external,100,'Nếu có');
+  const review=sourceReview(data,d,supplier,external);
   const occurredAt = dateField('occurredAt',d.occurredAt);
   const note = textField('note',d.note,500);
   const fee = cash('fee',d.fee ?? 0);
@@ -458,6 +504,7 @@ export function receiptForm(api,receipt) {
     card(title('Giảm giá và chi phí mua'),
       grid(field('Giảm chung (đ)',discount),field('Phí mua chung (đ)',fee),field('Phân bổ',basis)),
       hint('Phân bổ giảm giá chung trước phí mua. Chọn số lượng nếu tổng trị giá bằng 0. Phí giao cho khách ghi riêng.')),
+    review.panel,
     card(title('Đối chiếu với nhà cung cấp'),grid(...debt.controls),
       hint('Để trống nếu chưa biết. Không cộng phí trả riêng cho đơn vị vận chuyển vào số phải trả. Phiếu nhập không tạo giao dịch tiền.'))
   );
@@ -471,7 +518,7 @@ export function receiptForm(api,receipt) {
     return {
       id,version,supplier:required(supplier),external:external.value.trim(),occurredAt:readTime(occurredAt),
       note:note.value.trim(),fee:readInt(fee,!final),discount:readInt(discount,!final),basis:basis.value,
-      ...debt.read(),lines:[...selected.values()].map(item => item.read(final))
+      ...debt.read(),...review.read(),lines:[...selected.values()].map(item => item.read(final))
     };
   }
   actions.append(
@@ -506,7 +553,9 @@ export function receiptSummary(api,d,result,receipt) {
       d.note && hint(d.note),
       metrics([['Giảm chung',amount(d.discount)],['Phí mua',amount(d.fee)],['Giá trị nhập kho',amount(result.total),'focus']])),
     card(title('Phân bổ theo SKU'),...lines),
-    card(title('Đối chiếu nhà cung cấp'),debtSummary(d))
+    card(title('Đối chiếu nhà cung cấp'),debtSummary(d),
+      result.opening && hint((result.opening.kind==='late'?'Nợ đã ghi đầu kỳ · '+result.opening.source:'Đã xác minh lô khác')+
+        ' · '+result.opening.reason))
   );
 }
 

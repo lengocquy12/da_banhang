@@ -1,6 +1,6 @@
 # TikTok LIVE · Chốt đơn, cọc và quản lý kho theo SKU
 
-Dùng trên máy Windows chạy ứng dụng. Các trang chỉ lắng nghe tại `127.0.0.1`. Mở [STOCK-01 trên cổng 3005](http://127.0.0.1:3005/) để thử kho, chốt đơn và cọc. Bản [FIX-04 trên cổng 3004](http://127.0.0.1:3004/) vẫn chạy riêng. Bảng dưới ghi các cổng mặc định.
+Dùng trên máy Windows chạy ứng dụng. Mở [STOCK-01 FIX-01 trên cổng 3006](http://127.0.0.1:3006/) để thử kho, chốt đơn và cọc bằng dữ liệu giả. Xem [báo cáo và cách chạy lại](docs/KIEM_THU_STOCK_01_FIX_01.md). Các trang chỉ lắng nghe tại `127.0.0.1`. Các liên kết cũ chỉ dùng được khi đã khởi động đúng bản tương ứng. Bảng dưới ghi các cổng mặc định.
 
 | Trang | Dùng khi nào | Dữ liệu |
 |---|---|---|
@@ -9,9 +9,18 @@ Dùng trên máy Windows chạy ứng dụng. Các trang chỉ lắng nghe tại
 
 Chủ shop đã thấy bình luận trong một LIVE công khai. Ảnh bàn giao chưa cho biết tỷ lệ thiếu, trùng hoặc độ ổn định lâu dài. [Bằng chứng kiểm thử và giới hạn](docs/KIEM_THU_ORDER_01.md).
 
+## STOCK-01 FIX-01 · Những điểm cần kiểm tra
+
+Mỗi ví dụ nên dùng một shop mới qua **Thử quản lý kho**. Khi cần hai tab, sao chép cả URL có `?phien=`.
+
+- **Đúng size đã chốt.** Sau khi chốt nháp một bộ hồng 90, thử đổi size của cùng SKU thành 110. Danh mục phải chặn. Muốn đổi mẫu, màu hoặc size, tạo SKU mới và ngừng bán SKU cũ. Vẫn có thể sửa tên, giá bán. Đơn 65.000đ giữ nguyên giá khi danh mục lên 75.000đ. Nếu đơn cũ và danh mục lệch, xem mã đơn, SKU và hai phiên bản rồi đối chiếu trước khi giữ hoặc giao.
+- **Tránh nhập hai lần.** Thêm nhà cung cấp `NCC1` trước khi kiểm kê. Đếm 10 bộ, khai nợ `PN-001` phải trả 600.000đ, đã trả 0đ. Sau khi chốt đầu kỳ, thử tạo phiếu nhập cùng nhà cung cấp với mã ` pn- 001 `. Khi thấy cảnh báo, dừng nếu đã đếm lô này. Vẫn lưu được nháp. Chỉ chọn **Hàng về sau** nếu đã xác minh hàng chưa tính ở mốc, ghi căn cứ và đặt cả hai ô tiền trên phiếu mới bằng 0. Nếu nguồn cũ chỉ là ghi chú, đối chiếu cả hàng và nợ trước khi xác nhận là lô khác.
+- **Hàng chờ kiểm.** Khai 1 tốt, 1 chờ thường giá vốn 60.000đ mỗi bộ và một lô đang hoàn 1 bộ cùng SKU chưa rõ vốn. Nhận lô hoàn, kiểm đạt riêng bộ thường. Trong chi tiết SKU phải thấy 2 tốt trị giá 120.000đ và 1 hoàn chờ kiểm chưa rõ vốn. Để trống giá vốn chưa biết.
+- **Khách chuyển tiền muộn.** Đặt hạn giữ 1 phút và tồn 1 bộ. Xác nhận đơn chưa thu, chờ hết hạn rồi cho khách thứ hai giữ. Ghi 50.000đ ở đơn cũ. Vào **Quản lý đơn → Cần xử lý** để xem cảnh báo và đối chiếu. Đơn cũ chưa thể giao. Chỉ **Giữ lại hàng** khi còn đủ số khả dụng.
+
 ## STOCK-01 · Thử kho trong 5 phút
 
-Mở [thực hành kho 3005](http://127.0.0.1:3005/), bấm **Thử quản lý kho**. Mỗi lần bấm tạo shop thử riêng với 3 SKU, 4 tin mẫu, không tạo đơn hoặc thu tiền. Để dùng chung một kho, sao chép **cả URL có `?phien=`** sang tab khác. **Phiên mới** thông thường của cùng shop vẫn dùng chung kho. Chỉ dùng dữ liệu giả.
+Mở [thực hành kho 3006](http://127.0.0.1:3006/), bấm **Thử quản lý kho**. Mỗi lần bấm tạo shop thử riêng với 3 SKU, 4 tin mẫu, không tạo đơn hoặc thu tiền. **Phiên mới** thông thường của cùng shop vẫn dùng chung kho. Chỉ dùng dữ liệu giả.
 
 1. Vào **Kho hàng → Đầu kỳ**. Điền số tốt cho `A01-H-90` là **1**, `A01-H-100` là **2**, `N01` là **3**. Bỏ trống vốn nếu chưa biết. Chọn **Xem đối chiếu → Chốt đầu kỳ**. Kiểm tra khả dụng lần lượt 1, 2 và 3. Chốt chỉ một lần, có thể **Lưu nháp** trước khi chốt.
 2. Đóng kho và chốt nháp hai tin **A01 hồng 90** của hai khách đầu. Mở hai tab cùng URL. Vào **Quản lý đơn**, mỗi tab chọn một khách. Nhập tên giả, điện thoại `0900000011` và địa chỉ mẫu rồi **Lưu thông tin**. Cùng bấm **Xác nhận đơn**. Một đơn giữ bộ cuối, đơn kia báo thiếu 1 và còn nguyên nháp. Hủy đơn được giữ, nhập lý do, xác nhận lại đơn kia. Cọc, in và soạn đều không xuất hàng.
@@ -177,19 +186,21 @@ notepad.exe .env
 
 ### Nâng an toàn từ 001, 002 hoặc 003 lên 004
 
-Đợt STOCK-01 phục hồi bản sao `shop_tests` 003 vào `da_banhang_stock01_test` và chuẩn bị `shop_practice` mới tại đó. DB thử cũ `da_banhang_test` giữ 003, DB bán `da_banhang.shop_live` giữ 001. Các lệnh sau dùng riêng cửa sổ PowerShell thử và không sửa `.env`. **Không chạy setup mặc định khi đang bán** vì lệnh không chọn đích sẽ xử lý cả ba schema. Chỉ chuyển máy chủ bán sang bản này sau khi `shop_live` đạt migration 004. Chỉ cần Node 24 và tài khoản ứng dụng để kiểm tra. Vai trò PGADMIN chỉ dùng cho setup.
+FIX-01 giữ migration 004, dùng riêng `da_banhang_stockfix01_test`. DB thực hành STOCK-01 cũ `da_banhang_stock01_test` giữ 004, `da_banhang_test` giữ 003, DB bán `da_banhang.shop_live` giữ 001. Các lệnh sau dùng riêng cửa sổ PowerShell thử và không sửa `.env`. **Không chạy setup mặc định khi đang bán** vì lệnh không chọn đích sẽ xử lý cả ba schema. Chỉ chuyển máy chủ bán sang bản này sau khi `shop_live` đạt migration 004. Chỉ cần Node 24 và tài khoản ứng dụng để kiểm tra. Vai trò PGADMIN chỉ dùng cho setup.
 
 ```powershell
-$env:PGTESTDATABASE = 'da_banhang_stock01_test'
+$env:PGTESTDATABASE = 'da_banhang_stockfix01_test'
 npm.cmd run db:setup -- --test --practice
 npm.cmd run db:setup -- --test --practice
 npm.cmd run db:check -- --test --practice
+if ($LASTEXITCODE -ne 0) { throw 'Dừng vì DB thử chưa sẵn sàng' }
+node --test tests/stock-fix01.test.js
 node --test tests/order-fix04.test.js
 npm.cmd test
 npm.cmd run test:pg
 ```
 
-Để chạy lại STOCK-01 khi cổng 3005 đã trống, giữ `PGTESTDATABASE` như trên, chọn Node 24 trong PowerShell, đặt `$env:PRACTICE_PORT = '3005'` rồi chạy `npm.cmd run practice`. Giữ nguyên các tiến trình đang phục vụ LIVE. Chỉ khởi động lại bản bán hàng sau LIVE và sau khi làm theo hướng dẫn nâng cấp bên dưới.
+Để chạy lại FIX-01 khi cổng 3006 đã trống, giữ `PGTESTDATABASE` như trên, chọn Node 24 trong PowerShell, đặt `$env:PRACTICE_PORT = '3006'` rồi chạy `npm.cmd run practice`. Giữ nguyên các tiến trình đang phục vụ LIVE. Chỉ khởi động lại bản bán hàng sau LIVE và sau khi làm theo hướng dẫn nâng cấp bên dưới.
 
 **Khi hết LIVE và sẵn sàng chuyển bản bán**
 

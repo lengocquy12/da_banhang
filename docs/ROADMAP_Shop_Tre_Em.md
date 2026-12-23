@@ -1,8 +1,8 @@
 # Lộ trình phát triển hệ thống bán hàng và quản lý shop trẻ em
 
-**Mốc hiện tại • STOCK-01 · Đã kiểm thử kỹ thuật, chờ chủ shop nghiệm thu**
+**Mốc hiện tại • STOCK-01 FIX-01 · Đã kiểm thử kỹ thuật, chờ chủ shop nghiệm thu**
 
-Giữ LIVE-01, bốn cách chốt của [ORDER-01](./Prompt_TikTok_ORDER_01.md), [ORDER-02](./Prompt_TikTok_ORDER_02.md) và [FIX-04](./KIEM_THU_ORDER_FIX_04.md). Mở [kiểm kê mẫu trên 3005](http://127.0.0.1:3005/?phien=1797933410770475) để thử kho. Xem [hướng dẫn nhanh](../README.md) và [20 tình huống](./KIEM_THU_STOCK_01.md). Bản 3004 vẫn dùng dữ liệu thực hành cũ. Bản bán chưa chuyển sang 004. Dừng sau STOCK-01.
+Giữ LIVE-01, bốn cách chốt của [ORDER-01](./Prompt_TikTok_ORDER_01.md), [ORDER-02](./Prompt_TikTok_ORDER_02.md) và [FIX-04](./KIEM_THU_ORDER_FIX_04.md). Mở [kiểm kê mẫu trên 3006](http://127.0.0.1:3006/?phien=1797988972828561) để thử kho. Xem [hướng dẫn nhanh](../README.md), [kết quả FIX-01](./KIEM_THU_STOCK_01_FIX_01.md) và [20 tình huống gốc](./KIEM_THU_STOCK_01.md). Bản bán chưa chuyển sang 004. Dừng trước tích hợp FIN và WEB.
 
 Theo [phân công song song](./Phan_cong_song_song_STOCK_FIN_WEB.md), bộ tính tài chính và [giao diện cửa hàng](http://127.0.0.1:3011/) chỉ dùng dữ liệu mẫu tại hai worktree độc lập. Chưa kết nối cơ sở dữ liệu, ghép nhánh, mở bán hoặc nghiệm thu FIN-01 và WEB-01.
 
@@ -27,8 +27,8 @@ Mỗi mã tương ứng với một phần có thể giao và nghiệm thu độ
 | 1 | LIVE-01 | Nhập TikTok ID và xem bình luận trực tiếp | Không | Chờ kiểm chứng thực tế · Đã nhận CHAT thật, cần đối chiếu dài hơn |
 | 2 | ORDER-01 | Chốt A–D, nhận diện nhóm món, đối chiếu hai tab, xem lại phiên | LIVE-01 | Chờ nghiệm thu FIX-04 · Số lượng và phụ kiện |
 | 2 | ORDER-02 | Xác nhận đơn, theo dõi cọc, hoàn và in phiếu | ORDER-01 | Chờ nghiệm thu FIX-04 · Cọc và thêm nhóm |
-| 3 | STOCK-01 | Kiểm kê đầu kỳ, nhập hàng và quản lý kho theo size, màu | ORDER-02 | Đạt 20/20 ca kỹ thuật · Chờ chủ shop kiểm kê và nghiệm thu |
-| 3 | FIN-01 | Theo dõi vốn, thu chi, công nợ và ngân sách | STOCK-01 | Chưa tích hợp · B có bộ tính mẫu độc lập |
+| 3 | STOCK-01 | Kiểm kê đầu kỳ, nhập hàng và quản lý kho theo size, màu | ORDER-02 | FIX-01 đạt 6/6 trên mỗi môi trường, hồi quy 20/20 · Chờ chủ shop nghiệm thu |
+| 3 | FIN-01 | Theo dõi vốn, thu chi, công nợ và ngân sách | STOCK-01 | Chưa tích hợp · B kiểm soát F1, F2, bộ mẫu đạt 46/46 |
 | 3 | WEB-01 | Khách tự đặt hàng trên web, shop tạo đơn Zalo | STOCK-01, FIN-01 | Chưa tích hợp · C có giao diện mẫu độc lập |
 | 3 | PAY-01 | Thanh toán trực tuyến, quản lý COD và đối soát | WEB-01, FIN-01 | Chưa triển khai |
 | 3 | REPORT-01 | Xem lợi nhuận và dòng tiền theo kênh, phiên LIVE | PAY-01 | Chưa triển khai |
@@ -115,7 +115,8 @@ Từ giai đoạn này, tách **chế độ xem thử** và **chế độ bán h
 - [x] Còn một bộ màu hồng size 90, hai người xác nhận đồng thời thì chỉ một đơn giữ được hàng. Hủy đơn giải phóng đúng một bộ.
 - [x] Nhập 10 bộ giá 60.000đ và 10 bộ giá 80.000đ, chưa phát sinh xuất hoặc phí khác, giá vốn bình quân là 70.000đ. Hàng hỏng không tăng tồn khả dụng.
 - [x] [Kiểm thử STOCK-01](./KIEM_THU_STOCK_01.md) với PostgreSQL, hai kết nối độc lập và Chrome ở 375 px và 1366 px.
-- [ ] Chủ shop kiểm tra [phiên thực hành](http://127.0.0.1:3005/?phien=1797933410770475), đối chiếu kho thật và chốt mốc sau khi nâng bản bán.
+- [x] [FIX-01](./KIEM_THU_STOCK_01_FIX_01.md) chặn giữ sai biến thể, kiểm tra nguồn nợ đầu kỳ, giữ giá vốn chờ kiểm và cảnh báo thu muộn khi đã nhả hàng.
+- [ ] Chủ shop kiểm tra [phiên thực hành](http://127.0.0.1:3006/?phien=1797988972828561), đối chiếu kho thật và chốt mốc sau khi nâng bản bán.
 
 ### FIN-01 · Vốn, thu chi và phân bổ dòng tiền
 
@@ -264,3 +265,12 @@ Cập nhật hàng tương ứng trong bảng tiến độ và thêm một mục
 - [Phiên thực hành](http://127.0.0.1:3005/?phien=1797933410770475) có 3 SKU, 4 tin, lúc bàn giao chưa có đơn, tiền hoặc chứng từ kho. Bấm **Thử quản lý kho** để làm lại với shop thử khác. Khi gặp “2 nón mây + A01 hồng 90”, sửa lượng và đối chiếu giá từng nón 35.000đ. Dùng “N01 x2” để tránh hiểu nhầm giá.
 - B ở `parallel/fin-calculations` có mã và hướng dẫn trong `lib/finance`, kiểm thử `tests/finance` đạt 32/32. C ở `parallel/web-preview` có [bản Mây Nhỏ](http://127.0.0.1:3011/), 14 ảnh và hướng dẫn trong `storefront-preview`, đạt 13/13. Cả hai worktree nằm trong `.runtime/worktrees`, cùng mốc nền, chỉ dùng dữ liệu giả, chưa tích hợp. Chưa chuyển sang FIN-01, WEB-01, thanh toán hoặc đối soát COD.
 - Chủ shop kiểm tra số thực đếm, hàng giữ, hàng ngoài shop, chứng từ và giá vốn. Chưa đối chiếu kho thật hoặc kiểm tra giao nhận, thu tiền và TikTok LIVE thực tế trong lượt này.
+
+### 23/12/2026 · STOCK-01 FIX-01 và thử nghiệm tài chính độc lập
+
+- A xuất phát từ `main` tại `30a1d1e`. Theo [gói kiểm thử](./Prompt_STOCK_FIX_01_FIN_GUARD.md), đã tái hiện S3, S1, S1b và S2 ngày 22/12. Cả PGlite và PostgreSQL đạt 2/6 trước sửa, 6/6 sau sửa. Khóa SKU từ nháp, đối chiếu biến thể cũ trước giữ hoặc giao. Chặn nhập trùng nguồn nợ đầu kỳ và cho nhận lô thực về sau có căn cứ. Theo dõi riêng vốn hàng thường và hàng hoàn.
+- Hai tab cho thấy khoản 50.000đ đến sau khi nhả hàng vẫn được ghi. Đơn có cảnh báo, cần xử lý trước khi giao. Đơn thứ hai giữ nguyên bộ cuối. Đã thử cả trường hợp nhận đủ 65.000đ.
+- [Báo cáo, truy vấn và cách thử](./KIEM_THU_STOCK_01_FIX_01.md) ghi 165/165 bộ chung, 101/101 bộ PostgreSQL, 8/8 FIX-04 và 20/20 tình huống STOCK, có ca trùng nhau. Chrome 375 và 1366 px. Không bỏ qua ca nào. Các lượt hoàn chỉnh được chạy lại sau khi Windows khởi động lại.
+- Dùng riêng `da_banhang_stockfix01_test` với hai schema 004. Đối chiếu chỉ đọc 137 shop đã chốt trong `shop_tests`, chỉ có bốn cảnh báo từ dữ liệu tái hiện trước sửa. Giữ nguyên các bản ghi cần đối chiếu. Chưa thay đổi kho bán hay DB thực hành cũ.
+- [Phiên kho 3006](http://127.0.0.1:3006/?phien=1797988972828561) đã mở với 4 tin, 3 SKU, 0 nháp, 0 đơn, 0 khoản thu và 0 chứng từ kho. Chưa nghiệm thu thực tế.
+- B ở `parallel/fin-calculations` trên nền `87cfc15`. Chặn vượt tổng vốn hàng đang giao và dữ liệu trả một phần đưa vào nghiệp vụ trả toàn đơn. Ca gói từ 2/4 lên 4/4, 32 ca cũ và 10 ca biên đều đạt. Xem `lib/finance/README.md` trong worktree B. Chỉ dữ liệu mẫu. Giữ riêng WEB. Chờ thống nhất cọc dư, duyệt hoàn theo dòng, thực chi, COD, số dư đầu kỳ và phí nhập trước tích hợp.
