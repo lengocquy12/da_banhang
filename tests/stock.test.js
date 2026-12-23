@@ -12,7 +12,7 @@ before(async()=>{
   if(pg) for(const conn of [db,second]) {
     const meta=await conn.check();
     assert.equal(meta.schema,'shop_tests');
-    assert.equal(meta.migration,'004');
+    assert.equal(meta.migration,'005');
   }
   store=createStore(db);
   peer=createStore(second);

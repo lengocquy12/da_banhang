@@ -2,11 +2,15 @@ import { $,node,button } from './ui.js';
 import { money } from './rules.js';
 import { overview,detailView,editForm,cancelView,paymentForm } from './managed-view.js';
 import { preview } from './packing.js';
+import { showBill,printCurrent } from './bill.js';
+import { printerLink,orderPrints,printerSettings,reprintForm } from './printer.js';
 
 export function management(socket,eligible) {
   const dialog=$('#management'),openButton=$('#manage-open'),scenario=$('#try-manage');
   const body=$('#manage-body'),foot=$('#manage-actions'),alertBox=$('#manage-alert'),back=$('#manage-back');
   let token,practice,order,source,view,dirty=false,busy=false,serial=0;
+  let printTimer,autoPrint;
+  const pendingPrints=new Map();
   let state={},pending=new Map();
   function warn(message='',retry,success=false) {
     alertBox.hidden=!message;
@@ -16,11 +20,20 @@ export function management(socket,eligible) {
   }
   function clearPaper() {
     $('#print-sheet').replaceChildren();
+    delete $('#print-sheet').dataset.bill;
     document.body.classList.remove('printing-order','print-a4');
+  }
+  function poll(callback,delay) {
+    const epoch=serial;
+    clearTimeout(printTimer);
+    printTimer=setTimeout(()=>{
+      if(epoch===serial && dialog.open && token) callback();
+    },delay);
   }
   function reset() {
     serial++;
-    order=source=view=null;
+    clearTimeout(printTimer);
+    order=source=view=autoPrint=null;
     state={};pending.clear();
     dirty=busy=false;
     body.replaceChildren();foot.replaceChildren();
@@ -29,20 +42,29 @@ export function management(socket,eligible) {
   }
   function clear() {
     token=null;
+    pendingPrints.clear();
     openButton.hidden=scenario.hidden=true;
     if (dialog.open) dialog.close();
     reset();
   }
-  function render(next) {
+  function render(next,details) {
     serial++;
+    clearTimeout(printTimer);
+    autoPrint=null;
     view=next;
     dirty=false;
     warn();clearPaper();
     back.hidden=view==='list';
-    back.textContent=view==='detail'?'‹ Danh sách':'Về đơn';
+    back.textContent=view==='detail'||!order?'‹ Danh sách':'Về đơn';
     body.replaceChildren();foot.replaceChildren();
     body.scrollTop=0;
-    if (next==='detail') detailView(api,order,source);
+    if (next==='detail') {
+      detailView(api,order,source);
+      autoPrint=orderPrints(api,order);
+    }
+    if (next==='printer') printerSettings(api);
+    if (next==='reprint') reprintForm(api,order,details);
+    if (next==='bill') showBill(api,order,practice);
     if (next==='edit'||next==='add') editForm(api,order,next==='add'?source:null);
     if (next==='receive'||next==='refund') paymentForm(api,order,next==='refund');
     if (next==='cancel') cancelView(api,order);
@@ -57,9 +79,9 @@ export function management(socket,eligible) {
   function leave() {
     return !busy && (!dirty || confirm('Rời phiếu và bỏ các thay đổi chưa lưu?'));
   }
-  function page(next) {
+  function page(next,details) {
     if (!leave()) return;
-    render(next);
+    render(next,details);
   }
   async function request(data) {
     const epoch=serial,permission=token;
@@ -82,6 +104,7 @@ export function management(socket,eligible) {
     body.replaceChildren();
     if (!reply.ok) return warn(reply.message,()=>list(roomId));
     overview(api,reply.result,state);
+    printerLink(api);
   }
   function compare(latest) {
     warn('Đơn đã thay đổi ở tab khác. Nội dung đang nhập được giữ lại.');
@@ -98,11 +121,17 @@ export function management(socket,eligible) {
     alertBox.append(button('Tải lại đơn',()=>{if(leave()) detail(order.roomId,order.customer);}));
   }
   async function detail(roomId,customer,message) {
+    if(busy) return;
     serial++;
-    if (!order) body.replaceChildren(node('p','Đang tải đơn…'));
+    if (!order || message) {
+      body.replaceChildren(node('p','Đang tải đơn…'));
+      foot.replaceChildren();
+      foot.hidden=true;
+      if(message) warn(message,null,true);
+    }
     const response=await request({op:'detail',roomId,customer});
     if (!response) return;
-    if (!response.ok) return warn(response.message,()=>detail(roomId,customer,message));
+    if (!response.ok) return warn([message,response.message].filter(Boolean).join(' · '),()=>detail(roomId,customer,message));
     order=response.result;
     state.roomId=roomId;
     render('detail');
@@ -111,6 +140,7 @@ export function management(socket,eligible) {
   async function sync() {
     if(!dialog.open||busy) return;
     if(view==='list') return list(state.roomId);
+    if(view==='printer') return render('printer');
     if(!order) return;
     const {roomId,customer,version,draftVersion}=order;
     const res=await request({op:'detail',roomId,customer});
@@ -118,6 +148,10 @@ export function management(socket,eligible) {
     if(!res.ok) return warn(res.message,sync);
     if (res.result.version!==version || res.result.draftVersion!==draftVersion) {
       clearPaper();
+      if(view==='bill') {
+        body.replaceChildren();
+        foot.replaceChildren();
+      }
       if(!dirty && view==='detail') {
         order=res.result;
         render('detail');
@@ -128,6 +162,54 @@ export function management(socket,eligible) {
       render('detail');
     } else warn('Đã kết nối lại. Kiểm tra phiếu trước khi tiếp tục.',null,true);
   }
+  async function exclusive(run) {
+    if(busy || !dialog.open) return;
+    const epoch=serial;
+    busy=true;
+    dialog.setAttribute('aria-busy','true');
+    try { return await run(); }
+    finally {
+      if(epoch===serial) {
+        busy=false;
+        dialog.removeAttribute('aria-busy');
+      }
+    }
+  }
+  function printBill(target) {
+    return exclusive(async()=>{
+      try {
+        if(await printCurrent(api,target,practice)) warn('Đã mở hộp thoại in. Kiểm tra giấy trước khi in thêm.',null,true);
+      } catch {
+        warn('Không mở được hộp thoại in. Đơn đã được lưu. Chọn In bill để thử lại.');
+      }
+    });
+  }
+  function observed(job) {
+    for(const [signature,id] of pendingPrints) if(job?.requestId===id) pendingPrints.delete(signature);
+  }
+  // Thử lại cùng mã khi mất phản hồi, kể cả sau khi mở lại cửa sổ quản lý.
+  function printAction(data) {
+    return exclusive(async()=>{
+      const {op,roomId,customer}=data;
+      if(!['printerTest','reprint'].includes(op)) return request(data);
+      const signature=JSON.stringify(data);
+      const id=pendingPrints.get(signature)??crypto.randomUUID();
+      pendingPrints.set(signature,id);
+      const reply=await request({...data,action:{...data.action,id}});
+      if(!reply) return;
+      if(['DB','OFFLINE'].includes(reply.code)) {
+        const check=await request(op==='printerTest'?{op:'printer'}:{op:'prints',roomId,customer});
+        if(!check) return;
+        const jobs=check.result?.jobs??[check.result?.test];
+        const found=jobs.find(j=>j?.requestId===id);
+        if(!found) return reply;
+        observed(found);
+        return {ok:true,result:found};
+      }
+      pendingPrints.delete(signature);
+      return reply;
+    });
+  }
   async function save(op,data,message) {
     if (busy||!order) return;
     const {roomId,customer,version,draftVersion}=order;
@@ -135,17 +217,24 @@ export function management(socket,eligible) {
     const id=pending.get(signature)??crypto.randomUUID();
     pending.set(signature,id);
     const action={id,op,data,version,draftVersion};
-    busy=true;
-    dialog.setAttribute('aria-busy','true');
     warn('Đang lưu…');
-    const reply=await request({op:'write',roomId,customer,action});
-    busy=false;
-    dialog.removeAttribute('aria-busy');
+    const reply=await exclusive(async()=>{
+      const answer=await request({op:'write',roomId,customer,action});
+      if(op==='confirm' && ['DB','OFFLINE'].includes(answer?.code)) {
+        const latest=await request({op:'detail',roomId,customer});
+        if(!latest) return;
+        if(latest.ok && latest.result.status==='confirmed') {
+          return latest.result.history.some(row=>row.confirmationId===id)?latest:{code:'STALE'};
+        }
+      }
+      return answer;
+    });
     if(!reply) return;
     if(reply.code!=='DB' && reply.code!=='OFFLINE') pending.delete(signature);
     if(reply.ok) {
       if (op==='add') source=null;
       dirty=false;
+      if (op==='confirm') message='Đã xác nhận '+reply.result.code;
       return detail(roomId,customer,message||'Đã lưu thay đổi');
     }
     if (reply.code==='CASH_REPEAT') {
@@ -155,11 +244,13 @@ export function management(socket,eligible) {
     if (['DRAFT_CHANGED','STALE','KEY_CONFLICT'].includes(reply.code)) return sync();
     warn(reply.message,['DB','OFFLINE'].includes(reply.code)?()=>save(op,data,message):null);
   }
-  const api={body,foot,request,page,list,detail,save,warn,dirty:()=>dirty,clearPaper};
-  body.addEventListener('input',()=>{if(!['list','preview'].includes(view)) dirty=true;});
+  const api={body,foot,request,page,list,detail,save,warn,dirty:()=>dirty,clearPaper,
+    autoPrint:()=>autoPrint?.(),printBill,printAction,poll,observed};
+  body.addEventListener('input',()=>{if(!['list','preview','bill','printer'].includes(view)) dirty=true;});
   back.onclick=()=>{
     if(!leave()) return;
-    if(view==='detail') list(order.roomId);
+    if(view==='detail' || !order) list(state.roomId);
+    else if(['printer','bill','reprint'].includes(view)) detail(order.roomId,order.customer);
     else render('detail');
   };
   $('#manage-close').onclick=()=>{if(leave()) dialog.close();};
@@ -196,10 +287,11 @@ export function management(socket,eligible) {
     if(dialog.open) sync();
   });
   socket.on('manager:change',packet=>{
-    if (!token || !dialog.open || busy) return;
+    if (!token || !dialog.open || busy || view==='printer') return;
     if (view==='list'||(order?.customer===packet.customer && order.roomId===packet.roomId)) sync();
   });
   socket.on('disconnect',()=>{
+    clearTimeout(printTimer);
     serial++;token=null;busy=false;
     openButton.disabled=scenario.disabled=true;
     clearPaper();

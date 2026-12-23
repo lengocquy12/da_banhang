@@ -11,11 +11,15 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) {
 }
 
 let db, practice;
+// Chỉ tiến trình bán hoặc lệnh thử thiết bị tường minh được nạp bộ gửi Windows.
+const withDevice=training && process.argv.includes('--test-printer');
+const printOptions=(!training && config.SHOP_TIKTOK_ID || withDevice)?
+  {printer:(await import('./lib/print/windows.js')).windows,hardware:true}:undefined;
 if (training) {
   const { createPractice } = await import('./lib/orders/practice.js');
   try {
     const trainingDb = postgresDatabase('practice',config);
-    practice = await createPractice(trainingDb);
+    practice = await createPractice(trainingDb,printOptions);
   } catch (error) {
     console.error('Chưa mở thực hành.',dbNotice(error));
     process.exit(1);
@@ -28,12 +32,13 @@ if (training) {
   }
 }
 const server = createLiveServer({
-  practice, store: db && createStore(db),
+  practice, store: db && createStore(db,printOptions),
   shop: config.SHOP_TIKTOK_ID, ownerId: config.SHOP_OWNER_ID?.trim()
 });
 try {
   const url = await server.listen(port);
   console.log((training ? 'THỰC HÀNH · Dữ liệu giả tại ' : 'Mở trang xem bình luận TikTok LIVE tại ') + url);
+  if(training)console.log(withDevice?'Đang kiểm tra thiết bị Windows. Có thể ra giấy thật.':'Mô phỏng · Chưa gửi máy in');
   console.log('Nhấn Ctrl+C để tắt máy chủ.');
 } catch (error) {
   console.error(error.code === 'EADDRINUSE'
@@ -43,7 +48,7 @@ try {
 }
 
 async function shutdown() {
-  const deadline = setTimeout(() => process.exit(1), 12000);
+  const deadline = setTimeout(() => process.exit(1), 45000);
   deadline.unref();
   await server.close();
   await practice?.close();

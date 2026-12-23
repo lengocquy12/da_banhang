@@ -20,3 +20,78 @@
   body.printing-order.print-a4 #print-sheet { page:full; }
   .print-a4 .printed-copy { font-size:12pt; }
 }
+
+/* Phiếu cho khách. Phiếu soạn hàng nội bộ giữ nguyên các khổ đã có. */
+#drawer-actions:has(.quick-bill) { flex-wrap:wrap;gap:6px; }
+#drawer-actions .quick-bill { color:var(--accent);border-color:currentColor; }
+#drawer-actions:has(.quick-bill) button { padding-inline:9px; }
+.bill-controls { display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 14px;background:white;
+  border:1px solid var(--edge);border-radius:12px; }
+#management .bill-controls #bill-size { margin-left:auto;width:auto;height:36px;font-size:14px;padding:4px 6px; }
+.bill-status { flex:1 1 270px;font-size:14px;min-width:0; }
+.bill-status[data-auto="true"] strong,.bill-status[data-state="sent"] strong { color:#10644e; }
+.bill-status[data-state="simulated"] strong { color:#443bd2; }
+.bill-status:is([data-state="review"],[data-state="unknown"],.print-error) :is(strong,small),.print-warning { color:#904311; }
+#printer-summary { text-align:right; }
+#printer-summary:has(+ #printer-pause) { text-align:left; }
+#print-history { width:100%;font-size:14px; }
+#print-history summary { font-size:13px;border:none;padding:3px 0;color:var(--accent); }
+#print-history summary::before { content:'›';font-size:18px;line-height:1; }
+#print-history[open] summary::before { transform:rotate(90deg); }
+.print-job { padding:12px 0;border-top:1px solid var(--edge); }
+.print-job .bill-status { margin:5px 0; }
+.printer-columns { display:grid;grid-template-columns:1fr 1fr;align-items:start;gap:14px; }
+.printer-sample { grid-row:1 / 3;grid-column:2; }
+.printer-columns .manage-panel { min-width:0;padding:14px; }
+.printer-columns .manage-panel>*+* { margin-top:10px; }
+.printer-columns .manage-row { justify-content:flex-start; }
+#management .printer-columns .manage-row label { flex:0 1 150px;min-width:0; }
+#management .printer-columns .manage-row .small { min-height:42px; }
+#management .printer-columns .check:has(:disabled:not(:checked)) { color:#64708a;cursor:default; }
+.bill-sim-center,.bill-sim-title { text-align:center; }
+.bill-sim-title,.bill-sim-strong { font-weight:bold; }
+.bill-sim-title { font-size:1.12em;margin:1mm 0; }
+.bill-sim-rule { border-top:1px dashed;margin:2mm 0; }
+.bill-sim-edge { height:2.5mm;border:solid;border-width:0 1px;margin:2mm 0;display:grid;align-items:center; }
+.bill-sim-edge::before { content:'';border-top:1px solid; }
+@media(max-width:760px) {
+  .printer-columns { grid-template-columns:minmax(0,1fr); }
+  .printer-sample { grid-area:auto; }
+  .bill-controls { padding:10px; }
+  .bill-status { font-size:13px; }
+  #printer-summary { text-align:left; }
+}
+.bill-preview { padding:16px 6px; }
+.bill-paper { background:white;color:#000;font:10.5pt/1.35 Arial,sans-serif;overflow-wrap:anywhere;
+  font-variant-numeric:tabular-nums;box-sizing:border-box;width:100%; }
+.bill-paper[data-size="80"] { width:69mm; }
+.bill-paper[data-size="58"] { width:47mm;font-size:9pt; }
+.bill-paper[data-size^="A"] { font-size:12pt;max-width:162mm;margin:0 auto; }
+.bill-preview .bill-paper[data-size] { width:min(100%,var(--receipt-width,170mm));margin:auto;box-shadow:0 2px 14px #151c3a1c;padding:4mm; }
+.bill-preview [data-size="80"] { --receipt-width:77mm; }
+.bill-preview [data-size="58"] { --receipt-width:55mm; }
+.bill-measure { position:fixed;visibility:hidden;left:-2000px;top:0; }
+.bill-training,.bill-title,.bill-shop,.bill-code,.bill-thanks,.bill-note { text-align:center; }
+.bill-training { font-size:.84em;font-weight:bold;border:1px dashed;padding:3px;margin-bottom:2mm; }
+.bill-shop { font-size:1.25em;font-weight:bold; }
+.bill-title { font-weight:bold;letter-spacing:.04em;margin:1mm 0;font-size:1.07em; }
+.bill-code { font-size:1.03em;font-weight:bold;margin-bottom:2mm; }
+.bill-row { display:flex;align-items:baseline;justify-content:space-between;gap:1mm;flex-wrap:wrap; }
+.bill-row b { max-width:100%;margin-left:auto;text-align:right; }
+.bill-item,.bill-total { border-top:1px dashed;margin-top:2mm;padding-top:2mm;break-inside:avoid; }
+.bill-sku,.bill-note { font-size:.85em; }
+.bill-sku { margin-bottom:1mm; }
+.bill-total { border-top:2px solid; }
+.bill-due { font-size:1.18em;font-weight:bold;margin-top:1mm; }
+.bill-thanks { font-weight:bold;margin:4mm 0 1mm; }
+@page bill80 { size:80mm 190mm; margin:4mm 5mm; }
+@page bill58 { size:58mm 190mm; margin:4mm 5mm; }
+@page billA5 { size:A5; margin:12mm; }
+@page billA4 { size:A4; margin:18mm; }
+@media print {
+  body.printing-order #print-sheet[data-bill="80"] { page:bill80; }
+  body.printing-order #print-sheet[data-bill="58"] { page:bill58; }
+  body.printing-order #print-sheet[data-bill="A5"] { page:billA5; }
+  body.printing-order #print-sheet[data-bill="A4"] { page:billA4; }
+  #print-sheet .bill-paper { margin:auto; }
+}

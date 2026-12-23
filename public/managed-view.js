@@ -159,9 +159,11 @@ export function detailView(api,o,source) {
     foot.append(button('Cập nhật từ nháp',()=>confirm('Thay các dòng đang quản lý bằng toàn bộ dòng nháp mới?')&&
       api.save('sync',{verified:true}),'small accent'));
   } else if (draft) {
-    foot.append(button('Xác nhận đơn',()=>{
+    foot.append(button('Xác nhận đơn',async submit=>{
       if(api.dirty()) return api.warn('Hãy lưu thông tin vừa nhập trước khi xác nhận.');
-      if(confirm('Xác nhận '+title(o)+' · '+o.items+' món · '+money(o.total)+'?')) api.save('confirm',{verified:true});
+      const direct=await api.autoPrint?.();
+      if (!submit.isConnected || api.dirty()) return;
+      if(direct || confirm('Xác nhận '+title(o)+' · '+o.items+' món · '+money(o.total)+'?')) api.save('confirm',{verified:true});
     },'small accent'));
   }
   if (active && source && !o.lines.some(l=>l.key===source.key)) {

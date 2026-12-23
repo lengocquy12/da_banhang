@@ -39,8 +39,10 @@ test('002 • nâng từ 001 có dữ liệu, lỗi giữa chừng rollback, ch�
     assert.deepEqual(await counts(),before);
     await run(two.sql);
     for (const m of migrations) await run(m.sql);
-    assert.equal(latest,'004');
-    assert.deepEqual(await rows('SELECT version FROM draft_migrations ORDER BY version'),[{version:1},{version:2},{version:3},{version:4}]);
+    assert.equal(latest,'005');
+    assert.deepEqual(await rows('SELECT version FROM draft_migrations ORDER BY version'),[{version:1},{version:2},{version:3},{version:4},{version:5}]);
+    await run(migrations.at(-1).sql);
+    assert.deepEqual(await rows('SELECT id FROM print_jobs'),[]);
     assert.deepEqual(await counts(),before);
     for (const name of ['managed_orders','managed_payments','managed_journal']) {
       assert.deepEqual(await rows('SELECT * FROM '+name),[]);

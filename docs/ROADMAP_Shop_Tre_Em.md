@@ -1,6 +1,8 @@
 # Lộ trình phát triển hệ thống bán hàng và quản lý shop trẻ em
 
-**Mốc hiện tại • STOCK-01 FIX-01 · Đã kiểm thử kỹ thuật, chờ chủ shop nghiệm thu**
+**Mốc hiện tại • PRINT-02 tích hợp PRINT-01 · Chờ kiểm chứng máy thật**
+
+Mở [đơn mẫu trên cổng 3008](http://127.0.0.1:3008/?phien=1797995214620975), vào **Quản lý đơn** và chọn **DH000002**. Máy mô phỏng 80 mm đã bật cho shop thực hành. Bấm **Xác nhận đơn** rồi mở **Lịch sử in**. Nếu đã dùng đơn này, chọn **Thử xác nhận và cọc** ngoài màn hình chính để tạo nháp khác. [Hướng dẫn máy tại shop](./PRINT_02_MAY_IN.md) · [Báo cáo và mẫu bill](./KIEM_THU_PRINT_02.md).
 
 Giữ LIVE-01, bốn cách chốt của [ORDER-01](./Prompt_TikTok_ORDER_01.md), [ORDER-02](./Prompt_TikTok_ORDER_02.md) và [FIX-04](./KIEM_THU_ORDER_FIX_04.md). Mở [kiểm kê mẫu trên 3006](http://127.0.0.1:3006/?phien=1797988972828561) để thử kho. Xem [hướng dẫn nhanh](../README.md), [kết quả FIX-01](./KIEM_THU_STOCK_01_FIX_01.md) và [20 tình huống gốc](./KIEM_THU_STOCK_01.md). Bản bán chưa chuyển sang 004. Dừng trước tích hợp FIN và WEB.
 
@@ -28,6 +30,7 @@ Mỗi mã tương ứng với một phần có thể giao và nghiệm thu độ
 | 2 | ORDER-01 | Chốt A–D, nhận diện nhóm món, đối chiếu hai tab, xem lại phiên | LIVE-01 | Chờ nghiệm thu FIX-04 · Số lượng và phụ kiện |
 | 2 | ORDER-02 | Xác nhận đơn, theo dõi cọc, hoàn và in phiếu | ORDER-01 | Chờ nghiệm thu FIX-04 · Cọc và thêm nhóm |
 | 3 | STOCK-01 | Kiểm kê đầu kỳ, nhập hàng và quản lý kho theo size, màu | ORDER-02 | FIX-01 đạt 6/6 trên mỗi môi trường, hồi quy 20/20 · Chờ chủ shop nghiệm thu |
+| 2–3 | PRINT-02 gồm PRINT-01 | Tự in một bill sau xác nhận, xem bill, lưu PDF, in lại và theo dõi lệnh | ORDER-02, đối chiếu STOCK-01 nếu kho đã bật | Chờ kiểm chứng thực tế · Đã có mô phỏng và bộ gửi Windows |
 | 3 | FIN-01 | Theo dõi vốn, thu chi, công nợ và ngân sách | STOCK-01 | Chưa tích hợp · B kiểm soát F1, F2, bộ mẫu đạt 46/46 |
 | 3 | WEB-01 | Khách tự đặt hàng trên web, shop tạo đơn Zalo | STOCK-01, FIN-01 | Chưa tích hợp · C có giao diện mẫu độc lập |
 | 3 | PAY-01 | Thanh toán trực tuyến, quản lý COD và đối soát | WEB-01, FIN-01 | Chưa triển khai |
@@ -100,7 +103,16 @@ Từ giai đoạn này, tách **chế độ xem thử** và **chế độ bán h
 - [x] Đã chạy [15 tiêu chí kỹ thuật](./KIEM_THU_ORDER_02.md) với nguồn giả, PostgreSQL thử, Chrome và PDF.
 - [x] [FIX-04](./KIEM_THU_ORDER_FIX_04.md) chặn chuyển khoản trùng ở lớp lưu và cho phép thêm cả nhóm từ một tin sau xác nhận. Giữ cọc, lịch sử và phiếu cũ.
 - [ ] Chủ shop thử chặn cọc trùng và kiểm tra số còn thu 115.000đ theo [hướng dẫn](../README.md#nghiệm-thu-fix-04).
-- [ ] Chủ shop đối chiếu LIVE và máy in thật. Dừng sau ORDER-02.
+- [ ] Chủ shop đối chiếu LIVE và máy in thật.
+
+### PRINT-02 · In bill cho khách sau khi xác nhận
+
+Thực hiện trực tiếp [PRINT-02](./Prompt_TikTok_PRINT_02_FLIVE.md), tích hợp chức năng bill của [PRINT-01](./Prompt_TikTok_PRINT_01.md). Mỗi shop thiết lập máy một lần trên máy chủ. Tự in mặc định tắt. Môi trường mô phỏng, thử thiết bị và bán hàng có cấu hình riêng.
+
+- [x] **Xác nhận đơn** lưu đơn, xử lý kho và ghi một yêu cầu tự in trong cùng giao dịch. Bộ gửi chạy sau khi lưu thành công. Hai tab, bấm đôi, mất phản hồi, cọc, tải lại và khởi động lại không tạo thêm bill tự động.
+- [x] Bill theo phiên bản, không có liên hệ hay dữ liệu nội bộ. Giữ phiếu soạn hàng riêng. Cho xem bill, in thủ công hoặc lưu PDF 58/80 mm, A5 và A4. **In lại** cần lý do, hiển thị số tiền mới và nhãn riêng.
+- [x] Đã kiểm tra hai khổ cuộn, thiết bị giả lập, kiểm soát lệnh treo và ảnh từ bộ dàn trang Windows. Một đơn 3 món còn thu 240.000đ khi xác nhận và 190.000đ khi in lại sau cọc.
+- [ ] Tại shop, thực hiện [một lượt nghiệm thu trên giấy](./PRINT_02_MAY_IN.md) với đúng máy. Chưa chuyển hệ thống bán sang 005, chưa tích hợp FIN hoặc WEB.
 
 ## 5. Giai đoạn 3 — Kho, tài chính và website bán hàng
 
@@ -274,3 +286,13 @@ Cập nhật hàng tương ứng trong bảng tiến độ và thêm một mục
 - Dùng riêng `da_banhang_stockfix01_test` với hai schema 004. Đối chiếu chỉ đọc 137 shop đã chốt trong `shop_tests`, chỉ có bốn cảnh báo từ dữ liệu tái hiện trước sửa. Giữ nguyên các bản ghi cần đối chiếu. Chưa thay đổi kho bán hay DB thực hành cũ.
 - [Phiên kho 3006](http://127.0.0.1:3006/?phien=1797988972828561) đã mở với 4 tin, 3 SKU, 0 nháp, 0 đơn, 0 khoản thu và 0 chứng từ kho. Chưa nghiệm thu thực tế.
 - B ở `parallel/fin-calculations` trên nền `87cfc15`. Chặn vượt tổng vốn hàng đang giao và dữ liệu trả một phần đưa vào nghiệp vụ trả toàn đơn. Ca gói từ 2/4 lên 4/4, 32 ca cũ và 10 ca biên đều đạt. Xem `lib/finance/README.md` trong worktree B. Chỉ dữ liệu mẫu. Giữ riêng WEB. Chờ thống nhất cọc dư, duyệt hoàn theo dòng, thực chi, COD, số dư đầu kỳ và phí nhập trước tích hợp.
+
+### 23/12/2026 · PRINT-02 tích hợp PRINT-01
+
+- Từ `main 5a7b8d4`, thêm [migration 005](../migrations/005_print.sql) cho cài đặt và hàng đợi. Đơn mới ghi một yêu cầu tự in trong giao dịch xác nhận sau xử lý kho. Bộ gửi chạy sau commit, có đối chiếu khi mất phản hồi, không tự phát lại lệnh chưa rõ kết quả. Giữ xem bill, in trình duyệt, PDF và phiếu soạn hàng riêng.
+- Sửa hủy đơn còn thời hạn giữ, tạm dừng khi máy mất hoặc driver đổi, và đối chiếu lệnh lỗi sau khi Windows cấp mã. Bổ sung kiểm thử hai tab, hai bộ xử lý, khởi động lại, hết giấy, lỗi Spooler, quyền theo shop, bản in lại và 58/80 mm.
+- Dùng riêng `da_banhang_print02_test`. Hai lần setup và kiểm tra bằng role ứng dụng đạt 005 cho `shop_tests` và `shop_practice`. Mã băm của 852 dòng thuộc 28 bảng cũ khớp trước và sau nâng từ 004. Không sửa `.env` hoặc `shop_live`. Chưa triển khai bán thật, không ghép FIN hoặc WEB.
+- `npm.cmd test` đạt 191/191, `npm.cmd run test:pg` đạt 122/122, không bỏ qua, không cộng hai bộ. Tiêu chí 04.8 ban đầu thiếu mã lỗi dù chỉ ghi một khoản, sau đó đạt cả 5 lần riêng và bộ hồi quy. Đã giới hạn hai tệp kiểm thử chạy đồng thời. [Kết quả, lỗi đã sửa và danh sách tệp](./KIEM_THU_PRINT_02.md).
+- Sau khi điều chỉnh thứ tự đóng Chrome và máy chủ thử, chạy lại riêng 4/4 ca trình duyệt PRINT, tất cả đạt và tự kết thúc. Trình duyệt bàn giao đã mở đúng nháp, hiển thị **Tự in khi xác nhận · Đang bật**.
+- Đã build bộ gửi GDI Windows và tiện ích thử chỉ đọc. Spooler chạy, 2 máy ảo bị chặn, 0 máy đủ điều kiện. Đã chạy 28 kịch bản GDI mô phỏng và kiểm tra 6 ảnh. **Chưa kiểm chứng máy thật**, chưa gửi lệnh in vật lý.
+- Mở [nháp DH000002 trên 3008](http://127.0.0.1:3008/?phien=1797995214620975) sẵn sàng xác nhận bằng máy mô phỏng 80 mm. Đơn đối chiếu DH000001 tự in đúng một bill 240.000đ. Ghi cọc 50.000đ không thêm bill, bản chủ động in lại còn thu 190.000đ. [Lượt nghiệm thu tại shop](./PRINT_02_MAY_IN.pdf) còn chờ thiết bị. Dừng ở PRINT-02.

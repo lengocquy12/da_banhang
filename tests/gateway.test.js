@@ -143,3 +143,48 @@ test('STOCK 18 • chặn giả shop, token cũ, xem công khai và phản hồi
   }
   assert.equal(calls,1);
 });
+
+test('PRINT • chỉ nhận lệnh từ quản lý đúng shop, thu hồi token và phản hồi muộn',async t=>{
+  let calls=0;
+  const gate=Promise.withResolvers(),read=Promise.withResolvers();
+  const {socket,start}=await setup(t,{
+    async managedRooms(){return [];},
+    async slip(ctx,customer,v,shipping,bill){
+      calls++;
+      assert.equal(ctx.channel,'shop');
+      assert.equal(shipping,false);
+      assert.equal(bill,true);
+      return {version:v};
+    },
+    printing:{
+      start(){},stop(){},
+      async request(ctx,r,valid){
+        calls++;
+        assert.equal(ctx.channel,'shop');
+        assert.equal(r.op,'printers');
+        read.resolve();
+        await gate.promise;
+        assert.equal(valid(),false);
+        return {devices:['không trả về']};
+      }
+    }
+  });
+  const ask=r=>socket.timeout(6000).emitWithAck('manager:request',r);
+  const {token}=await ask({op:'access'});
+  const bill={op:'bill',roomId:'101',customer:'u:1',version:1,token};
+  assert.deepEqual((await ask(bill)).result,{version:1});
+  for(const r of [{...bill,shipping:true},{...bill,channel:'other'},{...bill,action:{}},{...bill,token:'old'},
+    {op:'printer',token,channel:'other'},{op:'reprint',token,roomId:'shop:101',customer:'u:11'},
+    {op:'printerTest',token:'stale'},{op:'printerSave',token,raw:'data'}]){
+    assert.equal((await ask(r)).ok,false);
+  }
+  const pending=ask({op:'printers',token});
+  await read.promise;
+  await start('view','other');
+  gate.resolve();
+  for(const reply of [await pending,await ask({op:'printerTest',token}),await ask(bill)]){
+    assert.equal(reply.ok,false);
+    assert.equal(reply.result,undefined);
+  }
+  assert.equal(calls,2);
+});

@@ -1,6 +1,6 @@
-# TikTok LIVE · Chốt đơn, cọc và quản lý kho theo SKU
+# TikTok LIVE · Chốt đơn, quản lý kho và in bill
 
-Dùng trên máy Windows chạy ứng dụng. Mở [STOCK-01 FIX-01 trên cổng 3006](http://127.0.0.1:3006/) để thử kho, chốt đơn và cọc bằng dữ liệu giả. Xem [báo cáo và cách chạy lại](docs/KIEM_THU_STOCK_01_FIX_01.md). Các trang chỉ lắng nghe tại `127.0.0.1`. Các liên kết cũ chỉ dùng được khi đã khởi động đúng bản tương ứng. Bảng dưới ghi các cổng mặc định.
+Mở [PRINT-02 trên cổng 3008](http://127.0.0.1:3008/) để thử tự in với đơn giả. Dòng **Mô phỏng · Chưa gửi máy in** xác nhận ứng dụng đang dùng máy giả lập. [Bản thử kho 3006](http://127.0.0.1:3006/) chạy riêng. Các trang chỉ lắng nghe tại `127.0.0.1`. Các liên kết cũ cần đúng bản đang chạy. Bảng dưới ghi các cổng mặc định.
 
 | Trang | Dùng khi nào | Dữ liệu |
 |---|---|---|
@@ -8,6 +8,16 @@ Dùng trên máy Windows chạy ứng dụng. Mở [STOCK-01 FIX-01 trên cổng
 | [Thực hành](http://127.0.0.1:3001/?phien=101) | Học chốt đơn khi chưa phát LIVE. Có nhãn **THỰC HÀNH · Dữ liệu giả**. | `da_banhang_test.shop_practice`, chỉ dùng khách và tin giả. |
 
 Chủ shop đã thấy bình luận trong một LIVE công khai. Ảnh bàn giao chưa cho biết tỷ lệ thiếu, trùng hoặc độ ổn định lâu dài. [Bằng chứng kiểm thử và giới hạn](docs/KIEM_THU_ORDER_01.md).
+
+## PRINT-02 · Một bill cho cả đơn
+
+1. Mở **Quản lý đơn → Cài đặt → Máy in bill**. Nếu chưa bật, chọn máy mô phỏng và khổ 58 hoặc 80 mm. Bấm **In thử**, kiểm tra chữ và hai mép, đánh dấu đã kiểm tra, bật **Tự in khi xác nhận** rồi **Lưu cài đặt**. Cấu hình lưu theo máy chủ, shop và môi trường.
+2. Mở đơn nháp mẫu hoặc bấm **Thử xác nhận và cọc** để tạo phiên khác. Lưu liên hệ giả nếu thiếu. Khi tự in đã bật, chỉ bấm **Xác nhận đơn**. Trong **Lịch sử in**, kiểm tra một bill 3 món, đã nhận 0đ, còn thu 240.000đ. Tải lại trang và ghi cọc 50.000đ. Bản tự in giữ nguyên số tiền lúc xác nhận.
+3. Cần thêm bản mới thì chọn **In lại**, ghi lý do và xác nhận đã kiểm tra bản trước. Bill mang chữ **BẢN IN LẠI**, đã nhận ròng 50.000đ, còn thu 190.000đ. Để dừng các lệnh chưa gửi, chọn **Tạm dừng tự in** trong **Máy in bill**.
+
+**Chốt và in** mở luồng xử lý đơn, không in từ nháp. **Xem bill → In bill** dành cho in thủ công hoặc lưu PDF 58 mm, 80 mm, A5, A4. Phiếu soạn hàng nội bộ vẫn ở **Xem trước**. Ứng dụng chỉ mở hộp thoại in khi người dùng chọn in thủ công. Nếu chưa thiết lập máy hoặc máy lỗi, vẫn bán được. Khi mất phản hồi, tra cứu đơn và lịch sử trước khi in lại.
+
+Xem [mẫu 58 mm](docs/Mau_bill_PRINT_02/auto-58.png), [mẫu 80 mm sau cọc](docs/Mau_bill_PRINT_02/reprint-80.png), [hướng dẫn máy Windows](docs/PRINT_02_MAY_IN.md) và [kết quả kiểm thử](docs/KIEM_THU_PRINT_02.md). **Chưa kiểm chứng máy thật.** Không bật tự in cho cùng giao dịch trong cả FLive và ứng dụng này.
 
 ## STOCK-01 FIX-01 · Những điểm cần kiểm tra
 
@@ -184,30 +194,35 @@ notepad.exe .env
 - `PGUSER=shop_app` và `PGPASSWORD` dùng cho ứng dụng, kiểm tra và test. `PGDATABASE=da_banhang` dành cho đơn của shop. `PGTESTDATABASE=da_banhang_test` phải khác đích thật. Bộ test PostgreSQL dùng schema `shop_tests` và tên kênh ngẫu nhiên, tách khỏi `shop_practice`. Không có bước dọn DB.
 - Để bật bán hàng, đặt `SHOP_TIKTOK_ID` thành username của chính shop. Nên điền `SHOP_OWNER_ID` nếu có ID số ổn định của chủ kênh. Khi đã cấu hình, thiếu hoặc sai ID chủ kênh sẽ chặn bán. Để trống `SHOP_TIKTOK_ID` nếu máy chỉ dùng xem thử. Khởi động lại web sau khi sửa.
 
-### Nâng an toàn từ 001, 002 hoặc 003 lên 004
+### Chuẩn bị PostgreSQL cho PRINT-02 · Migration 005
 
-FIX-01 giữ migration 004, dùng riêng `da_banhang_stockfix01_test`. DB thực hành STOCK-01 cũ `da_banhang_stock01_test` giữ 004, `da_banhang_test` giữ 003, DB bán `da_banhang.shop_live` giữ 001. Các lệnh sau dùng riêng cửa sổ PowerShell thử và không sửa `.env`. **Không chạy setup mặc định khi đang bán** vì lệnh không chọn đích sẽ xử lý cả ba schema. Chỉ chuyển máy chủ bán sang bản này sau khi `shop_live` đạt migration 004. Chỉ cần Node 24 và tài khoản ứng dụng để kiểm tra. Vai trò PGADMIN chỉ dùng cho setup.
+Bản hiện tại yêu cầu 005. Bản thử PRINT-02 dùng riêng `da_banhang_print02_test`. Giữ nguyên các DB thực hành cũ và DB bán. Chạy trong một cửa sổ PowerShell có Node 24. Biến dưới đây chỉ áp dụng cho cửa sổ này, không sửa `.env`. **Không chạy setup mặc định** vì lệnh không chọn đích sẽ xử lý cả ba schema. Chỉ bước setup dùng tài khoản quản trị.
 
 ```powershell
-$env:PGTESTDATABASE = 'da_banhang_stockfix01_test'
+$env:PGTESTDATABASE = 'da_banhang_print02_test'
+npm.cmd run printer:build
+npm.cmd run printer:doctor
 npm.cmd run db:setup -- --test --practice
 npm.cmd run db:setup -- --test --practice
 npm.cmd run db:check -- --test --practice
 if ($LASTEXITCODE -ne 0) { throw 'Dừng vì DB thử chưa sẵn sàng' }
-node --test tests/stock-fix01.test.js
-node --test tests/order-fix04.test.js
+npm.cmd run printer:samples
 npm.cmd test
 npm.cmd run test:pg
+$env:PRACTICE_PORT = '3008'
+npm.cmd run practice
 ```
 
-Để chạy lại FIX-01 khi cổng 3006 đã trống, giữ `PGTESTDATABASE` như trên, chọn Node 24 trong PowerShell, đặt `$env:PRACTICE_PORT = '3006'` rồi chạy `npm.cmd run practice`. Giữ nguyên các tiến trình đang phục vụ LIVE. Chỉ khởi động lại bản bán hàng sau LIVE và sau khi làm theo hướng dẫn nâng cấp bên dưới.
+Nếu 3008 đã mở thì dùng trang đang chạy. Lệnh `printer:build` tạo bộ gửi và tiện ích chẩn đoán trong `.runtime/print/` bằng .NET Framework 4.x. `printer:doctor` chỉ đọc. `printer:samples` dùng đơn trong RAM để tạo lại 6 ảnh. Mô phỏng trên web không cần máy in hay helper. Chỉ dùng `--test-printer` tại máy có thiết bị theo [hướng dẫn](docs/PRINT_02_MAY_IN.md). Không mở PostgreSQL hoặc máy in ra Internet.
 
-**Khi hết LIVE và sẵn sàng chuyển bản bán**
+**Chỉ khi shop chủ động chuyển bản bán sau nghiệm thu, ngoài phạm vi lần bàn giao này**
 
 1. Dừng ghi sau khi kết thúc LIVE và đóng đúng tiến trình web bán cũ. Giữ PostgreSQL chạy. Ghi lại phiên bản mã nguồn cũ và số nháp, dòng, SKU, lịch sử, tổng giá trị đang hiệu lực. Trong DBeaver, kiểm tra đúng kết nối local và database theo `PGDATABASE`.
 2. Sao lưu database dự án bằng chức năng Backup của DBeaver với PostgreSQL dạng Custom hoặc `pg_dump -Fc`. Lưu ngoài repo ở thư mục được giới hạn quyền, bảo vệ cả cấu hình cục bộ. Kiểm tra danh sách bằng `pg_restore --list`. Xác minh khả năng phục hồi trong môi trường sao lưu riêng của shop. Giữ dữ liệu bán thật ngoài hệ thống thử.
-3. Trong thư mục dự án, chạy riêng `npm.cmd run db:setup -- --live`, tiếp theo `npm.cmd run db:check -- --live`. Đối chiếu đúng schema, vai trò ứng dụng, migration 004 và các số liệu trước/sau. Khi khớp, chạy `.\start-live.cmd` và tải lại trang bán.
+3. Trong thư mục dự án, chạy riêng `npm.cmd run db:setup -- --live`, tiếp theo `npm.cmd run db:check -- --live`. Đối chiếu đúng schema, vai trò ứng dụng, migration 005 và các số liệu trước/sau. Khi khớp, chạy `.\start-live.cmd` và tải lại trang bán.
 4. Nếu migration lỗi, giao dịch của schema đó được rollback. Kiểm tra phiên bản thực trước khi mở lại bằng mã cũ. Nếu đã nâng và phát hiện lỗi, dừng ghi, sao lưu tiếp bản hiện tại. Phục hồi bản Custom vào một database phục hồi riêng thuộc dự án, giữ nguyên bản gốc, xác minh quyền, đối chiếu mọi thay đổi sau thời điểm sao lưu, nhất là thu và hoàn. Chỉ chuyển cấu hình và mã nguồn sang bản đã đối chiếu. Không hạ phiên bản bằng cách xóa bảng hoặc ghi đè DB đang dùng.
+
+[Migration 005](migrations/005_print.sql) thêm cài đặt máy in và lịch sử lệnh. Nâng cấp không bật in, không in bù đơn cũ. Cần chọn máy, in thử và xác minh riêng trong môi trường bán.
 
 [Migration 004](migrations/004_stock.sql) thêm kho, kiểm tra liên kết đơn và quyền ứng dụng. Nâng cấp chưa tự bật kho. Sau khi đối chiếu số liệu bán, mở **Kho hàng** trước khi kết nối LIVE để kiểm kê đầu kỳ. Tránh chạy đồng thời bản cũ và mới trên cùng schema.
 

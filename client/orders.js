@@ -411,7 +411,13 @@ export function orderPanel(socket,manage) {
     const back = button('Tất cả đơn',() => listOrders());
     if (locked) footer(back,button('Quản lý đơn',()=>manage(scope.split(':').at(-1),customer),'small accent'));
     else if (ended) footer(back);
-    else footer(back,button('+ Thêm món',() => compose(null,order),'small accent'));
+    else {
+      footer(back,button('+ Thêm món',() => compose(null,order),'small accent'));
+      const session=scope;
+      if (order.total>0 && token) actions.append(button('Chốt và in',()=>{
+        if(token && !busy && session===scope && selected===order) manage(session.split(':').at(-1),customer);
+      },'small quick-bill'));
+    }
   }
 
   function editLine(order,line,attach = false) {
