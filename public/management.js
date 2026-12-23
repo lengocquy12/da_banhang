@@ -307,5 +307,9 @@ export function management(socket,eligible) {
     if(dialog.open) warn('Mất kết nối. Đang giữ nội dung chưa lưu và chờ nối lại.');
   });
   window.addEventListener('pagehide',clear);
-  return {open,clear};
+  return {open,clear,printer(){
+    if(!token)return;
+    if(!dialog.open)dialog.showModal();
+    render('printer');
+  }};
 }

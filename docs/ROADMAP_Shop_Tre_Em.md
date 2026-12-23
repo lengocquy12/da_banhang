@@ -1,12 +1,16 @@
 # Lộ trình phát triển hệ thống bán hàng và quản lý shop trẻ em
 
-**Mốc hiện tại • PRINT-02 FIX-01 · Đồng bộ máy in giữa các tab · Chờ kiểm chứng máy thật**
+**Mốc hiện tại · FIN-01, WEB-01, PAY-01 và REPORT-01 · Đã tích hợp trong bản thực hành, chờ kiểm chứng thực tế**
+
+Mở [quản lý shop](http://127.0.0.1:3012/?phien=1798010252214354#report) và [cửa hàng](http://127.0.0.1:3013/shop/?trial=1798010252214354). Thử chốt nháp Zalo, đặt giỏ web hoặc đối soát COD của đơn web đã giao. [Bài sáu bước](http://127.0.0.1:3012/?phien=1798010251774200#demo) lưu riêng. Xem [cách chạy](../README.md#giai-đoạn-3--bản-thực-hành-chung), [kết quả, ảnh và cách thử một phiên](./KIEM_THU_GIAI_DOAN_3.md) và [việc còn lại](./TON_DONG_GIAI_DOAN_3.md). PostgreSQL riêng chỉ có dữ liệu giả. Chưa chuyển bản bán hoặc mở dịch vụ công khai.
+
+**Bản kiểm tra của các mốc trước**
 
 Mở [phiên thực hành FIX-01](http://127.0.0.1:3010/?phien=1798000696588366) ở hai tab trên cổng 3010. Tại A chọn **Quản lý đơn → DH000003**. Tại B mở **Máy in bill** để đổi chế độ. Kiểm tra trạng thái tại A trong lúc nhập liên hệ. Nếu đã dùng nháp này, chọn **Thử xác nhận và cọc** và mở cùng đường dẫn mới ở tab còn lại. [Cách thử](../README.md#print-02--một-bill-cho-cả-đơn) · [Hồ sơ PRINT-02](./KIEM_THU_PRINT_02.md) · [Hướng dẫn máy tại shop](./PRINT_02_MAY_IN.md).
 
-Giữ LIVE-01, bốn cách chốt của [ORDER-01](./Prompt_TikTok_ORDER_01.md), [ORDER-02](./Prompt_TikTok_ORDER_02.md) và [FIX-04](./KIEM_THU_ORDER_FIX_04.md). Mở [kiểm kê mẫu trên 3006](http://127.0.0.1:3006/?phien=1797988972828561) để thử kho. Xem [hướng dẫn nhanh](../README.md), [kết quả FIX-01](./KIEM_THU_STOCK_01_FIX_01.md) và [20 tình huống gốc](./KIEM_THU_STOCK_01.md). Bản bán chưa chuyển sang 004. Dừng trước tích hợp FIN và WEB.
+Giữ LIVE-01, bốn cách chốt của [ORDER-01](./Prompt_TikTok_ORDER_01.md), [ORDER-02](./Prompt_TikTok_ORDER_02.md) và [FIX-04](./KIEM_THU_ORDER_FIX_04.md). Mở [kiểm kê mẫu trên 3006](http://127.0.0.1:3006/?phien=1797988972828561) để thử kho. Xem [hướng dẫn nhanh](../README.md), [kết quả FIX-01](./KIEM_THU_STOCK_01_FIX_01.md) và [20 tình huống gốc](./KIEM_THU_STOCK_01.md). Lần thử này giữ nguyên dữ liệu và phiên bản DB bán.
 
-Theo [phân công song song](./Phan_cong_song_song_STOCK_FIN_WEB.md), bộ tính tài chính và [giao diện cửa hàng](http://127.0.0.1:3011/) chỉ dùng dữ liệu mẫu tại hai worktree độc lập. Chưa kết nối cơ sở dữ liệu, ghép nhánh, mở bán hoặc nghiệm thu FIN-01 và WEB-01.
+Hai bản thử theo [phân công song song](./Phan_cong_song_song_STOCK_FIN_WEB.md) được giữ ở nhánh riêng. Nhánh `integration/shop-phase-3` dùng lại bộ tính tài chính và giao diện cửa hàng, nối với đơn, kho, in và sổ cùng shop theo [prompt tích hợp](./Prompt_TikTok_FIN_01_WEB_PAY_REPORT.md).
 
 Shop bán quần áo và phụ kiện trẻ em qua TikTok LIVE không gắn giỏ hàng và qua Zalo. Chủ shop muốn kiểm tra khả năng đọc bình luận trước, sau đó chốt đơn, bán trên website và theo dõi 10.000.000 đồng vốn ban đầu qua nhiều vòng nhập bán.
 
@@ -31,10 +35,10 @@ Mỗi mã tương ứng với một phần có thể giao và nghiệm thu độ
 | 2 | ORDER-02 | Xác nhận đơn, theo dõi cọc, hoàn và in phiếu | ORDER-01 | Chờ nghiệm thu FIX-04 · Cọc và thêm nhóm |
 | 3 | STOCK-01 | Kiểm kê đầu kỳ, nhập hàng và quản lý kho theo size, màu | ORDER-02 | FIX-01 đạt 6/6 trên mỗi môi trường, hồi quy 20/20 · Chờ chủ shop nghiệm thu |
 | 2–3 | PRINT-02 gồm PRINT-01 | Tự in một bill, xem và in lại, đồng bộ cấu hình giữa các tab cùng shop | ORDER-02, đối chiếu STOCK-01 nếu kho đã bật | FIX-01 · Chờ kiểm chứng thực tế trên máy in của shop |
-| 3 | FIN-01 | Theo dõi vốn, thu chi, công nợ và ngân sách | STOCK-01 | Chưa tích hợp · B kiểm soát F1, F2, bộ mẫu đạt 46/46 |
-| 3 | WEB-01 | Khách tự đặt hàng trên web, shop tạo đơn Zalo | STOCK-01, FIN-01 | Chưa tích hợp · C có giao diện mẫu độc lập |
-| 3 | PAY-01 | Thanh toán trực tuyến, quản lý COD và đối soát | WEB-01, FIN-01 | Chưa triển khai |
-| 3 | REPORT-01 | Xem lợi nhuận và dòng tiền theo kênh, phiên LIVE | PAY-01 | Chưa triển khai |
+| 3 | FIN-01 | Theo dõi vốn, thu chi, công nợ và ngân sách | STOCK-01 | Chờ kiểm chứng thực tế · Có sổ, công nợ, kiểm kê và kế hoạch 5 quỹ |
+| 3 | WEB-01 | Khách tự đặt hàng trên web, shop tạo đơn Zalo | STOCK-01, FIN-01 | Chờ kiểm chứng thực tế · Web và nhập Zalo dùng chung kho, đơn và bill |
+| 3 | PAY-01 | Thanh toán trực tuyến, quản lý COD và đối soát | WEB-01, FIN-01 | Chờ kiểm chứng thực tế · COD và chuyển khoản thủ công, QR và webhook mô phỏng |
+| 3 | REPORT-01 | Xem lợi nhuận và dòng tiền theo kênh, phiên LIVE | PAY-01 | Chờ kiểm chứng thực tế · Đối chiếu báo cáo với sổ và chứng từ theo nguồn, kỳ và phiên |
 
 Dùng các trạng thái **Chưa triển khai**, **Đang làm**, **Chờ kiểm chứng thực tế**, **Bị chặn** hoặc **Đã nghiệm thu**. Nếu đã chạy test cục bộ nhưng thiếu phiên LIVE thật, ghi **Chờ kiểm chứng thực tế** và giữ nguyên kết quả đã đạt.
 
@@ -113,7 +117,7 @@ Thực hiện trực tiếp [PRINT-02](./Prompt_TikTok_PRINT_02_FLIVE.md), tích
 - [x] Bill theo phiên bản, không có liên hệ hay dữ liệu nội bộ. Giữ phiếu soạn hàng riêng. Cho xem bill, in thủ công hoặc lưu PDF 58/80 mm, A5 và A4. **In lại** cần lý do, hiển thị số tiền mới và nhãn riêng.
 - [x] Đã kiểm tra hai khổ cuộn, thiết bị giả lập, kiểm soát lệnh treo và ảnh từ bộ dàn trang Windows. Một đơn 3 món còn thu 240.000đ khi xác nhận và 190.000đ khi in lại sau cọc.
 - [x] [FIX-01](./TikTok_PRINT_02_FIX_01.zip) đồng bộ bật và tạm dừng trong cùng shop. Giữ thông tin đang nhập, đọc lại cấu hình khi chốt kể cả khi lỡ thông báo. Xác nhận vẫn căn cứ cấu hình ở giao dịch máy chủ.
-- [ ] Tại shop, thực hiện [một lượt nghiệm thu trên giấy](./PRINT_02_MAY_IN.md) với đúng máy. Chưa chuyển hệ thống bán sang 005, chưa tích hợp FIN hoặc WEB.
+- [ ] Tại shop, thực hiện [một lượt nghiệm thu trên giấy](./PRINT_02_MAY_IN.md) với đúng máy. Chưa nâng cấp hệ thống bán trong đợt thực hành này.
 
 ## 5. Giai đoạn 3 — Kho, tài chính và website bán hàng
 
@@ -152,7 +156,7 @@ Nếu thiếu lịch sử rút vốn, góp vốn hoặc giá nhập, hiển th�
 
 Tạo quỹ nhập hàng, vận hành, marketing, dự phòng và thu nhập cá nhân. Cho phép chủ shop đặt tỷ lệ. Ví dụ tham khảo cho phần lợi nhuận đã thu được và có thể phân bổ là 50% tái đầu tư, 20% dự phòng, 10% marketing, 20% thu nhập cá nhân. Chỉ áp dụng sau khi chủ shop cấu hình, tổng tỷ lệ phải bằng 100%. Phân bổ nội bộ không làm phát sinh chi phí hoặc chuyển khoản ngân hàng. Không dùng cùng một khoản tiền để vừa đề xuất nhập hàng vừa đề xuất rút.
 
-**Nghiệm thu bằng bộ số liệu độc lập, chỉ dùng trong test**
+**Kiểm tra kỹ thuật với dữ liệu giả trong bản thực hành**
 
 | Bước | Tiền thực có | Hàng theo giá vốn | COD phải thu | Tài sản ròng |
 |---|---:|---:|---:|---:|
@@ -160,21 +164,23 @@ Tạo quỹ nhập hàng, vận hành, marketing, dự phòng và thu nhập cá
 | Mua 100 bộ giá 60.000đ, trả ngay | 4.000.000 | 6.000.000 | 0 | 10.000.000 |
 | Giao thành công 2 bộ giá 120.000đ mỗi bộ, chưa thu COD | 4.000.000 | 5.880.000 | 240.000 | 10.120.000 |
 | Hãng chuyển 220.000đ và trừ phí 20.000đ ghi nhận lần đầu | 4.220.000 | 5.880.000 | 0 | 10.100.000 |
+| Nhận lại đợt đối soát | 4.220.000 | 5.880.000 | 0 | 10.100.000 |
+| Chủ rút 20.000đ | 4.200.000 | 5.880.000 | 0 | 10.080.000 |
 
-- [ ] Lãi cuối ví dụ là 100.000đ. Nhận lại cùng bản đối soát không làm thay đổi bất kỳ số dư nào.
-- [ ] Nếu chủ shop rút 20.000đ sau bước cuối, tài sản ròng còn 10.080.000đ, lãi tích lũy vẫn là 100.000đ.
-- [ ] Kiểm tra trường hợp có tiền cọc, COD chưa về, thiếu lịch sử vốn và ngân sách âm. Không tự động coi toàn bộ số dư ngân hàng là tiền được rút.
+- [x] Lãi cuối ví dụ là 100.000đ. Nhận lại cùng bản đối soát không làm thay đổi bất kỳ số dư nào.
+- [x] Nếu chủ shop rút 20.000đ sau bước cuối, tài sản ròng còn 10.080.000đ, lãi tích lũy vẫn là 100.000đ.
+- [x] Kiểm tra trường hợp có tiền cọc, COD chưa về, thiếu lịch sử vốn và ngân sách âm. Không tự động coi toàn bộ số dư ngân hàng là tiền được rút.
 
 ### WEB-01 · Website bán hàng và đơn Zalo
 
-- Ưu tiên trải nghiệm điện thoại. Dùng Angular SSR cho trang bán hàng nếu phù hợp dự án. Có danh mục, ảnh, lọc theo size, cân nặng, bảng kích thước riêng từng mẫu, chọn màu, giỏ hàng, đặt không cần tài khoản và trang xác nhận.
+- Ưu tiên trải nghiệm điện thoại. Bản thực hành giữ giao diện ESM của nhánh WEB. Có danh mục, ảnh, lọc theo size, cân nặng, bảng kích thước riêng từng mẫu, chọn màu, giỏ hàng, đặt không cần tài khoản và trang xác nhận.
 - Dùng chung SKU, giá, kho và đơn với TikTok. Cho nhân viên tạo đơn nhanh từ Zalo và chia sẻ đường dẫn sản phẩm hoặc giỏ hàng. Ghi nguồn đơn rõ ràng. Tích hợp Zalo OA hoặc TikTok Shop chỉ khi có nhu cầu và quyền tương ứng.
 - Bảo vệ trang quản trị, phân quyền xem giá vốn và sửa sổ quỹ. Tính lại giá và kiểm tra tồn tại server khi khách gửi đơn. Tách dữ liệu thử và dữ liệu thật.
 
-**Nghiệm thu**
+**Đã kiểm tra kỹ thuật trên dữ liệu giả**
 
-- [ ] Khách tạo đơn trên màn hình 375 px và không cần tài khoản. Cùng SKU chỉ còn một bộ thì website và đơn LIVE không thể cùng giữ thành công.
-- [ ] Nhấn đặt hàng hai lần không tạo hai đơn. Khách không xem được giá vốn, sổ quỹ hoặc dữ liệu đơn của người khác.
+- [x] Khách tạo đơn trên màn hình 375 px và không cần tài khoản. Cùng SKU chỉ còn một bộ thì website và đơn LIVE không thể cùng giữ thành công.
+- [x] Nhấn đặt hàng hai lần không tạo hai đơn. Khách không xem được giá vốn, sổ quỹ hoặc dữ liệu đơn của người khác.
 
 ### PAY-01 · Thanh toán và vận chuyển
 
@@ -182,10 +188,10 @@ Tạo quỹ nhập hàng, vận hành, marketing, dự phòng và thu nhập cá
 - Backend kiểm tra chữ ký webhook theo tài liệu nhà cung cấp, mã đơn, số tiền và định danh giao dịch. Xử lý lặp an toàn. Trang quay về sau thanh toán chỉ hiển thị trạng thái do backend xác minh.
 - Ghi nhận từng vận đơn, giao thất bại, hàng hoàn, phí và tiền thực nhận. Đối soát theo đợt, chỉ ra khoản thiếu, thừa và chưa khớp. Cho phép đối soát thủ công khi chưa có API vận chuyển.
 
-**Nghiệm thu**
+**Đã kiểm tra kỹ thuật trên dữ liệu giả**
 
-- [ ] Webhook trùng chỉ ghi tiền một lần. Sai chữ ký hoặc sai số tiền không được tự đánh dấu đã trả đủ.
-- [ ] Đơn đã cọc chỉ thu phần còn thiếu. Giao thất bại, trả hàng và hoàn tiền cập nhật đúng kho, nghĩa vụ với khách và sổ quỹ.
+- [x] Webhook trùng chỉ ghi tiền một lần. Sai chữ ký hoặc sai số tiền không được tự đánh dấu đã trả đủ.
+- [x] Đơn đã cọc chỉ thu phần còn thiếu. Giao thất bại, trả hàng và hoàn tiền cập nhật đúng kho, nghĩa vụ với khách và sổ quỹ.
 
 ### REPORT-01 · Báo cáo điều hành
 
@@ -193,10 +199,10 @@ Tạo quỹ nhập hàng, vận hành, marketing, dự phòng và thu nhập cá
 - Lọc theo ngày, tuần, tháng, kênh và phiên LIVE. Phân biệt doanh số dự kiến của đơn đã chốt, doanh thu đã ghi nhận, tiền thực thu và lãi sau chi phí. Hiển thị hàng bán chậm theo SKU, giá vốn nằm trong kho và COD chờ đối soát.
 - Tính tiền bằng kiểu số chính xác, quy định làm tròn VND, đối chiếu theo giờ Việt Nam. Ghi rõ chi phí chung chưa phân bổ khi so sánh giữa các kênh.
 
-**Nghiệm thu**
+**Đã kiểm tra kỹ thuật trên dữ liệu giả**
 
-- [ ] Truy ngược được số trên dashboard về đơn, phiếu kho, giao dịch gốc. Bộ test FIN-01 cho cùng kết quả trên dashboard và sổ quỹ.
-- [ ] Tổng hợp TikTok, Zalo và website không tính trùng một đơn. Có thể giải thích vì sao shop có lãi trong khi tiền mặt giảm.
+- [x] Truy ngược được số trên dashboard về đơn, phiếu kho, giao dịch gốc. Bộ test FIN-01 cho cùng kết quả trên dashboard và sổ quỹ.
+- [x] Tổng hợp TikTok, Zalo và website không tính trùng một đơn. Có thể giải thích vì sao shop có lãi trong khi tiền mặt giảm.
 
 ## 6. Sau khi hệ thống cốt lõi ổn định
 
@@ -304,3 +310,14 @@ Cập nhật hàng tương ứng trong bảng tiến độ và thêm một mục
 - Tái hiện cả ba lỗi trên mã gốc. Sau vá, 3/3 ca tập trung đạt. `npm.cmd test` đạt **194/194** sau một lần chạy lại do ca FIX-03 chờ ô Bán hàng quá 5.500 ms. `npm.cmd run test:pg` đạt **125/125**. Không bỏ qua ca nào. Windows build thành công, 5/5 kiểm thử mô phỏng đạt. Chrome với PostgreSQL bổ sung đạt 5/5, gồm phản hồi về sai thứ tự. Đã kiểm tra phạm vi thông báo bằng bốn kết nối ở hai shop giả. [Chi tiết kiểm thử](./KIEM_THU_PRINT_02.md#kiểm-thử-print-02-fix-01).
 - Dùng Node 24.24.0 và PostgreSQL 17.9. Biến `PGTESTDATABASE` của tiến trình trỏ đến `da_banhang_print02_test`, hai schema thử đạt 005. Không thêm migration, không thay đổi `.env`, không truy cập DB bán. Chạy `npm.cmd run practice` với `PRACTICE_PORT=3010`. Giữ nguyên các tiến trình 3006 và 3008.
 - [Phiên thực hành trên cổng 3010](http://127.0.0.1:3010/?phien=1798000696588366) có nháp DH000003 đã lưu liên hệ giả. Khi chuẩn bị, máy mô phỏng 80 mm đang tạm dừng. Mở hai tab trên cùng cổng. Chưa thử thiết bị vật lý, chưa triển khai bản bán hoặc đẩy Git. Còn [nghiệm thu một đơn giả trên giấy tại shop](./PRINT_02_MAY_IN.md).
+
+### 23/12/2026 · FIN-01, WEB-01, PAY-01 và REPORT-01 · Chờ kiểm chứng thực tế
+
+- **Tích hợp.** Tạo `integration/shop-phase-3` từ `102173f`. Dùng lại bộ tính FIN `8a3f253` và giao diện WEB `b8d4028`. Ba nhóm phát triển song song, ghép vào [ứng dụng quản lý](../public/desk/) chung. Các bản nguồn và máy chủ cũ được giữ riêng. Xem [quy ước](./PHASE_3_CONTRACTS.md) và [hồ sơ kiểm thử, ảnh, hướng dẫn thử một phiên](./KIEM_THU_GIAI_DOAN_3.md).
+- **FIN-01.** [Sổ vốn](../lib/finance/README.md) hỗ trợ kiểm kê đầu kỳ một lần, tham chiếu đã tính, tiền và nợ theo chứng từ, điều chỉnh, trả hàng theo dòng, dự toán và trần chi chung cho nhập và rút. Bài 10 triệu khớp 6/6 bước. Cuối bài còn 4.200.000đ tiền và 5.880.000đ hàng. Tài sản ròng 10.080.000đ, lãi tích lũy 100.000đ.
+- **WEB-01.** [Cửa hàng](../storefront-preview/README.md) và đơn Zalo dùng chung danh mục, tồn, quản lý đơn và máy in với LIVE. Khách gửi yêu cầu chưa giữ hoặc in. Khi web và LIVE tranh SKU cuối qua hai kết nối, chỉ một đơn giữ thành công. Nhân viên bị giới hạn theo shop đã cấp. Cổng khách tách riêng.
+- **PAY-01.** [Thanh toán](../lib/pay/README.md) có vận đơn, đối soát COD nhiều đợt, phí và tiền ròng, hoàn theo chứng từ, chuyển khoản, QR thử và xử lý khoản lệch. Kiểm chữ ký với SDK payOS cục bộ. Đã xử lý trường hợp mã bàn giao khác mã hãng và một phiếu giao thất bại gồm nhiều dòng. Không ghi trùng đợt COD khi gửi lại.
+- **REPORT-01.** [Tổng quan](../lib/report/service.js) đọc cùng sổ FIN. Có lọc ngày, tuần, tháng, khoảng tùy chọn, nguồn, phiên và tra chứng từ. Đối chiếu sau mở lại kết nối PostgreSQL và xác minh trên Chrome 375, 1366 px.
+- **Vận hành.** Node 24.24.0, PostgreSQL 17.9, `da_banhang_phase3_test` với `shop_tests` và `shop_practice`. Setup hai lượt, kiểm tra migration 009 và quyền ứng dụng. Chạy `npm.cmd run practice:shop`, mở [shop quản lý 3012](http://127.0.0.1:3012/?phien=1798010252214354#report), [cửa hàng 3013](http://127.0.0.1:3013/shop/?trial=1798010252214354) và [bài sáu bước riêng](http://127.0.0.1:3012/?phien=1798010251774200#demo).
+- **Kết quả kỹ thuật.** `npm.cmd test` đạt **290/290**. Sau khi thêm ca khách đặt ở 375 px và chủ chốt ở 1366 px trên PostgreSQL, `npm.cmd run test:pg` đạt **209/209**. Cả hai không bỏ qua ca nào. Hai bộ có phần trùng nhau. Nâng từ 005 có đơn và cọc giữ nguyên dữ liệu, không phát sinh bill hoặc bút toán cũ.
+- **Chờ chủ shop kiểm tra.** Máy in, bình luận LIVE và QR trên hai cổng mới dùng mô phỏng. Cần kiểm chứng máy in, tài khoản payOS, webhook HTTPS, kênh bán, đối soát với hãng và quy trình phục hồi trước khi triển khai thật. [Danh sách tồn đọng](./TON_DONG_GIAI_DOAN_3.md). Không sửa `.env`, không tác động dữ liệu bán, chưa merge hoặc push.

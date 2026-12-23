@@ -1,0 +1,65 @@
+.py-pay {display:grid;grid-template-columns:minmax(0,1fr);gap:16px;min-width:0;color:#142f35;
+  text-align:left;font:14px/1.5 "Segoe UI",system-ui,sans-serif;container:payments/inline-size;
+  --py-line:#dfeae9;--py-muted:#547178;--py-teal:#087566}
+.py-pay * {box-sizing:border-box;min-width:0}
+.py-pay :is(h2,h3,p,form,label,button,input,select,hr) {margin:0;font:inherit;letter-spacing:normal}
+.py-pay h2 {font-size:17px;font-weight:650;line-height:1.35}
+.py-pay h3 {font-size:15px;font-weight:650}
+.py-pay p {font-size:13px;color:var(--py-muted)}
+.py-pay hr {border:none;border-top:1px solid var(--py-line)}
+.py-pay button,.py-pay a {display:inline-flex;align-items:center;justify-content:center;gap:7px;width:fit-content;
+  border:0;cursor:pointer;padding:6px 8px;color:var(--py-teal);font-weight:600;font-size:14px;
+  background:transparent;line-height:1.45;white-space:normal;min-height:34px;border-radius:9px;overflow-wrap:anywhere}
+.py-pay button:hover,.py-pay a:hover {color:#045c4b;background:#e9f7f4}
+.py-pay button.py-primary {background:var(--py-teal);color:white;padding:10px 16px}
+.py-pay button.py-primary:hover {background:#08584d}
+.py-pay :is(button,input,select,a,summary):focus-visible {outline:3px solid #4fbdb2;outline-offset:2px}
+.py-pay label {display:flex;flex-direction:column;gap:6px;color:#33575c;font-size:13px;font-weight:550}
+.py-pay :is(input,select) {border:1px solid #c9dedd;border-radius:9px;background:#fff;min-height:42px;padding:8px 11px;width:100%;
+  color:#142f35;font-size:14px;font-weight:450}
+.py-pay label.py-check {flex-direction:row;align-items:center;gap:10px}
+.py-pay input[type=checkbox] {width:18px;height:18px;min-height:18px;flex:none;accent-color:var(--py-teal)}
+.py-pay form,.py-pay .py-card,.py-fields,.py-grid,.py-result,.py-qr,.py-history {display:grid;gap:14px;align-content:start}
+.py-grid {grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);align-items:start}
+.py-fields {grid-template-columns:repeat(2,minmax(0,1fr))}
+.py-pay .py-card {background:white;border-radius:16px;border:1px solid var(--py-line);padding:22px;gap:17px;
+  box-shadow:0 3px 9px #164f4804;overflow-wrap:anywhere}
+.py-head,.py-line,.py-record {display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.py-head {font-size:14px;color:var(--py-muted)}
+.py-head b {color:#142f35}
+.py-pay nav {background:white;padding:6px;border:1px solid var(--py-line);border-radius:13px;display:flex;gap:4px;flex-wrap:wrap}
+.py-pay nav button {padding:9px 13px;color:var(--py-muted);white-space:normal}
+.py-pay nav .py-selected {background:#def3ed;color:#036455}
+.py-pay p[role=status],.py-pay .py-warn {background:#fff2db;color:#804714;padding:11px 14px;border-radius:9px;font-weight:550}
+.py-pay p[role=status]:empty,.py-pay .py-result:empty {display:none}
+.py-pay .py-order {padding-bottom:16px;border-bottom:1px solid var(--py-line)}
+.py-line span {color:var(--py-muted)}
+.py-remaining {padding:14px;border-radius:11px;background:#ebf8f4;color:#086857}
+.py-remaining strong {font-size:20px;font-variant-numeric:tabular-nums}
+.py-record,.py-history {border-top:1px solid var(--py-line);padding-top:12px}
+.py-history summary {cursor:pointer;color:var(--py-teal);font-weight:600}
+.py-history[open] summary {margin-bottom:10px}
+.py-wrap {max-height:330px;overflow:auto}
+.py-batch {display:grid;grid-template-columns:minmax(0,1.5fr) repeat(2,minmax(0,1fr));gap:16px;
+  align-items:center;border-top:1px solid var(--py-line);padding:12px 3px}
+.py-batch p {margin-left:28px}
+.py-pay .py-bank {padding:15px;border-radius:12px;background:#f5f9f9}
+.py-qr {border:1px solid var(--py-line);border-radius:12px;padding:16px}
+.py-qr img {display:block;max-width:100%;height:auto;justify-self:center}
+.py-pay .py-empty {min-height:150px;justify-items:center;align-content:center}
+.py-pay[aria-busy=true] {cursor:progress;opacity:.78}
+@container payments (max-width:755px) {
+  .py-grid {grid-template-columns:minmax(0,1fr)}
+  .py-pay nav button {font-size:13px;flex-grow:1;padding:8px}
+  .py-batch {grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+  .py-batch>div {grid-column:1/-1}
+}
+@container payments (max-width:500px) {
+  .py-pay .py-card {padding:16px;gap:14px}
+  .py-fields {grid-template-columns:minmax(0,1fr)}
+  .py-pay button.py-primary {width:100%}
+  .py-pay label {font-size:13px}
+  .py-pay :is(input,select) {font-size:16px}
+  .py-pay .py-order select {font-size:14px}
+  .py-pay nav {gap:2px}
+}

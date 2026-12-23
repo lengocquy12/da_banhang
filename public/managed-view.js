@@ -12,7 +12,9 @@ const title=(o)=>[customerNo(o.number),o.nickname||o.username||'Khách tạm'].j
 const status={draft:'Chờ xác nhận',confirmed:'Đã xác nhận',cancelled:'Đã hủy'};
 const stages={waiting:'Chưa chuẩn bị',packing:'Đang soạn',ready:'Sẵn sàng giao',stopped:'Dừng soạn'};
 const payment={unpaid:'Chưa thu',partial:'Đã cọc',paid:'Đã thu đủ',refund:'Cần hoàn',returned:'Đã hoàn'};
-const actions={contact:'Thông tin giao nhận',sync:'Cập nhật từ nháp',confirm:'Xác nhận đơn',cancel:'Hủy đơn',
+const origin=id=>id==='web'?'Website':id==='zalo'?'Zalo':'Phiên '+id;
+const actions={intake:'Chờ shop xác nhận',approve:'Duyệt trả hàng',codRefund:'Hoàn tiền COD',settle:'Đối soát COD',
+  contact:'Thông tin giao nhận',sync:'Cập nhật từ nháp',confirm:'Xác nhận đơn',cancel:'Hủy đơn',
   receive:'Nhận tiền',refund:'Hoàn tiền',stage:'Soạn hàng',edit:'Sửa hàng',add:'Thêm từ LIVE'};
 const contactNames={recipient:'Tên người nhận',phone:'Điện thoại',address:'Địa chỉ',note:'Ghi chú giao'};
 const muted=s=>node('small',s,'manage-muted');
@@ -39,7 +41,7 @@ export function overview(api,rooms,state) {
   state.roomId=room.roomId;
   const picker=node('select');
   picker.ariaLabel='Chọn phiên';
-  for (const r of rooms) option(picker,'Phiên '+r.roomId+' · '+localDate(r.createdAt)+' · '+r.totals.pending+' cần xử lý',r.roomId);
+  for (const r of rooms) option(picker,origin(r.roomId)+' · '+localDate(r.createdAt)+' · '+r.totals.pending+' cần xử lý',r.roomId);
   picker.value=room.roomId;
   picker.onchange=()=>api.list(picker.value);
   const t=room.totals;
@@ -85,7 +87,7 @@ export function header(o) {
   const state=o.history[0]?.answer.paymentState;
   const tags=block('manage-tags',chip(status[o.status],o.status));
   if (state && o.status!=='draft') tags.append(chip(payment[state],o.refund?'warn':''),chip(stages[o.stage]));
-  return block('order-intro',block('',muted((o.code||'Đơn nháp')+' · Phiên '+o.roomId),node('h3',title(o)),tags),
+  return block('order-intro',block('',muted((o.code||'Đơn nháp')+' · '+origin(o.roomId)),node('h3',title(o)),tags),
     block('manage-balance',muted('Tiền hàng '+money(o.total)+' · Đã nhận ròng '+money(o.net)),amountLabel(o)));
 }
 
@@ -138,11 +140,16 @@ export function detailView(api,o,source) {
   body.append(header(o));
   const items=block('manage-panel',block('manage-row',node('h3','Hàng đã chọn · '+o.items+' món')));
   if(o.status!=='cancelled' && !o.stale) items.firstChild.append(button('Sửa hàng',()=>api.page('edit')));
-  for (const line of o.lines) items.append(lineView(line),muted('“'+line.comment+'”'));
+  for (const line of o.lines) {
+    items.append(lineView(line));
+    if(line.comment)items.append(muted('“'+line.comment+'”'));
+  }
+  if(o.returned)items.append(muted('Đã duyệt trả '+money(o.returned)));
   if (!o.lines.length) items.append(muted('Đã bỏ toàn bộ dòng ở nháp.'));
   if (o.packingNote) items.append(node('p','Soạn hàng · '+o.packingNote));
   const receipts=block('manage-panel',node('h3','Thu và hoàn tiền'));
-  if(!o.payments.length) receipts.append(muted('Chưa có giao dịch.'));
+  if(o.settled)receipts.append(muted('Gốc COD sau hoàn '+money(o.settled)));
+  if(!o.payments.length&&!o.settled) receipts.append(muted('Chưa có giao dịch.'));
   for(const p of o.payments) {
     receipts.append(block('manage-event',node('strong',(p.direction==='in'?'Đã nhận ':'Đã hoàn ')+money(p.amount)),
       muted(localDate(p.occurredAt)+' · '+(p.method==='bank'?'Chuyển khoản':'Tiền mặt')+' · '+p.account),
@@ -172,8 +179,21 @@ export function detailView(api,o,source) {
     body.append(callout);
   }
   if (active) foot.append(button('Xem trước',()=>api.page('preview')));
-  if (o.due) foot.append(button('Ghi nhận tiền đã nhận',()=>api.page('receive'),'small accent'));
-  if (o.refund) foot.append(button('Ghi nhận hoàn tiền',()=>api.page('refund'),'small accent'));
+  const carrier=o.stock?.state==='shipped' && o.shipment?.amount>0;
+  if (o.due && !carrier) foot.append(button('Ghi nhận tiền đã nhận',()=>api.page('receive'),'small accent'));
+  if (o.refund && o.payments.some(p=>p.direction==='in' && p.remaining>0))
+    foot.append(button('Ghi nhận hoàn tiền',()=>api.page('refund'),'small accent'));
+  if(location.pathname==='/live' && o.id) {
+    const room=new URL(document.querySelector('.desk-return')?.href||location.href).searchParams.get('phien')||'101';
+    const go=(view,tab='')=>{
+      if(!api.dirty()||confirm('Bỏ phần liên hệ chưa lưu?'))
+        location.href='/?phien='+encodeURIComponent(room)+'#'+view+'?id='+o.id+'&orderId='+o.id+(tab?'&tab='+tab:'');
+    };
+    if (o.due && carrier) foot.append(button('Đối soát COD',()=>go('pay','cod'),'small accent'));
+    if (o.refund && o.settled) foot.append(button('Hoàn từ COD',()=>go('order'),'small accent'));
+    receipts.append(button('Trả hàng và chứng từ',()=>go('order')));
+    if(active)receipts.append(button('Vận đơn và thanh toán',()=>go('pay')));
+  }
   right.append(timeline(o));
   if(o.status!=='cancelled' && !o.stale) right.append(button('Hủy đơn',()=>api.page('cancel'),'small danger'));
   body.append(block('manage-columns',left,right));

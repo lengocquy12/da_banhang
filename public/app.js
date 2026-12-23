@@ -11,10 +11,27 @@ const input = $('#username');
 const submit = $('#submit');
 const diagnostics = $('#diagnostics');
 const room = new URLSearchParams(location.search).get('phien') || '101';
-const socket = io({ transports: ['websocket'], autoConnect: false, auth: { room } });
+const desk=location.pathname==='/live';
+const socket = io({ transports: ['websocket'], autoConnect: false, auth: {room,...(desk?{device:localStorage.getItem('shop.device')}:{} )} });
 const manager = management(socket,()=>!wantLive || training || activeMode==='sale');
 const orders = orderPanel(socket,manager.open);
 const archive = archivePanel(socket,manager.open);
+if(desk) {
+  const options=new URLSearchParams(location.search);
+  const back=document.createElement('a');
+  back.className='small desk-return';
+  back.href='/?phien='+encodeURIComponent(room)+'#orders';
+  back.textContent='← Quản lý shop';
+  $('.brand h1').replaceWith(back);
+  socket.once('manager:access',data=>{
+    if(!data.token)return;
+    if(data.deskRoom)back.href='/?phien='+encodeURIComponent(data.deskRoom)+'#orders';
+    if(options.get('show')==='stock')$('#stock-open')?.click();
+    if(options.get('show')==='orders')manager.open(options.get('scope'),options.get('customer'));
+    if(options.get('show')==='printer')manager.printer();
+  });
+  socket.on('connect_error',e=>{if(e.message==='Cần quyền chủ shop.')location.replace('/');});
+}
 track(socket);
 let training = false;
 let activeMode = 'view';

@@ -4,7 +4,7 @@ import { testDatabase } from './engine.js';
 import { postgresDatabase } from '../lib/orders/database.js';
 import { migrations, latest } from '../lib/orders/migrations.js';
 
-test('002 • nâng từ 001 có dữ liệu, lỗi giữa chừng rollback, chạy lại an toàn', async t => {
+test('009 • nâng 001 và 005 có đơn, cọc và lịch sử, lỗi giữa chừng rollback, chạy lại an toàn', async t => {
   const pg = process.env.ORDER_PG_TEST === '1';
   const db = pg ? postgresDatabase('test') : await testDatabase(false);
   t.after(() => db.close());
@@ -38,13 +38,25 @@ test('002 • nâng từ 001 có dữ liệu, lỗi giữa chừng rollback, ch�
     assert.equal((await rows('SELECT max(version) v FROM draft_migrations'))[0].v,1);
     assert.deepEqual(await counts(),before);
     await run(two.sql);
-    for (const m of migrations) await run(m.sql);
-    assert.equal(latest,'005');
-    assert.deepEqual(await rows('SELECT version FROM draft_migrations ORDER BY version'),[{version:1},{version:2},{version:3},{version:4},{version:5}]);
+    for (const m of migrations.slice(0,5)) await run(m.sql);
+    assert.equal((await rows('SELECT max(version) v FROM draft_migrations'))[0].v,5);
+    await run(`INSERT INTO managed_orders(channel,scope,customer,draft_version,version,status,stage)
+      VALUES('try','try:1','u',1,1,'confirmed','waiting');
+      INSERT INTO managed_journal(order_id,channel,version,request_id,fingerprint,op,fields,answer)
+      VALUES(1,'try',1,'abec7081-703f-4d6e-9cb5-697418dd2360','mẫu','confirm','{}','{}');
+      INSERT INTO managed_payments(channel,order_id,version,direction,amount,occurred_at,method,account,reference,reason)
+      VALUES('try',1,1,'in',50000,now(),'bank','Quỹ cũ','CU-01','')`);
+    await tx.query('SET CONSTRAINTS ALL IMMEDIATE');
+    for(let i=0;i<2;i++)for(const m of migrations.slice(5))await run(m.sql);
+    assert.equal(latest,'009');
+    assert.deepEqual(await rows('SELECT version FROM draft_migrations ORDER BY version'),[{version:1},{version:2},{version:3},{version:4},{version:5},{version:6},{version:7},{version:8},{version:9}]);
     await run(migrations.at(-1).sql);
     assert.deepEqual(await rows('SELECT id FROM print_jobs'),[]);
     assert.deepEqual(await counts(),before);
-    for (const name of ['managed_orders','managed_payments','managed_journal']) {
+    assert.deepEqual(await rows('SELECT source,status FROM managed_orders'),[{source:'tiktok_live',status:'confirmed'}]);
+    assert.deepEqual(await rows('SELECT amount::int,reference FROM managed_payments'),[{amount:50000,reference:'CU-01'}]);
+    assert.deepEqual(await rows('SELECT op FROM managed_journal'),[{op:'confirm'}]);
+    for (const name of ['finance_entries','pay_allocations','pay_settlements','shop_returns']) {
       assert.deepEqual(await rows('SELECT * FROM '+name),[]);
     }
   });

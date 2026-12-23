@@ -454,6 +454,9 @@ export function receiptForm(api,receipt) {
   const fee = cash('fee',d.fee ?? 0);
   const discount = cash('discount',d.discount ?? 0);
   const basis = pick('basis',bases,d.basis);
+  const account=pick('account',[['','Chưa xác định'],['cash','Tiền mặt'],['bank','Ngân hàng']],d.account);
+  const accountName=textField('accountName',d.accountName,80,'Tên quỹ hoặc tài khoản');
+  const inboundPaid=cash('inboundPaid',d.inboundPaid??0);
   const debt = debtFields(d);
   const sku = skuChoice(data.catalog);
   const list = box('st-stack');
@@ -506,7 +509,8 @@ export function receiptForm(api,receipt) {
       hint('Phân bổ giảm giá chung trước phí mua. Chọn số lượng nếu tổng trị giá bằng 0. Phí giao cho khách ghi riêng.')),
     review.panel,
     card(title('Đối chiếu với nhà cung cấp'),grid(...debt.controls),
-      hint('Để trống nếu chưa biết. Không cộng phí trả riêng cho đơn vị vận chuyển vào số phải trả. Phiếu nhập không tạo giao dịch tiền.'))
+      grid(field('Quỹ đã chi',account),field('Tên quỹ hoặc tài khoản',accountName),field('Phí mua đã trả riêng (đ)',inboundPaid)),
+      hint('Phí trả riêng nằm trong phí mua chung, không tính vào nợ nhà cung cấp. Khi ghi kho, sổ trừ tiền đã trả và phí trả riêng. Khoản chưa rõ sẽ cần đối chiếu.'))
   );
   api.watch(latest => {
     const other = latest.receipts.find(r => r.id === id);
@@ -518,6 +522,7 @@ export function receiptForm(api,receipt) {
     return {
       id,version,supplier:required(supplier),external:external.value.trim(),occurredAt:readTime(occurredAt),
       note:note.value.trim(),fee:readInt(fee,!final),discount:readInt(discount,!final),basis:basis.value,
+      account:account.value||null,accountName:accountName.value.trim(),inboundPaid:readInt(inboundPaid,!final),
       ...debt.read(),...review.read(),lines:[...selected.values()].map(item => item.read(final))
     };
   }
@@ -554,6 +559,8 @@ export function receiptSummary(api,d,result,receipt) {
       metrics([['Giảm chung',amount(d.discount)],['Phí mua',amount(d.fee)],['Giá trị nhập kho',amount(result.total),'focus']])),
     card(title('Phân bổ theo SKU'),...lines),
     card(title('Đối chiếu nhà cung cấp'),debtSummary(d),
+      hint((d.account==='bank'?'Ngân hàng':d.account==='cash'?'Tiền mặt':'Chưa chọn quỹ')+
+        ' '+(d.accountName||'')+' · Phí trả riêng '+amount(d.inboundPaid??0)),
       result.opening && hint((result.opening.kind==='late'?'Nợ đã ghi đầu kỳ · '+result.opening.source:'Đã xác minh lô khác')+
         ' · '+result.opening.reason))
   );

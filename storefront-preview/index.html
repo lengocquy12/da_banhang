@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#fff4cd">
+  <title>Đồ xinh cho bé</title>
+  <link rel="icon" href="./cloud.svg">
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <aside class="notice"><span>Đang mở cửa hàng…</span><button hidden id="track">Tra đơn</button></aside>
+  <header class="wrap">
+    <a href="./" class="brand"><img src="./cloud.svg" width="57" height="50" alt=""><span>Cửa hàng</span></a>
+    <nav aria-label="Danh mục">
+      <button data-group="" aria-pressed="true">Tất cả</button>
+    </nav>
+    <div class="tools">
+      <button class="round" id="search" aria-label="Tìm kiếm" aria-expanded="false"></button>
+      <button class="round" id="likes" aria-label="Đã thích" aria-pressed="false"></button>
+      <button id="cart" aria-label="Giỏ hàng"><span>Giỏ hàng</span><b id="qty">0</b></button>
+    </div>
+  </header>
+  <main class="wrap">
+    <div class="hero">
+      <div class="hero-copy">
+        <h1>Nắng nhỏ,<br><em>niềm vui to!</em></h1>
+        <p>Đồ mềm mát cho bé thỏa thích vui chơi.</p>
+        <button class="primary" id="explore">Chọn đồ cho bé</button>
+      </div>
+    </div>
+    <section id="list" aria-labelledby="heading">
+      <div class="toolbar">
+        <h2><span id="heading">Đồ xinh cho bé</span><svg aria-hidden="true" viewBox="0 0 36 35"><path fill="#ffbf28" d="M13 4Q15 16 25 17Q15 19 13 31Q11 19 1 17Q11 16 13 4ZM27 0Q28 7 34 8Q28 9 27 15Q26 9 20 8Q26 7 27 0Z"/></svg></h2>
+        <div class="filters">
+          <label for="size"><span>Size</span><select id="size" aria-label="Lọc theo size"><option value="">Mọi size</option></select></label>
+          <label for="weight"><span>Cân nặng</span><select id="weight" aria-label="Lọc theo cân nặng"><option value="">Mọi cân nặng</option></select></label>
+          <label for="sort"><span>Sắp xếp</span><select id="sort" aria-label="Sắp xếp">
+            <option value="">Mặc định</option><option value="up">Giá tăng dần</option><option value="down">Giá giảm dần</option>
+          </select></label>
+        </div>
+      </div>
+      <div id="searchbar" hidden><input type="search" aria-label="Tên hoặc mã sản phẩm" placeholder="Tìm tên hoặc mã sản phẩm…"><button aria-label="Đóng tìm kiếm" class="round"></button></div>
+      <div class="active" hidden><span id="found" aria-live="polite"></span><button id="reset">Xóa bộ lọc</button></div>
+      <div class="grid"></div>
+    </section>
+  </main>
+  <footer class="wrap"><span></span><a hidden></a></footer>
+  <dialog aria-labelledby="title"></dialog>
+</body>
+</html>

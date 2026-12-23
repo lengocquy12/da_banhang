@@ -3,6 +3,10 @@ import { createStore, postgresDatabase, dbNotice, loadConfig } from './lib/order
 
 const training = process.argv.includes('--practice');
 const config = loadConfig();
+if (training && /^da_banhang_phase3[a-z0-9_]*_test$/.test(config.PGTESTDATABASE)) {
+  console.error('Dùng npm run practice:shop để mở bản quản lý có phân quyền cho database thực hành này.');
+  process.exit(1);
+}
 if (config.EULER_API_KEY && !training) process.env.EULER_API_KEY = config.EULER_API_KEY;
 const port = Number(training ? (config.PRACTICE_PORT ?? 3001) : (config.PORT ?? 3000));
 if (!Number.isInteger(port) || port < 1 || port > 65535) {

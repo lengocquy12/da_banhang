@@ -10,17 +10,21 @@
   "scripts": {
     "start": "node server.js",
     "practice": "node server.js --practice",
+    "practice:shop": "node scripts/shop-practice.js",
+    "shop:allow": "node scripts/allow-device.js",
     "printer:build": "node tools/print/build.js",
     "printer:doctor": "node tools/print/doctor.js",
     "printer:samples": "node tools/print/samples.js",
     "db:setup": "node scripts/setup.js",
     "db:check": "node scripts/check.js",
     "test:pg": "node scripts/test-postgres.js",
-    "test": "node --test --test-concurrency=2 tests/*.test.js"
+    "test": "node --test --test-concurrency=2 tests/*.test.js tests/finance/*.test.js tests/web/*.test.js tests/pay/*.test.js tests/report/*.test.js tests/phase3/*.test.js storefront-preview/*.test.js"
   },
   "dependencies": {
+    "@payos/node": "2.0.6",
     "express": "5.3.0",
     "pg": "8.23.1",
+    "qrcode": "1.5.4",
     "socket.io": "4.8.4",
     "tiktok-live-connector": "2.6.0"
   },

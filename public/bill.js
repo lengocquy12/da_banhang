@@ -42,7 +42,8 @@ export function receipt(s,practice,size) {
   const paper=node('article','','bill-paper');
   paper.dataset.size=size;
   if(practice) paper.append(node('div','THỰC HÀNH · DỮ LIỆU GIẢ','bill-training'));
-  paper.append(node('div','@'+s.channel,'bill-shop'),node('div','PHIẾU BÁN HÀNG','bill-title'),
+  const source=s.source==='web'?'Website':s.source==='zalo'?'Zalo':'TikTok LIVE';
+  paper.append(node('div','@'+s.channel+' · '+source,'bill-shop'),node('div','PHIẾU BÁN HÀNG','bill-title'),
     node('div',s.slipCode,'bill-code'),pair('Khách',customerNo(s.number)),
     pair('Ngày',localDate(s.at)));
   for(const l of s.lines) {

@@ -1,4 +1,37 @@
-# TikTok LIVE · Chốt đơn, quản lý kho và in bill
+# Góc Shop · Bán hàng đa kênh và quản lý vốn
+
+## Giai đoạn 3 · Bản thực hành chung
+
+Mở [Tổng quan trên 3012](http://127.0.0.1:3012/?phien=1798010252214354#report) và [Cửa hàng trên 3013](http://127.0.0.1:3013/shop/?trial=1798010252214354). Hai tab đọc cùng shop thực hành. Dữ liệu được lưu trong PostgreSQL local `da_banhang_phase3_test.shop_practice`. Đăng nhập quản lý chỉ có hiệu lực trên cổng quản lý. Chỉ dùng tên, địa chỉ và giao dịch giả.
+
+1. **Xem vốn.** Shop mẫu có 4.000.000đ tiền mặt, 5.880.000đ hàng và 240.000đ hãng chưa chuyển. Bấm một chỉ tiêu để xem các chứng từ. Tại **Thanh toán → Đối soát COD**, chọn DH000002, nhập gốc 240.000đ, phí 20.000đ và thực nhận 220.000đ. Đối chiếu trước khi ghi. Về **Tổng quan** kiểm tra lãi còn 100.000đ.
+2. **Thử bán.** Tại cửa hàng, chọn màu, size và đặt bằng liên hệ giả. Quay lại **Đơn hàng → Làm mới → Website**. Yêu cầu đang chờ, chưa giữ kho. Mở đơn, bấm **Kiểm tra và xác nhận**, kiểm tra số lượng rồi chốt. Có thể thử với nháp Zalo DH000003 hoặc vào **TikTok LIVE** để chốt từ bình luận mẫu. Xem lịch sử in, ghi cọc, tạo vận đơn, soạn và giao. Nút **Quản lý shop** đưa về bàn quản lý.
+3. **Thử lại độc lập.** Mở [kết quả sáu bước](http://127.0.0.1:3012/?phien=1798010251774200#demo) hoặc bấm **Thực hành → Thử một vòng vốn 10 triệu**. Đi lần lượt sáu bước và so hai dòng số ở mỗi ô. **Tạo shop mẫu đa kênh** tạo lại 8 mẫu và hai đơn thử. **Tạo shop trống** dành cho kiểm kê, tạo danh mục và nhập số tự chọn. Mỗi lần tạo có đường dẫn riêng, không xóa lần trước.
+4. **Mở sổ riêng.** Kiểm kê kho theo SKU trước. Vào **Tài chính → Kiểm kê đầu kỳ**, xác nhận số thật sự đã đếm trong bài, tiền ứng trước, COD, nợ và lịch sử góp rút. Lưu nháp, xem trước rồi chốt một lần. Mốc vốn gốc không tự cộng vào tiền mặt. Khai báo năm quỹ và tỷ lệ trong **Quỹ** nếu cần hạn mức nhập và rút.
+
+### Chạy lại trên Windows
+
+Dùng Node 24, PostgreSQL local và thông tin kết nối dự án trong `.env`. Trong PowerShell ở gốc dự án, nếu máy dùng runtime kèm theo thì thêm `$env:Path="$PWD\.runtime\node-v24.24.0-win-x64;$env:Path"`. Cài phụ thuộc bằng `npm.cmd ci` trên bản mới tải. Chỉ khởi tạo hai schema thử. Dừng nếu lệnh bất kỳ báo lỗi.
+
+```powershell
+node --version
+$env:PGTESTDATABASE = 'da_banhang_phase3_test'
+$env:PRACTICE_PORT = '3012'
+$env:SHOP_PORT = '3013'
+npm.cmd run db:setup -- --test --practice
+if ($LASTEXITCODE -ne 0) { throw 'Dừng khởi tạo DB thử' }
+npm.cmd run db:check -- --test --practice
+if ($LASTEXITCODE -ne 0) { throw 'Kiểm tra lại DB thử' }
+npm.cmd run practice:shop
+```
+
+Khi đã có dịch vụ, mở [quản lý](http://127.0.0.1:3012/) rồi chọn **Thực hành**. Trên máy chưa cấp quyền, mở đúng địa chỉ shop cần thử và đối chiếu mã 10 ký tự với trang quản lý. Trong cửa sổ PowerShell thứ hai tại gốc repo, dùng `npm.cmd run shop:allow -- MA_TREN_MAN_HINH owner` cho chủ shop hoặc thay `owner` bằng `staff` cho nhân viên của shop đó. Mã yêu cầu có hiệu lực 10 phút. Quyền thực hành lưu theo trình duyệt tối đa 30 ngày, thu hồi bằng **Ngắt thiết bị**. Khách đặt hàng qua **Xem cửa hàng** không cần mã quản lý. Giữ đúng tham số `trial` khi chia sẻ giỏ giữa các tab trên máy này.
+
+Chạy `npm.cmd test` và `npm.cmd run test:pg` với cùng biến `PGTESTDATABASE` để kiểm tra toàn bộ. Bộ PostgreSQL ghi dữ liệu giả trong `shop_tests`. Phiên 3012 và 3013 chỉ lắng nghe trên `127.0.0.1`. In, LIVE và QR ở đây dùng mô phỏng. COD và chuyển khoản là chứng từ người dùng nhập thủ công. Chưa công khai cửa hàng, tự gửi tin Zalo hay đánh giá máy in và thanh toán thật.
+
+[Kiểm thử, ảnh và hướng dẫn thử một phiên](docs/KIEM_THU_GIAI_DOAN_3.md) · [Tài chính](lib/finance/README.md) · [Thanh toán và báo cáo](lib/pay/README.md) · [Việc còn lại](docs/TON_DONG_GIAI_DOAN_3.md) · [ROADMAP](docs/ROADMAP_Shop_Tre_Em.md)
+
+## Các bản LIVE, kho và in đã bàn giao
 
 Mở [PRINT-02 FIX-01 trên cổng 3010](http://127.0.0.1:3010/?phien=1798000696588366) để kiểm tra đồng bộ máy in giữa hai tab với đơn giả. Dòng **Mô phỏng · Chưa gửi máy in** xác nhận ứng dụng đang dùng máy giả lập. [Bản thử kho 3006](http://127.0.0.1:3006/) chạy riêng. Các trang chỉ lắng nghe tại `127.0.0.1`. Các liên kết cũ cần đúng bản đang chạy. Bảng dưới ghi các cổng mặc định.
 
@@ -50,7 +83,7 @@ Mở [thực hành kho 3006](http://127.0.0.1:3006/), bấm **Thử quản lý k
 - Số thực tế = tốt + chờ kiểm + lỗi. Khả dụng = tốt − giữ. Trống là chưa kiểm, **0** là đã đếm hết. Vốn trống là chưa rõ, vốn 0 chỉ dành cho trường hợp đã xác minh. Không suy tồn hay tiền từ 10 triệu ban đầu. SKU mới cần **Xử lý → Kiểm đếm hàng tốt** trước khi nhận lô đầu tiên. Nếu chưa có hàng, nhập 0 và lý do.
 - Tìm theo mã, tên, màu, size, bí danh hoặc **Màu × size**. Sắp hết là còn 1–2. Ngừng bán SKU cũ nếu đổi biến thể. Sau khi có phát sinh, giữ nguyên mã và thuộc tính. Phiếu đã nhập được điều chỉnh có lý do từ chính phiếu, giữ lịch sử và vốn xuất.
 - Mặc định không tự nhả. **Thiết lập** cho đặt hạn với lượt giữ mới. Đơn quá hạn chưa bàn giao, không có cọc ròng, được nhả khi khởi động, theo chu kỳ 30 giây hoặc lúc thao tác. Chọn **Giữ lại hàng** trước khi soạn hoặc giao. Người bán xử lý đơn đã cọc. Hủy không tự hoàn tiền. Đã giao thành công thì dùng **Khách trả hàng** theo dòng xuất. Mỗi lần nhận hoặc kiểm một phần dùng mã sự kiện riêng.
-- Xem [báo cáo STOCK-01](docs/KIEM_THU_STOCK_01.md) để đối chiếu 20 tình huống, kiểm tra DB và các bước phục hồi. Bản thử chưa kết nối hãng vận chuyển, thu COD hoặc FIN-01.
+- Xem [báo cáo STOCK-01](docs/KIEM_THU_STOCK_01.md) để đối chiếu 20 tình huống, kiểm tra DB và các bước phục hồi. Bản thử kho 3006 có trước khi tích hợp đối soát COD và FIN-01.
 
 ## Nghiệm thu FIX-04
 
@@ -198,9 +231,9 @@ notepad.exe .env
 - `PGUSER=shop_app` và `PGPASSWORD` dùng cho ứng dụng, kiểm tra và test. `PGDATABASE=da_banhang` dành cho đơn của shop. `PGTESTDATABASE=da_banhang_test` phải khác đích thật. Bộ test PostgreSQL dùng schema `shop_tests` và tên kênh ngẫu nhiên, tách khỏi `shop_practice`. Không có bước dọn DB.
 - Để bật bán hàng, đặt `SHOP_TIKTOK_ID` thành username của chính shop. Nên điền `SHOP_OWNER_ID` nếu có ID số ổn định của chủ kênh. Khi đã cấu hình, thiếu hoặc sai ID chủ kênh sẽ chặn bán. Để trống `SHOP_TIKTOK_ID` nếu máy chỉ dùng xem thử. Khởi động lại web sau khi sửa.
 
-### Chuẩn bị PostgreSQL cho PRINT-02 · Migration 005
+### Môi trường cũ của PRINT-02 · Migration 005
 
-Bản hiện tại yêu cầu 005. Bản thử PRINT-02 dùng riêng `da_banhang_print02_test`. Giữ nguyên các DB thực hành cũ và DB bán. Chạy trong một cửa sổ PowerShell có Node 24. Biến dưới đây chỉ áp dụng cho cửa sổ này, không sửa `.env`. **Không chạy setup mặc định** vì lệnh không chọn đích sẽ xử lý cả ba schema. Chỉ bước setup dùng tài khoản quản trị.
+Hướng dẫn dưới đây chỉ áp dụng cho mã PRINT-02 FIX-01 tại `102173f`. Nhánh tích hợp hiện tại dùng 009 với hướng dẫn ở đầu trang. Bản thử PRINT-02 dùng riêng `da_banhang_print02_test`. Giữ nguyên các DB thực hành cũ và DB bán. Chạy trong một cửa sổ PowerShell có Node 24. Biến dưới đây chỉ áp dụng cho cửa sổ này, không sửa `.env`. **Không chạy setup mặc định** vì lệnh không chọn đích sẽ xử lý cả ba schema. Chỉ bước setup dùng tài khoản quản trị.
 
 ```powershell
 $env:PGTESTDATABASE = 'da_banhang_print02_test'
@@ -223,7 +256,7 @@ Nếu 3010 đã mở bản FIX-01 thì dùng trang đang chạy. Mở hai tab tr
 
 1. Dừng ghi sau khi kết thúc LIVE và đóng đúng tiến trình web bán cũ. Giữ PostgreSQL chạy. Ghi lại phiên bản mã nguồn cũ và số nháp, dòng, SKU, lịch sử, tổng giá trị đang hiệu lực. Trong DBeaver, kiểm tra đúng kết nối local và database theo `PGDATABASE`.
 2. Sao lưu database dự án bằng chức năng Backup của DBeaver với PostgreSQL dạng Custom hoặc `pg_dump -Fc`. Lưu ngoài repo ở thư mục được giới hạn quyền, bảo vệ cả cấu hình cục bộ. Kiểm tra danh sách bằng `pg_restore --list`. Xác minh khả năng phục hồi trong môi trường sao lưu riêng của shop. Giữ dữ liệu bán thật ngoài hệ thống thử.
-3. Trong thư mục dự án, chạy riêng `npm.cmd run db:setup -- --live`, tiếp theo `npm.cmd run db:check -- --live`. Đối chiếu đúng schema, vai trò ứng dụng, migration 005 và các số liệu trước/sau. Khi khớp, chạy `.\start-live.cmd` và tải lại trang bán.
+3. Kiểm tra phiên bản đích theo đợt được duyệt, quyền ứng dụng và số liệu trước và sau trên bản phục hồi. Khi thử giai đoạn 3, xem [quy trình một phiên giới hạn](docs/KIEM_THU_GIAI_DOAN_3.md#chạy-thử-giới-hạn). Lệnh bán cũ chỉ phục vụ LIVE, chưa mở cổng quản trị đa kênh.
 4. Nếu migration lỗi, giao dịch của schema đó được rollback. Kiểm tra phiên bản thực trước khi mở lại bằng mã cũ. Nếu đã nâng và phát hiện lỗi, dừng ghi, sao lưu tiếp bản hiện tại. Phục hồi bản Custom vào một database phục hồi riêng thuộc dự án, giữ nguyên bản gốc, xác minh quyền, đối chiếu mọi thay đổi sau thời điểm sao lưu, nhất là thu và hoàn. Chỉ chuyển cấu hình và mã nguồn sang bản đã đối chiếu. Không hạ phiên bản bằng cách xóa bảng hoặc ghi đè DB đang dùng.
 
 [Migration 005](migrations/005_print.sql) thêm cài đặt máy in và lịch sử lệnh. Nâng cấp không bật in, không in bù đơn cũ. Cần chọn máy, in thử và xác minh riêng trong môi trường bán.

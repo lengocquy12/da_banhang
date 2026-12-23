@@ -125,6 +125,7 @@ export function orderPanel(api,o) {
   function begin(action,p=null,max=0) {
     const source=input('text','', 'ship-source');
     source.maxLength=100;
+    if(action==='ship' && o.shipment)source.value=o.shipment.tracking;
     source.placeholder=action==='ship'?'Mã bàn giao hoặc vận đơn':'Mã sự kiện hoặc biên bản';
     const why=input('text','','ship-reason');
     why.maxLength=240;
@@ -163,6 +164,7 @@ export function orderPanel(api,o) {
     if(action!=='rehold')source.focus({preventScroll:true});
   }
   const task=(action,p,max)=>button(labels[action],()=>begin(action,p,max),'small ship-'+action);
+  if(o.shipment)panel.append(node('p',o.shipment.carrier+' · '+o.shipment.tracking+' · Thu hộ '+money(Number(o.shipment.amount))));
   if(s.state==='released')panel.append(task('rehold'));
   if(s.state==='held' && o.stage==='ready')panel.append(task('ship'));
   if(s.state==='shipped') {
