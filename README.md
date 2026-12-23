@@ -1,6 +1,6 @@
 # TikTok LIVE · Chốt đơn, quản lý kho và in bill
 
-Mở [PRINT-02 trên cổng 3008](http://127.0.0.1:3008/) để thử tự in với đơn giả. Dòng **Mô phỏng · Chưa gửi máy in** xác nhận ứng dụng đang dùng máy giả lập. [Bản thử kho 3006](http://127.0.0.1:3006/) chạy riêng. Các trang chỉ lắng nghe tại `127.0.0.1`. Các liên kết cũ cần đúng bản đang chạy. Bảng dưới ghi các cổng mặc định.
+Mở [PRINT-02 FIX-01 trên cổng 3010](http://127.0.0.1:3010/?phien=1798000696588366) để kiểm tra đồng bộ máy in giữa hai tab với đơn giả. Dòng **Mô phỏng · Chưa gửi máy in** xác nhận ứng dụng đang dùng máy giả lập. [Bản thử kho 3006](http://127.0.0.1:3006/) chạy riêng. Các trang chỉ lắng nghe tại `127.0.0.1`. Các liên kết cũ cần đúng bản đang chạy. Bảng dưới ghi các cổng mặc định.
 
 | Trang | Dùng khi nào | Dữ liệu |
 |---|---|---|
@@ -10,6 +10,10 @@ Mở [PRINT-02 trên cổng 3008](http://127.0.0.1:3008/) để thử tự in v�
 Chủ shop đã thấy bình luận trong một LIVE công khai. Ảnh bàn giao chưa cho biết tỷ lệ thiếu, trùng hoặc độ ổn định lâu dài. [Bằng chứng kiểm thử và giới hạn](docs/KIEM_THU_ORDER_01.md).
 
 ## PRINT-02 · Một bill cho cả đơn
+
+**Thử đồng bộ giữa hai tab.** Mở [cùng phiên thực hành](http://127.0.0.1:3010/?phien=1798000696588366) hai lần trên cổng 3010. Ở tab A chọn **Quản lý đơn → DH000003** rồi gõ thêm vài chữ vào địa chỉ. Ở tab B chọn **Quản lý đơn → Máy in bill** để bật hoặc tạm dừng. Trạng thái ở A cập nhật mà không cần tải lại. Địa chỉ đang gõ vẫn còn, cần lưu trước khi chốt. Khi cả hai tab cùng mở phần cài đặt, bấm **Làm mới** nếu thấy cảnh báo thay đổi.
+
+Khi tự in tạm dừng, chốt đơn cần xác nhận thông thường và không có lệnh in. Khi bật, chốt trong một lần và chỉ có một bill. Cả hai chế độ đều không tự mở hộp thoại in của trình duyệt. Nếu đã dùng nháp mẫu, chọn **Thử xác nhận và cọc** rồi mở cùng đường dẫn mới ở tab thứ hai.
 
 1. Mở **Quản lý đơn → Cài đặt → Máy in bill**. Nếu chưa bật, chọn máy mô phỏng và khổ 58 hoặc 80 mm. Bấm **In thử**, kiểm tra chữ và hai mép, đánh dấu đã kiểm tra, bật **Tự in khi xác nhận** rồi **Lưu cài đặt**. Cấu hình lưu theo máy chủ, shop và môi trường.
 2. Mở đơn nháp mẫu hoặc bấm **Thử xác nhận và cọc** để tạo phiên khác. Lưu liên hệ giả nếu thiếu. Khi tự in đã bật, chỉ bấm **Xác nhận đơn**. Trong **Lịch sử in**, kiểm tra một bill 3 món, đã nhận 0đ, còn thu 240.000đ. Tải lại trang và ghi cọc 50.000đ. Bản tự in giữ nguyên số tiền lúc xác nhận.
@@ -209,11 +213,11 @@ if ($LASTEXITCODE -ne 0) { throw 'Dừng vì DB thử chưa sẵn sàng' }
 npm.cmd run printer:samples
 npm.cmd test
 npm.cmd run test:pg
-$env:PRACTICE_PORT = '3008'
+$env:PRACTICE_PORT = '3010'
 npm.cmd run practice
 ```
 
-Nếu 3008 đã mở thì dùng trang đang chạy. Lệnh `printer:build` tạo bộ gửi và tiện ích chẩn đoán trong `.runtime/print/` bằng .NET Framework 4.x. `printer:doctor` chỉ đọc. `printer:samples` dùng đơn trong RAM để tạo lại 6 ảnh. Mô phỏng trên web không cần máy in hay helper. Chỉ dùng `--test-printer` tại máy có thiết bị theo [hướng dẫn](docs/PRINT_02_MAY_IN.md). Không mở PostgreSQL hoặc máy in ra Internet.
+Nếu 3010 đã mở bản FIX-01 thì dùng trang đang chạy. Mở hai tab trên cùng máy chủ và cùng cổng. Bản gốc ở 3008 dùng tiến trình khác. Lệnh `printer:build` tạo bộ gửi và tiện ích chẩn đoán trong `.runtime/print/` bằng .NET Framework 4.x. `printer:doctor` chỉ đọc. `printer:samples` dùng đơn trong RAM để tạo lại 6 ảnh. Mô phỏng trên web không cần máy in hay helper. Chỉ dùng `--test-printer` tại máy có thiết bị theo [hướng dẫn](docs/PRINT_02_MAY_IN.md). Không mở PostgreSQL hoặc máy in ra Internet.
 
 **Chỉ khi shop chủ động chuyển bản bán sau nghiệm thu, ngoài phạm vi lần bàn giao này**
 

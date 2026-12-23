@@ -9,7 +9,7 @@ export function management(socket,eligible) {
   const dialog=$('#management'),openButton=$('#manage-open'),scenario=$('#try-manage');
   const body=$('#manage-body'),foot=$('#manage-actions'),alertBox=$('#manage-alert'),back=$('#manage-back');
   let token,practice,order,source,view,dirty=false,busy=false,serial=0;
-  let printTimer,autoPrint;
+  let printTimer,printPanel;
   const pendingPrints=new Map();
   let state={},pending=new Map();
   function warn(message='',retry,success=false) {
@@ -33,7 +33,7 @@ export function management(socket,eligible) {
   function reset() {
     serial++;
     clearTimeout(printTimer);
-    order=source=view=autoPrint=null;
+    order=source=view=printPanel=null;
     state={};pending.clear();
     dirty=busy=false;
     body.replaceChildren();foot.replaceChildren();
@@ -50,7 +50,7 @@ export function management(socket,eligible) {
   function render(next,details) {
     serial++;
     clearTimeout(printTimer);
-    autoPrint=null;
+    printPanel=null;
     view=next;
     dirty=false;
     warn();clearPaper();
@@ -60,7 +60,7 @@ export function management(socket,eligible) {
     body.scrollTop=0;
     if (next==='detail') {
       detailView(api,order,source);
-      autoPrint=orderPrints(api,order);
+      printPanel=orderPrints(api,order);
     }
     if (next==='printer') printerSettings(api);
     if (next==='reprint') reprintForm(api,order,details);
@@ -104,7 +104,7 @@ export function management(socket,eligible) {
     body.replaceChildren();
     if (!reply.ok) return warn(reply.message,()=>list(roomId));
     overview(api,reply.result,state);
-    printerLink(api);
+    printPanel=printerLink(api);
   }
   function compare(latest) {
     warn('Đơn đã thay đổi ở tab khác. Nội dung đang nhập được giữ lại.');
@@ -245,7 +245,7 @@ export function management(socket,eligible) {
     warn(reply.message,['DB','OFFLINE'].includes(reply.code)?()=>save(op,data,message):null);
   }
   const api={body,foot,request,page,list,detail,save,warn,dirty:()=>dirty,clearPaper,
-    autoPrint:()=>autoPrint?.(),printBill,printAction,poll,observed};
+    autoPrint:()=>printPanel?.direct?.(),printBill,printAction,poll,observed};
   body.addEventListener('input',()=>{if(!['list','preview','bill','printer'].includes(view)) dirty=true;});
   back.onclick=()=>{
     if(!leave()) return;
@@ -285,6 +285,13 @@ export function management(socket,eligible) {
     $('#manage-mode').textContent=practice?'THỰC HÀNH':'Tại shop';
     dialog.removeAttribute('data-offline');
     if(dialog.open) sync();
+  });
+  socket.on('manager:printer',()=>{
+    if(!token || !dialog.open) return;
+    // Không dựng lại đơn vì người bán có thể đang nhập liên hệ.
+    if(view==='list' || view==='detail') printPanel?.refresh();
+    else if(view==='printer') warn('Cài đặt máy in đã đổi ở tab khác. Bấm Làm mới để kiểm tra.');
+    else if(view==='reprint') warn('Cài đặt máy in đã đổi ở tab khác. Chọn Về đơn để kiểm tra trước khi in lại.');
   });
   socket.on('manager:change',packet=>{
     if (!token || !dialog.open || busy || view==='printer') return;

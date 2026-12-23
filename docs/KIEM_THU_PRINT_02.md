@@ -2,9 +2,19 @@
 
 **Chờ kiểm chứng máy thật.** Bản phát triển trên Windows, nền mã `main 5a7b8d4`. Đã tích hợp phần bill khách của PRINT-01 trực tiếp vào [PRINT-02](./Prompt_TikTok_PRINT_02_FLIVE.md). Không cần áp lại bản vá PRINT-01.
 
-## Thử ngay trên máy phát triển
+## PRINT-02 FIX-01 · Thử trên hai tab
 
-Mở [phiên của DH000002](http://127.0.0.1:3008/?phien=1797995214620975) → **Quản lý đơn** → **DH000002**. Đơn đã lưu liên hệ giả. Máy mô phỏng 80 mm đã bật trong shop thực hành này. Chỉ bấm **Xác nhận đơn**, sau đó mở **Lịch sử in**. Ở shop mới, tự in mặc định tắt.
+Mở [phiên thực hành mới](http://127.0.0.1:3010/?phien=1798000696588366) **hai lần trên cùng cổng 3010**. Đơn `DH000003` gồm 3 món, tổng 240.000đ và có sẵn liên hệ giả. Khi chuẩn bị phiên này, máy mô phỏng 80 mm đang tạm dừng. Giữ nguyên lựa chọn đã lưu. Nếu đơn đã được xác nhận, tạo nháp bằng **Thử xác nhận và cọc** rồi mở URL mới ở cả hai tab.
+
+1. Ở A mở **Quản lý đơn**, chọn nháp, gõ dở địa chỉ. Ở B vào **Quản lý đơn → Máy in bill**. Chọn máy mô phỏng nếu cần, chọn khổ, bấm **In thử**, kiểm tra hai mép, đánh dấu xác minh, bật **Tự in khi xác nhận** và **Lưu cài đặt**.
+2. A hiện đúng máy và khổ, giữ địa chỉ đang nhập. Bấm **Xác nhận đơn** khi còn thông tin chưa lưu phải thấy lời nhắc lưu. Tại B chọn **Tạm dừng tự in**. A cập nhật ngay. Nếu A đang ở màn hình cài đặt hoặc in lại, làm theo cảnh báo để đối chiếu cấu hình mới.
+3. Lưu thông tin ở A rồi chốt. Khi đang tạm dừng, chỉ có hộp xác nhận đơn thông thường và không có bill tự động. Dùng nháp mới để chốt khi đã bật. Một lần bấm phải tạo đúng một bill. Không tự mở hộp thoại in ở cả hai chế độ. Tạm dừng không thu hồi lệnh đã giao cho Windows.
+
+[Gói prompt và bản vá](./TikTok_PRINT_02_FIX_01.zip) · [Kết quả FIX-01](#kiểm-thử-print-02-fix-01) · [Hướng dẫn kiểm chứng phần cứng](./PRINT_02_MAY_IN.md)
+
+## PRINT-02 gốc · Phiên đối chiếu trên cổng 3008
+
+Mở [phiên của DH000002](http://127.0.0.1:3008/?phien=1797995214620975) → **Quản lý đơn** → **DH000002**. Đơn đã lưu liên hệ giả. Ở lần bàn giao bản gốc, máy mô phỏng 80 mm đã bật. Cấu hình có thể thay đổi sau khi dùng thử. Chỉ bấm **Xác nhận đơn**, sau đó mở **Lịch sử in**. Ở shop mới, tự in mặc định tắt.
 
 | Thao tác | Kết quả cần thấy |
 |---|---|
@@ -28,7 +38,7 @@ Các PNG dùng cùng bộ dàn trang C# với đường in qua driver. `npm.cmd 
 - Tài khoản quản trị chỉ dùng để khởi tạo. Tài khoản ứng dụng không được xóa lệnh hay sửa tham chiếu bản chụp. Quyền cập nhật lệnh chỉ gồm các cột theo dõi gửi.
 - Xem [hướng dẫn chạy lại](../README.md#chuẩn-bị-postgresql-cho-print-02--migration-005). Có thể đặt `$env:LIVE_TEST_SCREENSHOTS = '1'` trước kiểm thử để tạo ảnh và PDF trong `test-results/`. Những tệp tạm này và thư mục `.runtime/` không đưa lên Git.
 
-## Kết quả kiểm thử cuối
+## Kết quả kiểm thử PRINT-02 gốc
 
 | Lệnh | Đạt | Bỏ qua |
 |---|---|---|
@@ -77,3 +87,46 @@ Hai bộ có ca chung nên không cộng dồn. Có 15 ca hàng đợi chạy c�
 | Tiện ích Windows và ảnh | `tools/print/{build,doctor,samples}.js`, `tools/print/{Doctor,Gdi,Layout,Printer,Program,Queues}.cs`, `tools/print/Check-Printer.cmd`, `tools/print/tests/Offline.cs` |
 | Kiểm thử | `tests/{bill,print,print-browser,print-windows,gateway,stock,store,upgrade}.test.js`, `tests/integration.pg.js` |
 | Tài liệu | `README.md`, `docs/ROADMAP_Shop_Tre_Em.md`, `docs/KIEM_THU_PRINT_02.md`, `docs/PRINT_02_MAY_IN.md`, `docs/PRINT_02_MAY_IN.pdf` và 6 ảnh `docs/Mau_bill_PRINT_02/` |
+
+## Kiểm thử PRINT-02 FIX-01
+
+Ngày 23/12/2026, trên Windows, Node 24.24.0, Chrome và PostgreSQL 17.9. Mốc gốc `main 1a796f0` đã gồm PRINT-01. Giải nén [gói FIX-01](./TikTok_PRINT_02_FIX_01.zip) riêng, kiểm tra bằng `git apply --check`. Áp dụng phần kiểm thử trước rồi ba tệp ứng dụng. Đối chiếu bằng `git apply --reverse --check` trên toàn bộ bản vá. Không áp lại PRINT-01, không có migration mới.
+
+| Tình huống tại cùng shop | Trước sửa | Sau sửa |
+|---|---|---|
+| B tạm dừng, A đang mở nháp | A vẫn báo bật | A báo tạm dừng. Một hộp xác nhận đơn thông thường, không có lệnh tự in. |
+| B bật sau tờ thử, A đang mở nháp | A vẫn báo tắt | A thấy máy mô phỏng 80 mm, chốt một lần, tạo một lệnh tự in. Không có hộp thoại xác nhận thêm. |
+| Mất thông báo tạm dừng khi chốt | Thiếu hộp xác nhận đơn, đếm được 0 thay vì 1 | Đọc lại cấu hình khi bấm chốt. Một hộp xác nhận đơn, không tạo lệnh tự in. |
+
+Cả ba ca không gọi `window.print()`. Hai chiều bật và tạm dừng đều giữ nội dung liên hệ đang gõ, nhắc lưu khi bấm xác nhận sớm và lưu đúng địa chỉ sau khi người bán chọn lưu. Tờ thử được đếm tách biệt với bill bán hàng.
+
+### Phạm vi và cách chạy lại
+
+- `lib/orders/manager-socket.js` phát `manager:printer` không kèm dữ liệu máy sau khi lưu hoặc tạm dừng thành công. Chỉ gửi cho các kết nối quản lý khác trong cùng nhóm shop trên tiến trình phục vụ.
+- `public/management.js` chỉ làm mới khu vực in trong danh sách và chi tiết. Khi đang chỉnh cấu hình hoặc chuẩn bị in lại, cảnh báo để người bán kiểm tra.
+- `public/printer.js` đọc lại bằng token hiện tại, bỏ phản hồi cũ và chờ lượt đọc mới nhất trước khi quyết định có cần hỏi xác nhận. Máy chủ quyết định ghi lệnh in trong giao dịch chốt. Việc đồng bộ giao diện không thay quy tắc giữ hàng, thu tiền hoặc khóa chống trùng.
+- `tests/print-browser.test.js` bổ sung ba ca trình duyệt trên 375 và 1366 px. Cập nhật cách dùng trong `README.md`, hồ sơ này và `docs/ROADMAP_Shop_Tre_Em.md`. Gói ZIP gốc được giữ nguyên.
+
+```powershell
+$env:PGTESTDATABASE = 'da_banhang_print02_test'
+node --version
+npm.cmd run db:check -- --test --practice
+npm.cmd run printer:build
+node --test tests/print-windows.test.js
+node --test --test-name-pattern="đổi tự in|đọc lại trước khi chốt" tests/print-browser.test.js
+npm.cmd test
+npm.cmd run test:pg
+git diff --check
+```
+
+Nếu bản FIX-01 chưa chạy, đặt `$env:PRACTICE_PORT = '3010'` trong cùng cửa sổ rồi chạy `npm.cmd run practice`. Hai tab dùng cùng URL trên cùng cổng. Bản 3008 thuộc tiến trình cũ. Cấu hình mô phỏng của cùng shop trong cùng DB có thể được lưu chung, thông báo trực tiếp chỉ đi giữa các tab nối cùng máy chủ Socket.IO.
+
+### Kết quả trên máy phát triển
+
+- Cả `shop_tests` và `shop_practice` đạt migration 005 trong DB thử riêng. Không chạy setup, không đổi `.env`, không kết nối `shop_live`. Bản thực hành dùng đơn giả.
+- Ba ca mới từ 0/3 lên 3/3. Bộ gửi Windows build thành công, 5/5 ca kiểm thử Windows đạt, gồm mô phỏng GDI ở cả hai khổ.
+- Kiểm tra thêm bằng 4 kết nối Socket.IO trên 2 shop giả trong `shop_tests`. Tab cùng shop nhận đúng 2 thông báo không có dữ liệu đính kèm. Tab gửi, shop khác và kết nối chưa có yêu cầu quản lý hợp lệ nhận 0. Sai token, thiếu xác minh hoặc sai phiên bản không phát thông báo.
+- `npm.cmd test` lần đầu đạt 193/194. Một ca FIX-03 hết thời gian 5.500 ms tại `page.check('#sale')` trong `tests/fix-browser.test.js` khi chờ ô Bán hàng hiển thị, trước thao tác chọn màu. Giữ nguyên mã và giới hạn chờ, chạy lại toàn bộ đạt **194/194**. `npm.cmd run test:pg` đạt **125/125**. Không có ca bị bỏ qua. Hai bộ có ca chung, không cộng dồn.
+- Trong hai lệnh trên, các ca màn hình PRINT dùng PGlite. Bổ sung một lượt Chrome với PostgreSQL 17.9 thật trên `shop_tests` bằng bộ chạy tạm và shop giả riêng cho từng ca. **5/5** đạt, gồm bật, tạm dừng, mất thông báo, hai tab chốt rồi cọc và in lại, cùng tình huống giữ phản hồi cũ đến sau khi nhận trạng thái tạm dừng mới. Trạng thái mới được giữ. Không tự in khi tạm dừng, không có hộp thoại in trình duyệt.
+- Với đơn bật in, hai tab chỉ ghi một lần xác nhận và một bill tự động 240.000đ. Cọc 50.000đ không sinh thêm lệnh. Bản chủ động in lại ghi **BẢN IN LẠI**, còn thu 190.000đ.
+- **Chưa kiểm chứng máy thật.** Không dùng cờ thử thiết bị, không gửi lệnh in vật lý, không đổi cài đặt máy in Windows. Khi có máy tại shop, thực hiện [lượt kiểm tra trên giấy](./PRINT_02_MAY_IN.md) trước khi đánh dấu nghiệm thu.

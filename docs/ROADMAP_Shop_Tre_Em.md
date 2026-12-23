@@ -1,8 +1,8 @@
 # Lộ trình phát triển hệ thống bán hàng và quản lý shop trẻ em
 
-**Mốc hiện tại • PRINT-02 tích hợp PRINT-01 · Chờ kiểm chứng máy thật**
+**Mốc hiện tại • PRINT-02 FIX-01 · Đồng bộ máy in giữa các tab · Chờ kiểm chứng máy thật**
 
-Mở [đơn mẫu trên cổng 3008](http://127.0.0.1:3008/?phien=1797995214620975), vào **Quản lý đơn** và chọn **DH000002**. Máy mô phỏng 80 mm đã bật cho shop thực hành. Bấm **Xác nhận đơn** rồi mở **Lịch sử in**. Nếu đã dùng đơn này, chọn **Thử xác nhận và cọc** ngoài màn hình chính để tạo nháp khác. [Hướng dẫn máy tại shop](./PRINT_02_MAY_IN.md) · [Báo cáo và mẫu bill](./KIEM_THU_PRINT_02.md).
+Mở [phiên thực hành FIX-01](http://127.0.0.1:3010/?phien=1798000696588366) ở hai tab trên cổng 3010. Tại A chọn **Quản lý đơn → DH000003**. Tại B mở **Máy in bill** để đổi chế độ. Kiểm tra trạng thái tại A trong lúc nhập liên hệ. Nếu đã dùng nháp này, chọn **Thử xác nhận và cọc** và mở cùng đường dẫn mới ở tab còn lại. [Cách thử](../README.md#print-02--một-bill-cho-cả-đơn) · [Hồ sơ PRINT-02](./KIEM_THU_PRINT_02.md) · [Hướng dẫn máy tại shop](./PRINT_02_MAY_IN.md).
 
 Giữ LIVE-01, bốn cách chốt của [ORDER-01](./Prompt_TikTok_ORDER_01.md), [ORDER-02](./Prompt_TikTok_ORDER_02.md) và [FIX-04](./KIEM_THU_ORDER_FIX_04.md). Mở [kiểm kê mẫu trên 3006](http://127.0.0.1:3006/?phien=1797988972828561) để thử kho. Xem [hướng dẫn nhanh](../README.md), [kết quả FIX-01](./KIEM_THU_STOCK_01_FIX_01.md) và [20 tình huống gốc](./KIEM_THU_STOCK_01.md). Bản bán chưa chuyển sang 004. Dừng trước tích hợp FIN và WEB.
 
@@ -30,7 +30,7 @@ Mỗi mã tương ứng với một phần có thể giao và nghiệm thu độ
 | 2 | ORDER-01 | Chốt A–D, nhận diện nhóm món, đối chiếu hai tab, xem lại phiên | LIVE-01 | Chờ nghiệm thu FIX-04 · Số lượng và phụ kiện |
 | 2 | ORDER-02 | Xác nhận đơn, theo dõi cọc, hoàn và in phiếu | ORDER-01 | Chờ nghiệm thu FIX-04 · Cọc và thêm nhóm |
 | 3 | STOCK-01 | Kiểm kê đầu kỳ, nhập hàng và quản lý kho theo size, màu | ORDER-02 | FIX-01 đạt 6/6 trên mỗi môi trường, hồi quy 20/20 · Chờ chủ shop nghiệm thu |
-| 2–3 | PRINT-02 gồm PRINT-01 | Tự in một bill sau xác nhận, xem bill, lưu PDF, in lại và theo dõi lệnh | ORDER-02, đối chiếu STOCK-01 nếu kho đã bật | Chờ kiểm chứng thực tế · Đã có mô phỏng và bộ gửi Windows |
+| 2–3 | PRINT-02 gồm PRINT-01 | Tự in một bill, xem và in lại, đồng bộ cấu hình giữa các tab cùng shop | ORDER-02, đối chiếu STOCK-01 nếu kho đã bật | FIX-01 · Chờ kiểm chứng thực tế trên máy in của shop |
 | 3 | FIN-01 | Theo dõi vốn, thu chi, công nợ và ngân sách | STOCK-01 | Chưa tích hợp · B kiểm soát F1, F2, bộ mẫu đạt 46/46 |
 | 3 | WEB-01 | Khách tự đặt hàng trên web, shop tạo đơn Zalo | STOCK-01, FIN-01 | Chưa tích hợp · C có giao diện mẫu độc lập |
 | 3 | PAY-01 | Thanh toán trực tuyến, quản lý COD và đối soát | WEB-01, FIN-01 | Chưa triển khai |
@@ -112,6 +112,7 @@ Thực hiện trực tiếp [PRINT-02](./Prompt_TikTok_PRINT_02_FLIVE.md), tích
 - [x] **Xác nhận đơn** lưu đơn, xử lý kho và ghi một yêu cầu tự in trong cùng giao dịch. Bộ gửi chạy sau khi lưu thành công. Hai tab, bấm đôi, mất phản hồi, cọc, tải lại và khởi động lại không tạo thêm bill tự động.
 - [x] Bill theo phiên bản, không có liên hệ hay dữ liệu nội bộ. Giữ phiếu soạn hàng riêng. Cho xem bill, in thủ công hoặc lưu PDF 58/80 mm, A5 và A4. **In lại** cần lý do, hiển thị số tiền mới và nhãn riêng.
 - [x] Đã kiểm tra hai khổ cuộn, thiết bị giả lập, kiểm soát lệnh treo và ảnh từ bộ dàn trang Windows. Một đơn 3 món còn thu 240.000đ khi xác nhận và 190.000đ khi in lại sau cọc.
+- [x] [FIX-01](./TikTok_PRINT_02_FIX_01.zip) đồng bộ bật và tạm dừng trong cùng shop. Giữ thông tin đang nhập, đọc lại cấu hình khi chốt kể cả khi lỡ thông báo. Xác nhận vẫn căn cứ cấu hình ở giao dịch máy chủ.
 - [ ] Tại shop, thực hiện [một lượt nghiệm thu trên giấy](./PRINT_02_MAY_IN.md) với đúng máy. Chưa chuyển hệ thống bán sang 005, chưa tích hợp FIN hoặc WEB.
 
 ## 5. Giai đoạn 3 — Kho, tài chính và website bán hàng
@@ -296,3 +297,10 @@ Cập nhật hàng tương ứng trong bảng tiến độ và thêm một mục
 - Sau khi điều chỉnh thứ tự đóng Chrome và máy chủ thử, chạy lại riêng 4/4 ca trình duyệt PRINT, tất cả đạt và tự kết thúc. Trình duyệt bàn giao đã mở đúng nháp, hiển thị **Tự in khi xác nhận · Đang bật**.
 - Đã build bộ gửi GDI Windows và tiện ích thử chỉ đọc. Spooler chạy, 2 máy ảo bị chặn, 0 máy đủ điều kiện. Đã chạy 28 kịch bản GDI mô phỏng và kiểm tra 6 ảnh. **Chưa kiểm chứng máy thật**, chưa gửi lệnh in vật lý.
 - Mở [nháp DH000002 trên 3008](http://127.0.0.1:3008/?phien=1797995214620975) sẵn sàng xác nhận bằng máy mô phỏng 80 mm. Đơn đối chiếu DH000001 tự in đúng một bill 240.000đ. Ghi cọc 50.000đ không thêm bill, bản chủ động in lại còn thu 190.000đ. [Lượt nghiệm thu tại shop](./PRINT_02_MAY_IN.pdf) còn chờ thiết bị. Dừng ở PRINT-02.
+
+### 23/12/2026 · PRINT-02 FIX-01 · Chờ kiểm chứng máy thật
+
+- Áp dụng [gói FIX-01](./TikTok_PRINT_02_FIX_01.zip) trên `1a796f0`. Bản vá khớp đủ bốn tệp `lib/orders/manager-socket.js`, `public/management.js`, `public/printer.js` và `tests/print-browser.test.js`. Chỉ báo thay đổi sau khi lưu hoặc tạm dừng thành công trong cùng shop. Tab mở nháp đọc lại cấu hình mà vẫn giữ thông tin đang nhập. Khi bấm xác nhận, ứng dụng đối chiếu lại kể cả khi mất sự kiện.
+- Tái hiện cả ba lỗi trên mã gốc. Sau vá, 3/3 ca tập trung đạt. `npm.cmd test` đạt **194/194** sau một lần chạy lại do ca FIX-03 chờ ô Bán hàng quá 5.500 ms. `npm.cmd run test:pg` đạt **125/125**. Không bỏ qua ca nào. Windows build thành công, 5/5 kiểm thử mô phỏng đạt. Chrome với PostgreSQL bổ sung đạt 5/5, gồm phản hồi về sai thứ tự. Đã kiểm tra phạm vi thông báo bằng bốn kết nối ở hai shop giả. [Chi tiết kiểm thử](./KIEM_THU_PRINT_02.md#kiểm-thử-print-02-fix-01).
+- Dùng Node 24.24.0 và PostgreSQL 17.9. Biến `PGTESTDATABASE` của tiến trình trỏ đến `da_banhang_print02_test`, hai schema thử đạt 005. Không thêm migration, không thay đổi `.env`, không truy cập DB bán. Chạy `npm.cmd run practice` với `PRACTICE_PORT=3010`. Giữ nguyên các tiến trình 3006 và 3008.
+- [Phiên thực hành trên cổng 3010](http://127.0.0.1:3010/?phien=1798000696588366) có nháp DH000003 đã lưu liên hệ giả. Khi chuẩn bị, máy mô phỏng 80 mm đang tạm dừng. Mở hai tab trên cùng cổng. Chưa thử thiết bị vật lý, chưa triển khai bản bán hoặc đẩy Git. Còn [nghiệm thu một đơn giả trên giấy tại shop](./PRINT_02_MAY_IN.md).

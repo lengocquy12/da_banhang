@@ -40,13 +40,19 @@ function autoStatus(box,mode) {
   if(on && mode.practice && mode.hardware) box.append(node('strong','Thực hành trên máy in thật','print-warning'));
 }
 
-export async function printerLink(api) {
+export function printerLink(api) {
   const box=status('printer-summary');
   api.body.prepend(block('bill-controls',node('strong','Cài đặt'),setupButton(api),box));
-  const reply=await api.request({op:'printer'});
-  if(!reply) return;
-  if(reply.ok) autoStatus(box,reply.result);
-  else box.textContent='Chưa đọc được cài đặt máy in.';
+  let turn=0;
+  async function refresh() {
+    const current=++turn;
+    const reply=await api.request({op:'printer'});
+    if(!reply || current!==turn || !box.isConnected) return;
+    if(reply.ok) autoStatus(box,reply.result);
+    else box.textContent='Chưa đọc được cài đặt máy in.';
+  }
+  refresh();
+  return {refresh};
 }
 
 function jobStatus(box,job) {
@@ -102,12 +108,15 @@ export function orderPrints(api,order) {
     const reply=await api.request(draft?{op:'printer'}:{op:'prints',roomId,customer});
     if(!reply || current!==turn || !bar.isConnected) return;
     if(!reply.ok) {
+      latest=null;
+      delete box.dataset.auto;
       box.dataset.state='review';
       box.replaceChildren(node('strong','Chưa đọc được trạng thái in'),hint(reply.message),button('Thử lại',()=>load()));
       reprint.hidden=true;
       return;
     }
     latest=reply.result;
+    delete box.dataset.state;
     if(draft) {
       autoStatus(box,latest);
       if(!enabled(latest)) box.append(hint('Sau khi xác nhận, chọn Xem bill để in hoặc lưu PDF.'));
@@ -131,11 +140,23 @@ export function orderPrints(api,order) {
     log.replaceChildren(...jobs.map(job=>historyRow(job,order)));
     watch(api,jobs,load,round);
   }
-  const initial=load();
-  return async()=>{
-    await initial;
-    return draft && latest && enabled(latest);
-  };
+  let reading;
+  function refresh() {
+    reading=load();
+    return reading;
+  }
+  refresh();
+  return {refresh,async direct(){
+    if(!draft)return false;
+    // Kiểm tra lại nếu lỡ thông báo hoặc worker vừa tự tạm dừng máy.
+    let request=refresh();
+    while(true) {
+      await request;
+      if(request===reading)break;
+      request=reading;
+    }
+    return !!latest && enabled(latest);
+  }};
 }
 
 export function reprintForm(api,order,{config,jobs,practice,hardware}) {

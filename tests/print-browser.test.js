@@ -438,3 +438,68 @@ test('PRINT • 375 px, 20 dòng tên dài có dấu và ký tự điều khiể
   assert.equal(fake.calls.length,2);
   assert.deepEqual(await jobs(),[job(await store.managedDetail(room,'u:11'),'auto')]);
 });
+
+for(const initial of [true,false]) {
+  test('PRINT • đổi tự in ở tab khác, giữ liên hệ đang nhập và chốt đúng chế độ '+(initial?'tạm dừng':'đang bật'),opts,async t=>{
+    const app=await start(t,1366);
+    const {p,ctx,store,fake,jobs,prints,dialogs}=app;
+    if(initial)await configure(app,80);
+    const room=await scenario(p);
+    await draft(p,initial);
+    await contact(p);
+    await p.waitForSelector('#print-status[data-auto="'+initial+'"]');
+    const other=await ctx.newPage();
+    await other.goto(p.url());
+    const input=p.locator('#address');
+    await input.fill('Địa chỉ đang nhập');
+    if(initial){
+      await other.click('#manage-open');
+      await other.click('#printer-open');
+      await other.click('#printer-pause');
+      await other.waitForSelector('#printer-summary[data-auto="false"]');
+    }else await configure({...app,p:other},80);
+    await p.waitForSelector('#print-status[data-auto="'+!initial+'"]');
+    assert.equal(await input.inputValue(),'Địa chỉ đang nhập');
+    await click(p,'Xác nhận đơn');
+    await p.locator('#manage-alert').filter({hasText:'Hãy lưu thông tin'}).waitFor();
+    assert.deepEqual(await jobs(),[]);
+    await click(p,'Lưu thông tin');
+    await see(p,'Đã lưu thông tin');
+    await click(p,'Xác nhận đơn');
+    await see(p,'Đã xác nhận');
+    const order=await store.managedDetail(room,'u:11');
+    assert.equal(order.contact.address,'Địa chỉ đang nhập');
+    assert.equal(order.history.filter(r=>r.op==='confirm').length,1);
+    if(initial){
+      await p.waitForSelector('#print-status[data-state="none"]');
+      assert.equal(dialogs.length,1);
+      assert.deepEqual(await jobs(),[]);
+      assert.equal(fake.calls.length,1); // Chỉ tờ thử.
+    }else{
+      await p.waitForSelector('#print-status[data-state="simulated"]');
+      assert.deepEqual(dialogs,[]);
+      assert.deepEqual(await jobs(),[job(order,'auto')]);
+      assert.equal(fake.calls.length,2); // Một tờ thử và một bill.
+    }
+    assert.deepEqual(prints,[]);
+  });
+}
+
+test('PRINT • đọc lại trước khi chốt nếu không nhận được sự kiện tạm dừng',opts,async t=>{
+  const app=await start(t,375);
+  const {p,store,fake,jobs,dialogs,prints}=app;
+  await configure(app,58);
+  const room=await scenario(p);
+  await draft(p,true);
+  await contact(p);
+  await p.waitForSelector('#print-status[data-auto="true"]');
+  const {config}=await store.printing.request(room,{op:'printer'});
+  await store.printing.request(room,{op:'printerPause',action:{revision:config.revision}});
+  await click(p,'Xác nhận đơn');
+  await see(p,'Đã xác nhận');
+  await p.waitForSelector('#print-status[data-state="none"]');
+  assert.equal(dialogs.length,1); // Hỏi xác nhận theo luồng không in, không mở hộp thoại in.
+  assert.deepEqual(prints,[]);
+  assert.deepEqual(await jobs(),[]);
+  assert.equal(fake.calls.length,1);
+});
