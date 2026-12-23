@@ -4,14 +4,28 @@ Hàm ESM [calculateFinance](./index.js) đọc một lần kiểm kê và danh s
 
 ## Chạy trên Windows với Node 24
 
-Không cần cài gói hay khởi động máy chủ. Chạy trong PowerShell ở worktree B, nền `4d716795c5db68038763a3190283c02054a8f0a7`, nhánh `parallel/fin-calculations`.
+Không cần cài gói hay khởi động máy chủ. Chạy trong PowerShell ở worktree B, nhánh `parallel/fin-calculations`. Bản sửa F1 và F2 xuất phát từ `87cfc159f1fe7bd04411b2cefaf92c451955af48`.
 
 ```powershell
 Set-Location 'D:\da_banhang\.runtime\worktrees\fin-calculations'
 $node = 'D:\da_banhang\.runtime\node-v24.24.0-win-x64\node.exe'
 & $node --version
+& $node --test tests/finance/bridge-guard.test.js
+& $node --test tests/finance/ledger.test.js tests/finance/opening.test.js tests/finance/planning.test.js tests/finance/transactions.test.js
+& $node --test tests/finance/bridge-boundaries.test.js
 & $node --test 'tests/finance/*.test.js'
+git diff --check
 ```
+
+Kết quả trên Node 24.24.0, dữ liệu giả, không có ca bỏ qua. Kiểm tra `$LASTEXITCODE` ngay sau từng lệnh để xem mã thoát.
+
+| Bộ kiểm thử | Trước sửa | Sau sửa |
+|---|---|---|
+| [Bốn ca từ gói kiểm thử](../../tests/finance/bridge-guard.test.js) | 2/4, mã 1. F1 và F2 chưa báo lỗi đầu vào | 4/4, mã 0 |
+| Bốn tệp gốc | 32/32, mã 0 | 32/32, mã 0 |
+| [Ca biên bổ sung](../../tests/finance/bridge-boundaries.test.js) | Chưa có trong bản gốc | 10/10, mã 0 |
+| Toàn bộ `tests/finance/*.test.js` | 34/36, mã 1 | 46/46, mã 0 |
+| `git diff --check` | Mã 0 | Mã 0 |
 
 Giữ cửa sổ đó, chạy tiếp ví dụ sau để xem từng bước, hạn mức cuối kỳ và chứng từ làm thay đổi lãi.
 
@@ -97,6 +111,24 @@ Mỗi phần tử của `events` có `key`, `type`, `at` cùng các trường li
 
 Hàm từ chối dữ liệu mâu thuẫn như thanh toán vượt số treo, giao trùng đơn, xuất vượt tổng vốn còn biết hoặc chi vượt quỹ có số dư đã xác nhận. Hạn mức dự kiến không sửa hay chặn lịch sử thực tế.
 
+### F1 · Vốn hàng đang giao
+
+Trước đây chỉ kiểm tra trùng đơn và số dư khi bán. Hai đơn khác nhau có thể cùng dùng hết một khoản vốn. Giờ bộ tính cộng phần vốn đã biết của các phiếu còn đang giao ngay lúc đọc `opening.inTransit` và sau mỗi `handover`. Nếu phần này vượt giá trị hàng thuộc shop tại thời điểm đó, hàm dừng với `RangeError` kèm mã phiếu, mã đơn và hai số tiền. Phiếu mua đến sau không bù được mâu thuẫn đã xảy ra trước đó.
+
+- Ví dụ `inventory: 60000` đã gồm 60.000đ đang giao của D1. Gửi lại cùng phiếu không đổi số dư. Bàn giao tiếp D2 với 60.000đ khiến tổng đang giao đạt 120.000đ và bị từ chối.
+- Khi chưa rõ vốn, xem `missing` để biết phiếu nào thiếu, chẳng hạn `PX1.cost` hoặc `opening.inventory`. Chưa đủ căn cứ để xác nhận toàn bộ vốn đang giao. Nếu riêng phần đã biết đã vượt tổng đã kiểm kê thì vẫn bị chặn. Giá vốn 0 được giữ nguyên.
+- Bàn giao không đổi tài sản hay lãi. Khi giao thành công, trừ vốn khỏi phần đang giao đồng thời ghi giá vốn đã bán. Trong mô hình mẫu, `cancel` kết thúc theo dõi đơn trước khi ghi doanh thu, không giảm giá trị hàng. Khi nối kho phải theo đúng trạng thái giao thất bại và nhận hoàn của kho. Đây là phép đối chiếu tiền, chưa kiểm tra tồn theo SKU.
+
+### F2 · Chỉ nhận trả toàn đơn
+
+Trước đây hàm bỏ qua trường bổ sung và đảo cả đơn dù nguồn chỉ muốn trả một món. Trong kỳ tính, `return` chỉ nhận đúng năm trường của mẫu sau, với mã đơn và khóa giao thành công khớp nhau.
+
+```js
+const returnEvent = { key: 'TL1', type: 'return', at: '2026-01-04T10:00:00+07:00', order: 'D1', delivery: 'GH1' };
+```
+
+Hàm từ chối trường ngoài mẫu, kể cả `amount`, `cost`, `quantity`, `lineId`, `items` hoặc chỉ dẫn lồng bên trong. Khi nguồn báo trả một phần, **giữ nguyên chứng từ và dừng đối chiếu**, không bỏ trường để ép nhận như trả toàn đơn. Lệnh `refund` là khoản tiền thực đã hoàn, vẫn cho hoàn từng phần sau hủy hoặc nhận trả hợp lệ.
+
 ## Đọc kết quả và phân bổ
 
 - `totals.money` bằng tiền mặt cộng ngân hàng. `totals.netAssets` bằng tiền, hàng, COD, phải thu khác và tài sản khác, trừ cọc, nợ nhà cung cấp và nghĩa vụ khác.
@@ -114,3 +146,8 @@ Hàm từ chối dữ liệu mâu thuẫn như thanh toán vượt số treo, gi
 2. **ORDER-02 và FIX-04** — Đối chiếu tổng đơn đúng phiên bản, mã cọc và mã hoàn tham chiếu khoản gốc, chiều tiền, quỹ, thời gian và số dư đã có đến mốc. Bản thử chỉ giới hạn hoàn theo đơn, chưa thay kiểm soát hoàn từng biên nhận. Một giao dịch chỉ có một nguồn ghi.
 3. **Sổ và đối soát** — Chốt tiền thực, COD, nợ, khoản khác, lịch sử vốn, thuế và chi phí còn thiếu. Tách từng dòng đối soát theo đơn với khóa ổn định. Chỉ dùng số ròng thực nhận, phí và số gốc đã kiểm chứng.
 4. **Giới hạn mẫu** — Một lần bàn giao và giao thành công toàn đơn, có thể nhận trả toàn đơn đã giao trong kỳ. Chưa xử lý tách chuyến, trả một phần hàng, giảm giá trị hàng lỗi, trả đơn bán từ kỳ trước hoặc ghi sổ đồng thời. Kho quyết định hàng hoàn đủ điều kiện bán lại. Không có khóa chống trùng lâu dài hoặc đọc dữ liệu thật.
+
+### Hai luồng cần thống nhất với ORDER và STOCK
+
+- **Cọc dư sau sửa đơn** — Đơn 100.000đ đã nhận 90.000đ, bỏ nón 35.000đ thì còn 65.000đ. Hoàn phần dư 25.000đ sẽ đưa tiền nhận ròng về 65.000đ và đơn vẫn xác nhận. Cần nguồn điều chỉnh khoản thu gắn phiên bản đơn và biên nhận gốc. Bản thử chưa hỗ trợ trường hợp này. Không tạo lệnh hủy giả.
+- **Trả một dòng sau giao** — Đơn đã thu đủ 100.000đ, vốn 80.000đ. Trả một nón 35.000đ có vốn 20.000đ chỉ được đảo các khoản của nón khi đủ chứng từ. Cần đối chiếu mã dòng xuất, lượng, giá bán, vốn gốc, tiền thực đã nhận và COD còn thiếu. Kho nhận và kiểm hàng chưa tạo nghĩa vụ hoàn trong ORDER. Cần tách tiếp nhận hàng, duyệt số phải hoàn và ghi nhận thực chi. Chưa tự động ghi sổ hay chuyển tiền.
