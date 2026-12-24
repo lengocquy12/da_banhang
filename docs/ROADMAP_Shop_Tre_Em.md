@@ -1,6 +1,8 @@
 # Lộ trình phát triển hệ thống bán hàng và quản lý shop trẻ em
 
-**Mốc hiện tại · FIN-01, WEB-01, PAY-01 và REPORT-01 · Đã tích hợp trong bản thực hành, chờ kiểm chứng thực tế**
+**Mốc hiện tại · PAY-01 FIX-01 · Đối soát COD theo từng lần giao · Chờ kiểm chứng thực tế**
+
+Thử [đối soát hai đơn](http://127.0.0.1:3012/?phien=1798082369921432#pay?tab=cod&orderId=7), [cửa hàng cùng phiên](http://127.0.0.1:3013/shop/?trial=1798082369921432) hoặc [vòng vốn đã khớp 6/6 bước](http://127.0.0.1:3012/?phien=1798082369490298#demo). Hướng dẫn nhập giờ và số tiền nằm ở [nhật ký COD FIX-01](#cod-fix-01) cuối trang.
 
 Mở [quản lý shop](http://127.0.0.1:3012/?phien=1798010252214354#report) và [cửa hàng](http://127.0.0.1:3013/shop/?trial=1798010252214354). Thử chốt nháp Zalo, đặt giỏ web hoặc đối soát COD của đơn web đã giao. [Bài sáu bước](http://127.0.0.1:3012/?phien=1798010251774200#demo) lưu riêng. Xem [cách chạy](../README.md#giai-đoạn-3--bản-thực-hành-chung), [kết quả, ảnh và cách thử một phiên](./KIEM_THU_GIAI_DOAN_3.md) và [việc còn lại](./TON_DONG_GIAI_DOAN_3.md). PostgreSQL riêng chỉ có dữ liệu giả. Chưa chuyển bản bán hoặc mở dịch vụ công khai.
 
@@ -37,7 +39,7 @@ Mỗi mã tương ứng với một phần có thể giao và nghiệm thu độ
 | 2–3 | PRINT-02 gồm PRINT-01 | Tự in một bill, xem và in lại, đồng bộ cấu hình giữa các tab cùng shop | ORDER-02, đối chiếu STOCK-01 nếu kho đã bật | FIX-01 · Chờ kiểm chứng thực tế trên máy in của shop |
 | 3 | FIN-01 | Theo dõi vốn, thu chi, công nợ và ngân sách | STOCK-01 | Chờ kiểm chứng thực tế · Có sổ, công nợ, kiểm kê và kế hoạch 5 quỹ |
 | 3 | WEB-01 | Khách tự đặt hàng trên web, shop tạo đơn Zalo | STOCK-01, FIN-01 | Chờ kiểm chứng thực tế · Web và nhập Zalo dùng chung kho, đơn và bill |
-| 3 | PAY-01 | Thanh toán trực tuyến, quản lý COD và đối soát | WEB-01, FIN-01 | Chờ kiểm chứng thực tế · COD và chuyển khoản thủ công, QR và webhook mô phỏng |
+| 3 | PAY-01 | Thanh toán trực tuyến, quản lý COD và đối soát | WEB-01, FIN-01 | FIX-01 · Đã kiểm tra mốc COD khi giao nhiều lần và nhập bù, chờ kiểm chứng thực tế |
 | 3 | REPORT-01 | Xem lợi nhuận và dòng tiền theo kênh, phiên LIVE | PAY-01 | Chờ kiểm chứng thực tế · Đối chiếu báo cáo với sổ và chứng từ theo nguồn, kỳ và phiên |
 
 Dùng các trạng thái **Chưa triển khai**, **Đang làm**, **Chờ kiểm chứng thực tế**, **Bị chặn** hoặc **Đã nghiệm thu**. Nếu đã chạy test cục bộ nhưng thiếu phiên LIVE thật, ghi **Chờ kiểm chứng thực tế** và giữ nguyên kết quả đã đạt.
@@ -192,6 +194,7 @@ Tạo quỹ nhập hàng, vận hành, marketing, dự phòng và thu nhập cá
 
 - [x] Webhook trùng chỉ ghi tiền một lần. Sai chữ ký hoặc sai số tiền không được tự đánh dấu đã trả đủ.
 - [x] Đơn đã cọc chỉ thu phần còn thiếu. Giao thất bại, trả hàng và hoàn tiền cập nhật đúng kho, nghĩa vụ với khách và sổ quỹ.
+- [x] Khi nhập bù COD cho đơn giao nhiều lần, bảo toàn hạn mức của các đợt đã ghi. Một dòng sai mốc chặn toàn bộ đợt, không đổi số dư. Gửi lại chứng từ hợp lệ không tăng tiền lần hai.
 
 ### REPORT-01 · Báo cáo điều hành
 
@@ -321,3 +324,16 @@ Cập nhật hàng tương ứng trong bảng tiến độ và thêm một mục
 - **Vận hành.** Node 24.24.0, PostgreSQL 17.9, `da_banhang_phase3_test` với `shop_tests` và `shop_practice`. Setup hai lượt, kiểm tra migration 009 và quyền ứng dụng. Chạy `npm.cmd run practice:shop`, mở [shop quản lý 3012](http://127.0.0.1:3012/?phien=1798010252214354#report), [cửa hàng 3013](http://127.0.0.1:3013/shop/?trial=1798010252214354) và [bài sáu bước riêng](http://127.0.0.1:3012/?phien=1798010251774200#demo).
 - **Kết quả kỹ thuật.** `npm.cmd test` đạt **290/290**. Sau khi thêm ca khách đặt ở 375 px và chủ chốt ở 1366 px trên PostgreSQL, `npm.cmd run test:pg` đạt **209/209**. Cả hai không bỏ qua ca nào. Hai bộ có phần trùng nhau. Nâng từ 005 có đơn và cọc giữ nguyên dữ liệu, không phát sinh bill hoặc bút toán cũ.
 - **Chờ chủ shop kiểm tra.** Máy in, bình luận LIVE và QR trên hai cổng mới dùng mô phỏng. Cần kiểm chứng máy in, tài khoản payOS, webhook HTTPS, kênh bán, đối soát với hãng và quy trình phục hồi trước khi triển khai thật. [Danh sách tồn đọng](./TON_DONG_GIAI_DOAN_3.md). Không sửa `.env`, không tác động dữ liệu bán, chưa merge hoặc push.
+
+<a id="cod-fix-01"></a>
+
+### 24/12/2026 · PAY-01 FIX-01 · Kiểm tra mốc COD theo từng lần giao
+
+- **Bản vá.** Áp dụng [Shop_GD3_COD_FIX_01.zip](./Shop_GD3_COD_FIX_01.zip) trên `integration/shop-phase-3` tại `b3b6e79`. [Mã đối soát](../lib/pay/cod.js) kiểm tra cả số còn thu hiện tại và hạn mức nhỏ nhất ở giây nhập bù cùng các lần đối soát đã ghi sau đó. Dùng gốc trước phí, tính cả cọc, hàng trả đã duyệt và khoản hoàn. Máy chủ kiểm tra lại khi ghi trong giao dịch khóa theo shop.
+- **Tái hiện và kết quả.** Cả ba ca [kiểm thử COD](../tests/pay/pay.test.js) đều phát hiện lỗi trên mã cũ trong PGlite. Sau vá, lần giao đầu đã thu đủ 120.000đ thì không được thêm chứng từ khác mã cho cùng giây trước lần giao sau. Với 120.000đ đã giao, cọc 50.000đ và gốc 40.000đ có phí 5.000đ, nhận bù tối đa 30.000đ. Nhập 30.001đ bị từ chối bằng `UNMATCHED`. Gửi lại đợt cũ giữ nguyên số dư.
+- **Chống ghi một phần.** Ca bổ sung có hai đơn, tổng gốc 360.000đ, phí 15.000đ. Một dòng sai giờ chặn cả đợt kể cả khi gửi phiên bản xem trước hợp lệ. Tiền còn 4.120.000đ và COD còn 360.000đ. Sửa đúng giờ rồi gửi lại cùng chứng từ, tiền lên 4.465.000đ, COD còn 0đ và chỉ có một khoản thực nhận mới.
+- **Kiểm thử tại máy shop.** Node 24.24.0, Chrome 159, PostgreSQL 17.9. `npm.cmd run db:check -- --test --practice` xác nhận `da_banhang_phase3_test` có hai schema thử ở 009. Hai ca gốc đạt 2/2. `npm.cmd run test:pg` đạt 212/212, `npm.cmd test` đạt 293/293. Mỗi bộ có 0 lỗi, 0 bỏ qua. Các bộ có ca trùng nhau. Rà soát chỉ đọc trước kiểm thử không thấy chứng từ cũ sai mốc trong dữ liệu thử. Không chạy migration, sửa chứng từ, đổi `.env` hay truy cập DB bán.
+- **Vòng vốn.** Sau khi gửi lại đợt COD và rút 20.000đ, còn tiền 4.200.000đ, vốn hàng 5.880.000đ, COD 0đ, tài sản ròng 10.080.000đ và lãi 100.000đ. Rút vốn không tạo thêm chi phí. [Mở kết quả](http://127.0.0.1:3012/?phien=1798082369490298#demo).
+- **Thử tại máy.** Chạy `npm.cmd run practice:shop` với `PRACTICE_PORT=3012` và `SHOP_PORT=3013`. [Quản lý](http://127.0.0.1:3012/?phien=1798082369921432#pay?tab=cod&orderId=7) và [cửa hàng](http://127.0.0.1:3013/shop/?trial=1798082369921432) dùng cùng phiên mẫu. Khi bàn giao, DH000005 chờ 240.000đ. DH000007 đã đối soát 120.000đ của lần giao đầu và còn 120.000đ của lần giao thứ hai.
+- **Cách kiểm tra.** Chọn cả hai đơn. Điền phí 10.000đ cho VC-01 và 5.000đ cho VC-02, quỹ Ngân hàng, mã mới `COD-LAN-2`, thực nhận 345.000đ. Đặt **Lúc thực nhận** ngày 24/12/2026 lúc 10:19:30 giờ Việt Nam và bấm **Xem trước đối soát**. Phải thấy cảnh báo của DH000007 và không có nút ghi tiền. Dùng mốc 10:19:31 hoặc sau đó theo chứng từ mẫu để xem trước hợp lệ. Dữ liệu thay đổi nếu người thử xác nhận ghi.
+- **Sẵn sàng gộp về mặt kỹ thuật.** Chưa merge hoặc push bản vá. [Tồn đọng](./TON_DONG_GIAI_DOAN_3.md) ghi nhận phần hiển thị hạn mức. LIVE, máy in và QR dùng mô phỏng. Chưa kiểm chứng LIVE, giấy in, hãng vận chuyển hay dịch vụ payOS thật.

@@ -294,3 +294,86 @@ for(const width of [375,1366])test('PAY + REPORT • Chrome '+width+' px, đối
     assert.equal((await b.detail()).net,240000);
     assert.deepEqual(errors,[]);
   });
+
+test('PAY • hai lần giao, không nhận thêm COD trước khi có hàng giao đợt sau',async()=>{
+  const {run,order}=await shop(),o=await order();
+  await o.ship();
+  const {id}=(await o.detail()).stock.parcels[0];
+  const at=new Date(Date.now()).toISOString();
+  await o.move('deliver',{id,quantity:1,occurredAt:at});
+  const items=[{orderId:o.orderId,amount:120000,fee:0}];
+  const a={...batch(items,120000),occurredAt:at};
+  await run('settle',a);
+  // Giao tiếp ở giây khác để khớp độ chính xác của ô "Lúc thực nhận".
+  await new Promise(resolve=>setTimeout(resolve,1050));
+  await o.move('deliver',{id,quantity:1});
+  const b={...batch(items,120000),occurredAt:at};
+  const old=await run('preview',b);
+  assert.ok(old.issues.length,'Cần từ chối thu thêm 120.000đ khi mới giao 120.000đ và đã đối soát đủ');
+  await assert.rejects(run('settle',b),{code:'UNMATCHED'});
+  const before=await run('snapshot');
+  assert.equal(before.batches.length,1);
+  assert.equal(before.orders[0].cod,120000);
+  assert.equal((await run('settle',a)).replayed,true);
+  const right={...b,occurredAt:now()};
+  assert.equal((await run('settle',right)).state,'settled');
+  assert.equal((await run('snapshot')).orders[0].cod,0);
+});
+
+test('PAY • nhập bù có cọc, bảo toàn cả các đợt đối soát đã ghi ở giữa',async()=>{
+  const {run,order}=await shop(),o=await order();
+  await o.manual(50000);
+  await o.ship(50000);
+  const {id}=(await o.detail()).stock.parcels[0];
+  const early=now();
+  await o.move('deliver',{id,quantity:1,occurredAt:early});
+  await new Promise(resolve=>setTimeout(resolve,1050));
+  const row=(amount,fee=0)=>batch([{orderId:o.orderId,amount,fee}],amount-fee);
+  await run('settle',row(40000,5000));
+  await new Promise(resolve=>setTimeout(resolve,1050));
+  await o.move('deliver',{id,quantity:1});
+  // Trước đợt giao cuối còn 120.000 - 50.000 - 40.000 = 30.000đ, không phải 35.000đ.
+  await assert.rejects(run('settle',{...row(30001),occurredAt:early}),{code:'UNMATCHED'});
+  const valid={...row(30000),occurredAt:early};
+  const plan=await run('preview',valid);
+  assert.deepEqual(plan.issues,[]);
+  await run('settle',{...valid,revision:plan.revision});
+  const snapshot=await run('snapshot');
+  assert.equal(snapshot.batches.length,2);
+  assert.equal(snapshot.orders[0].cod,120000);
+});
+
+test('PAY • chặn cả đợt hai đơn khi một dòng sai mốc COD, sửa giờ rồi ghi đúng một lần',async()=>{
+  const {ctx,run,order}=await shop();
+  await finance({...ctx,requestId:uuid()},'open',{version:0,cash:4000000,bank:0,initialCapital:10000000,
+    contributed:0,withdrawn:0,otherAssets:0,otherPayables:0,otherReceivables:0});
+  const a=await order(),b=await order();
+  await a.ship();
+  await a.move('deliver');
+  await b.ship();
+  const {id}=(await b.detail()).stock.parcels[0];
+  const early=now();
+  await b.move('deliver',{id,quantity:1,occurredAt:early});
+  await run('settle',{...batch([{orderId:b.orderId,amount:120000,fee:0}],120000),occurredAt:early});
+  await new Promise(resolve=>setTimeout(resolve,1050));
+  await b.move('deliver',{id,quantity:1});
+  const items=[{orderId:a.orderId,amount:240000,fee:10000},{orderId:b.orderId,amount:120000,fee:5000}];
+  const wrong={...batch(items,345000),occurredAt:early};
+  const balances=async()=>{
+    const {orders,batches}=await run('snapshot');
+    const {totals}=await finance(ctx,'snapshot');
+    return [batches.length,...[a,b].map(o=>orders.find(r=>r.orderId===o.orderId).cod),totals.money,totals.cod];
+  };
+  const before=[1,240000,120000,'4120000','360000'];
+  assert.deepEqual(await balances(),before);
+  const right={...wrong,occurredAt:now()};
+  const plan=await run('preview',right);
+  assert.deepEqual(plan.issues,[]);
+  // Máy chủ phải kiểm tra lại mốc ngay cả khi gửi kèm phiên bản xem trước hợp lệ.
+  await assert.rejects(run('settle',{...wrong,revision:plan.revision}),{code:'UNMATCHED'});
+  assert.equal((await run('preview',wrong)).issues.length,1);
+  assert.deepEqual(await balances(),before);
+  await run('settle',{...right,revision:plan.revision});
+  assert.equal((await run('settle',right)).replayed,true);
+  assert.deepEqual(await balances(),[2,0,0,'4465000','0']);
+});

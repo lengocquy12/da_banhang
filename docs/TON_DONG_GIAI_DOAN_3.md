@@ -1,11 +1,18 @@
 # Giai đoạn 3 · Việc còn lại khi dùng thử
 
-Cập nhật ngày 23/12/2026. Các ghi nhận sau áp dụng cho [bản thực hành](./KIEM_THU_GIAI_DOAN_3.md). Chỉ dùng dữ liệu giả. Đơn, tồn hoặc tiền sai phải dừng thao tác liên quan và đối chiếu chứng từ ngay.
+Cập nhật ngày 24/12/2026. Các ghi nhận sau áp dụng cho [bản thực hành](./KIEM_THU_GIAI_DOAN_3.md). Chỉ dùng dữ liệu giả. Đơn, tồn hoặc tiền sai phải dừng thao tác liên quan và đối chiếu chứng từ ngay.
+
+## PAY-01 · COD FIX-01 đã sửa trong bản thực hành
+
+Khi nhập bù trước lần giao cuối, ứng dụng kiểm tra số còn thu ở giây thực nhận và ở từng đợt đối soát sau đó. Số gốc trước phí đã phân bổ được trừ đúng một lần. Nếu một dòng vượt hạn mức, cả đợt bị chặn. Gửi lại chứng từ hợp lệ giữ nguyên quỹ và số dư.
+
+Trước khi chạy hồi quy, đã rà soát chỉ đọc 44 dòng phân bổ ở `shop_tests` và 1 dòng ở `shop_practice` trong `da_banhang_phase3_test`. Không phát hiện mã chứng từ cũ cần đối chiếu về mốc nhận COD. Bản vá áp dụng cho yêu cầu mới. Không thay đổi ngày, xóa hoặc bù chứng từ cũ. Chưa kiểm tra dữ liệu bán.
 
 ## Tiện ích cần cải thiện
 
 | Tái hiện | Ảnh hưởng | Cách dùng hiện tại | Phụ trách |
 |---|---|---|---|
+| Chọn giờ nhận trước chuyến giao cuối rồi nhập số COD vượt hạn mức tại giờ đó | Thấp. Cảnh báo chỉ ra đơn và mốc cần kiểm tra. Số còn thu trên vận đơn là số hiện tại, chưa hiển thị riêng mức tối đa ở giây đã chọn | Mở Lịch sử nhận COD, so lại giờ giao, cọc và gốc từng đợt. Căn cứ chứng từ để sửa giờ hoặc số tiền rồi xem trước lại | D · Thanh toán |
 | Giữ trang Đơn hàng hoặc Tổng quan mở rồi gửi một giỏ mới từ tab khách | Thấp. Danh sách đã mở có thể vẫn đang hiển thị lần đọc trước | Bấm Làm mới hoặc mở lại mục. Tra yêu cầu cũ trước khi bấm gửi lần nữa | A · Quản lý |
 | Tạo nhiều vòng vốn rồi vào Thực hành | Thấp. Danh sách shop dài, chưa đặt tên tùy chọn hay ẩn bài cũ | Phân biệt bằng thời điểm và mã phiên, lưu đường dẫn cần giữ | A · Thực hành |
 | Lọc bán chậm ngay sau khi nhập mẫu mới | Thấp. Mẫu vừa nhập cũng có thể hiện ở đây do chưa có nhiều lượt giao | Kiểm tra ngày nhập và số giao 30 ngày. Ngưỡng hiện tại là tối đa 2 món giao, sắp hết là còn tối đa 3 món bán được | D · Báo cáo |
