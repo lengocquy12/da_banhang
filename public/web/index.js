@@ -5,6 +5,10 @@ const option=(value,title,disabled=false)=>`<option value="${esc(value)}"${disab
 const label=v=>[v.sku,v.color,v.size?'Size '+v.size:'Một cỡ'].filter(Boolean).join(' · ');
 const nullable=input=>input.value===''?null:input.valueAsNumber;
 const $=(root,selector)=>root.querySelector(selector);
+const local=api=>new URL(api.shopUrl,location.href).protocol!=='https:';
+const policy={contact:'Liên hệ shop',delivery:'Giao hàng và phí vận chuyển',returns:'Đổi trả',privacy:'Sử dụng thông tin khách'};
+const guidance='Khi máy tắt, ngủ hoặc mất mạng, khách không đặt được và thông báo thanh toán có thể đến trễ. '+
+  'Mở lại ứng dụng, kiểm tra địa chỉ khách, đơn mới và các giao dịch cần đối chiếu trước khi tiếp tục.';
 const link=(api,key,value)=>{
   const source=new URL(api.shopUrl,location.href);
   const target=new URL('/shop/',source.origin);
@@ -20,7 +24,7 @@ async function copy(root,url) {
   field.select();
   try {
     await navigator.clipboard.writeText(url);
-    $(root,'[data-copy]').textContent='Đã sao chép. Chỉ mở được trên máy này.';
+    $(root,'[data-copy]').textContent=new URL(url).protocol==='https:'?'Đã sao chép địa chỉ cửa hàng. Kiểm tra bằng 4G trước khi chia sẻ.':'Đã sao chép. Chỉ mở được trên máy này.';
   } catch { $(root,'[data-copy]').textContent='Nhấn Ctrl+C để sao chép liên kết đang chọn.'; }
 }
 
@@ -46,18 +50,19 @@ function message(target,text,error=false) {
 }
 
 async function imageFile(file) {
-  if (!['image/jpeg','image/png','image/webp'].includes(file.type) || file.size>8*1024*1024)
-    throw new Error('Chọn ảnh JPG, PNG hoặc WebP dưới 8 MB.');
+  if (!['image/jpeg','image/png','image/webp'].includes(file.type) || file.size>24*1024*1024)
+    throw new Error('Chọn ảnh JPG, PNG hoặc WebP tối đa 24 MB.');
   const bitmap=await createImageBitmap(file);
   try {
-    for (const [size,quality] of [[640,.82],[520,.74],[410,.67],[310,.62]]) {
+    for (const [size,quality] of [[960,.84],[768,.8],[640,.76],[520,.72],[410,.67],[310,.62],[220,.58]]) {
       const scale=Math.min(1,size/Math.max(bitmap.width,bitmap.height));
       const canvas=document.createElement('canvas');
       canvas.width=Math.max(1,Math.round(bitmap.width*scale));
       canvas.height=Math.max(1,Math.round(bitmap.height*scale));
       const ctx=canvas.getContext('2d');
       ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
-      const value=canvas.toDataURL('image/webp',quality);
+      let value=canvas.toDataURL('image/webp',quality);
+      if (!value.startsWith('data:image/webp;')) value=canvas.toDataURL('image/jpeg',quality);
       if (value.length<=92160) return value;
     }
     throw new Error('Ảnh còn quá lớn. Hãy cắt lại phần sản phẩm.');
@@ -74,6 +79,12 @@ function settings(root,api,model,update) {
         <label>Tên hiển thị<input name="name" maxlength="72" required value="${esc(model.name)}"></label>
         <label class="web-switch"><input name="enabled" type="checkbox" ${model.enabled?'checked':''}> Nhận đơn trên web</label>
         <p>Khi tắt, khách vẫn tra được đơn đã gửi. Nhân viên vẫn có thể nhập đơn Zalo.</p>
+        <details class="web-policy" ${model.needsPolicy?'open':''}>
+          <summary>Liên hệ và chính sách bán hàng</summary>
+          <p>Khách xem nội dung này tại cửa hàng và khi nhập địa chỉ. Cần điền đủ trước khi mở bán qua Internet.</p>
+          ${Object.entries(policy).map(([key,name])=>`<label>${name}<textarea name="policy-${key}" rows="2" maxlength="1000">${esc(model.policy?.[key])}</textarea></label>`).join('')}
+        </details>
+        <details class="web-policy"><summary>Khi khách không mở được trang</summary><p>${guidance}</p></details>
         <hr>
         <label>Chọn mẫu để cập nhật<select name="product">${products.map((p,i)=>option(i,p.code+' · '+p.name)).join('')}</select></label>
         <p>Thêm mã, màu hoặc size trong Danh mục dùng chung. Chỉ mẫu đang chọn được cập nhật khi bấm lưu.</p>
@@ -90,13 +101,23 @@ function settings(root,api,model,update) {
   let current=null,photo='',processing=false;
   function picture() {
     const box=$(content,'[data-image]');
-    box.innerHTML=photo?`<img src="${esc(photo)}" alt="Ảnh mẫu đang chọn">`:'<span>Chưa có ảnh</span>';
+    box.innerHTML=photo?`<button type="button" aria-label="Xem trước ảnh sản phẩm"><img src="${esc(photo)}" alt="Ảnh mẫu đang chọn"></button>`:'<span>Chưa có ảnh</span>';
+    if (photo) $(box,'button').onclick=()=>{
+      const preview=document.createElement('dialog');
+      preview.className='web-preview';
+      preview.innerHTML=`<img src="${esc(photo)}" alt="Ảnh xem trước"><button type="button">Đóng ảnh</button>`;
+      preview.onclose=()=>preview.remove();
+      $(preview,'button').onclick=()=>preview.close();
+      root.append(preview);
+      preview.showModal();
+    };
     $(content,'[data-clear]').disabled=!photo;
+    $(content,'[data-photo-size]').textContent=photo?'Ảnh đã thu nhỏ · '+Math.ceil(photo.length*.75/1024)+' KB. Bấm ảnh để xem trước.':'Chọn JPG, PNG hoặc WebP tối đa 24 MB. Ảnh được thu nhỏ trên máy này.';
   }
   function select() {
     current=products[Number(fields.product.value)];
     message(note,'');
-    productLink.disabled=!current || !model.enabled || !current.variants.some(v=>v.active && v.enabled);
+    productLink.disabled=api.webEnabled===false || !current || !model.enabled || !current.variants.some(v=>v.active && v.enabled);
     if (!current) {
       content.innerHTML='<h3>Chưa có sản phẩm</h3><p>Thêm mẫu trong Danh mục, nhập kho và mở bán SKU trước khi gửi giỏ cho khách.</p>';
       return;
@@ -110,6 +131,7 @@ function settings(root,api,model,update) {
         <div><label>Ảnh sản phẩm<input name="photo" type="file" accept="image/png,image/jpeg,image/webp"></label>
           <button type="button" data-clear>Xóa ảnh</button></div>
       </div>
+      <small data-photo-size></small>
       <label>Nhóm sản phẩm<input name="category" maxlength="40" value="${esc(p.group)}"></label>
       <label>Mô tả<textarea name="description" rows="2" maxlength="1200">${esc(p.detail)}</textarea></label>
       <label>Bảng size riêng của mẫu<textarea name="chart" rows="2" maxlength="1400" placeholder="Thêm số đo, lưu ý chọn size…">${esc(p.chart)}</textarea></label>
@@ -134,10 +156,10 @@ function settings(root,api,model,update) {
     fields.photo.onchange=async()=>{
       const file=fields.photo.files[0];
       if (!file || processing) return;
-      processing=fields.product.disabled=submit.disabled=fields.photo.disabled=true;
+      processing=fields.product.disabled=submit.disabled=fields.photo.disabled=$(content,'[data-clear]').disabled=true;
       message(note,'Đang thu nhỏ ảnh…');
       try { photo=await imageFile(file); picture(); message(note,''); }
-      catch (error) { fields.photo.value=''; message(note,error.message,true); }
+      catch (error) { fields.photo.value=''; picture(); message(note,error instanceof DOMException?'Không đọc được ảnh, hãy thử tệp khác.':error.message,true); }
       finally { processing=fields.product.disabled=submit.disabled=fields.photo.disabled=false; }
     };
   }
@@ -147,7 +169,13 @@ function settings(root,api,model,update) {
   form.onsubmit=async event=>{
     event.preventDefault();
     if (processing) return;
-    const data={version:model.version,name:fields.name.value.trim(),enabled:fields.enabled.checked,products:[]};
+    const rules=Object.fromEntries(Object.keys(policy).map(k=>[k,fields['policy-'+k].value.trim()]));
+    if (fields.enabled.checked && model.policyRequired && Object.values(rules).some(v=>!v)) {
+      $(root,'.web-policy').open=true;
+      $(form,'[name="policy-'+Object.keys(rules).find(k=>!rules[k])+'"]').focus();
+      return message(note,'Nhập đủ chính sách trước khi nhận đơn trên Internet.',true);
+    }
+    const data={version:model.version,name:fields.name.value.trim(),enabled:fields.enabled.checked,policy:rules,products:[]};
     const p=current;
     if (p) {
       const rows=[...content.querySelectorAll('.web-variant')];
@@ -163,6 +191,7 @@ function settings(root,api,model,update) {
     try {
       const result=await save(data);
       model.version=result.version; model.name=data.name; model.enabled=data.enabled;
+      model.policy=data.policy;
       if (p) {
         const saved=data.products[0];
         Object.assign(p,{detail:saved.description,group:saved.category,image:saved.image,chart:saved.chart});
@@ -170,7 +199,7 @@ function settings(root,api,model,update) {
           const {price,enabled,min,max}=saved.variants[i];
           Object.assign(v,{enabled,min,max,webPrice:price,price:price??v.basePrice});
         });
-        productLink.disabled=!model.enabled || !p.variants.some(v=>v.active && v.enabled);
+        productLink.disabled=api.webEnabled===false || !model.enabled || !p.variants.some(v=>v.active && v.enabled);
       }
       update();
       message(note,'Đã lưu cài đặt. Tải lại trang khách để xem thay đổi.');
@@ -185,14 +214,14 @@ function settings(root,api,model,update) {
 function zalo(root,api,model) {
   const save=writer(api,'zalo');
   const list=()=>model.products.flatMap(p=>p.variants.filter(v=>v.active!==false).map(v=>({...v,name:p.name,
-    published:v.published ?? (model.enabled && v.enabled),code:p.code})));
+    published:api.webEnabled!==false && (v.published ?? (model.enabled && v.enabled)),code:p.code})));
   let variants=list();
   const items=new Map();
   let busy=false;
   root.innerHTML=`<form class="web-grid">
     <fieldset class="web-card web-stack">
       <h3>Thông tin từ tin nhắn</h3>
-      ${api.practice?'<button type="button" data-fill>Điền liên hệ mẫu</button>':''}
+      ${api.practice || model.acceptance?'<button type="button" data-fill>Điền liên hệ mẫu</button>':''}
       <label>Người nhận<input name="recipient" autocomplete="off" required maxlength="100"></label>
       <label>Số di động<input name="phone" type="tel" autocomplete="off" required maxlength="22" placeholder="09…"></label>
       <label>Địa chỉ giao hàng<textarea name="address" rows="3" minlength="5" maxlength="400" required></textarea></label>
@@ -230,7 +259,7 @@ function zalo(root,api,model) {
     submit.disabled=busy || invalid || !rows.length;
     share.disabled=submit.disabled || unavailable;
     $(root,'[data-guide]').textContent=unavailable?'Giỏ có mã chưa mở bán trên web, chỉ nhập trực tiếp được.':
-      'Liên kết không có thông tin khách. Không tự gửi Zalo. Chỉ mở được trên máy này.';
+      'Liên kết không có thông tin khách. Không tự gửi Zalo.'+(local(api)?' Chỉ mở được trên máy này.':'');
     product.disabled=!current()?.published;
     add.disabled=!current()?.stock || rows.length>=50;
   }
@@ -309,19 +338,21 @@ export async function render(root,api) {
   container.className='web-admin';
   container.innerHTML=`
     <header class="web-head"><div><h2></h2><p></p></div>
-      <div class="web-row"><button type="button" data-copy-shop>Sao chép link</button>
+      <div class="web-row" ${api.webEnabled===false?'hidden':''}><button type="button" data-copy-shop>Sao chép link</button>
         <a href="${esc(link(api))}" target="_blank" rel="noopener">Mở cửa hàng ↗</a></div>
     </header>
     <div class="web-tabs" ${owner?'':'hidden'}>${owner?'<button type="button" data-settings>Cấu hình cửa hàng</button>':''}
       <button type="button" data-zalo>Nhập đơn từ Zalo</button></div>
-    <div class="web-share" hidden><label>Liên kết trên máy này<input data-url readonly></label><p data-copy></p></div>
+    <div class="web-share" hidden><label>${local(api)?'Liên kết trên máy này':'Liên kết khách hàng'}<input data-url readonly></label><p data-copy></p></div>
     <div class="web-config"></div><div class="web-zalo"></div>`;
   root.replaceChildren(container);
   const config=$(container,'.web-config'),entry=$(container,'.web-zalo');
   const settingsButton=$(container,'[data-settings]'),zaloButton=$(container,'[data-zalo]');
   const update=()=>{
     $(container,'h2').textContent=model.name;
-    $(container,'header p').textContent=(model.enabled?'Đang nhận đơn web':'Đang tạm dừng web')+' · Chỉ mở trên máy này';
+    $(container,'header p').textContent=api.webEnabled===false?'Cổng khách đang tắt. Vẫn nhập đơn từ Zalo được.':
+      (model.enabled?'Đang nhận đơn web':'Đang tạm dừng web')+
+      (local(api)?' · Chỉ mở trên máy này':' · '+new URL(api.shopUrl).host+' · Thử qua 4G trước khi chia sẻ');
   };
   let refreshOrderForm;
   function show(orders) {

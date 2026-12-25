@@ -1,5 +1,6 @@
 // Minh họa SVG tự vẽ. Mỗi hình dùng bộ ID riêng để hiển thị đồng thời ở lưới và giỏ.
 let serial = 0;
+export const example={name:'Khách mẫu Mây',phone:'0900000000',address:'Nhà số 1, phố Minh Họa, phường Mây',note:''};
 
 const daisy = `<path fill="#fffef3" stroke="none" d="M0-4C-8-14 7-16 3-5C10-15 17 0 5 0C18 4 7 15 3 4C6 16-7 16-3 5C-9 15-18 4-5 1C-17 2-14-11-4-4Z"/>
   <circle r="3.6" fill="#e6972f" stroke="none"/>`;

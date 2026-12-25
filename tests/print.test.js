@@ -13,7 +13,7 @@ before(async()=>{
   if(pg)for(const conn of [db,pool]){
     const m=await conn.check();
     assert.equal(m.schema,'shop_tests');
-    assert.equal(m.migration,'009');
+    assert.equal(m.migration,'012');
   }
 });
 after(async()=>{if(pg)await pool.close();await db?.close();});

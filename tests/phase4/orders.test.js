@@ -1,0 +1,260 @@
+import {test,before,after} from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID as uuid} from 'node:crypto';
+import {mkdir} from 'node:fs/promises';
+import {chromium} from 'playwright-core';
+import {executablePath,testSource} from '../fixture.js';
+import {testDatabase} from '../engine.js';
+import {createStore,postgresDatabase} from '../../lib/orders/database.js';
+import {localOwner} from '../../lib/operations/accounts.js';
+import {createPhaseServer} from '../../lib/phase3/server.js';
+import {context} from '../../lib/phase3/context.js';
+import {orders} from '../../lib/phase3/orders.js';
+import {opening} from '../../lib/phase3/demo.js';
+import {web,checkout} from '../../lib/web/service.js';
+import {pay} from '../../lib/pay/service.js';
+import {finance} from '../../lib/finance/service.js';
+import {createSimulator} from '../../lib/print/simulator.js';
+import {analyze,quickLines} from '../../public/groups.js';
+
+let db,peer;
+const pg=process.env.ORDER_PG_TEST==='1';
+before(async()=>{
+  db=pg?postgresDatabase('test'):await testDatabase();
+  peer=pg?postgresDatabase('test'):db;
+  if(pg)for(const connection of [db,peer])assert.equal((await connection.check()).schema,'shop_tests');
+  else db.target='test';
+});
+after(async()=>{if(pg)await peer.close();await db.close();});
+const list=[
+  {code:'A01',name:'Bộ Gấu',color:'Hồng',size:'90',sku:'A01-H-90',price:120000},
+  {code:'N01',name:'Nón Mây',color:'Kem',size:'',sku:'N01',price:35000}
+];
+const lines=list.map(({sku,price})=>({sku,quantity:1,price}));
+const contact={recipient:'Người thử',phone:'0900000012',address:'Địa chỉ thử nghiệm',note:'Không in ghi chú'};
+const action=(op,data)=>({id:uuid(),op,data});
+async function configure(store,channel) {
+  const {printing}=store;
+  const step=(op,action)=>printing.request({channel},{op,action});
+  const target={deviceId:'simulator',paper:58};
+  const {id}=await step('printerTest',{...target,id:uuid()});
+  await printing.tick([channel]);
+  await step('printerSave',{...target,testId:id,enabled:true,verified:true,revision:0});
+}
+async function setup(qty=2,acceptance=false) {
+  const channel='gd4_'+uuid().slice(0,8),room={channel,roomId:'4444'};
+  // Tuyến HTTP nghiệm thu chạy trên nguồn giả riêng đã xác minh phía trên.
+  const raw=acceptance?{target:'acceptance',transaction:db.transaction.bind(db)}:db;
+  const printer=createSimulator(),options={operations:true,printer};
+  const store=createStore(raw,options),other=createStore(peer,options);
+  const owner=(role='owner',alternate=false)=>context(alternate?peer:raw,channel,{role,actor:'Người thử',store:alternate?other:store});
+  const detail=(id,role='owner')=>orders(owner(role),'detail',{id});
+  const webOrder=(source='web',items=lines)=>checkout(owner(),source,{requestId:uuid(),contact,lines:items});
+  const write=async(id,op,action,role='owner')=>{
+    const {version,draftVersion}=await detail(id);
+    return orders(owner(role),role==='owner'?'write':'staff',{id,version,draftVersion,op,action});
+  };
+  const jobs=()=>raw.transaction(async tx=>(await tx.query(
+    "SELECT order_id,state,error_code FROM print_jobs WHERE channel=$1 AND origin='auto' ORDER BY created_at",[channel])).rows,true);
+  for(const product of list)await store.write(room,action('catalog',{...product,active:true,aliases:[]}));
+  const {stamp,version}=await store.stockView(channel);
+  await store.stockWrite(channel,action('open',{stamp,version,minutes:30,startedAt:new Date(Date.now()-60000).toISOString(),
+    orders:[],external:[],debts:[],lines:list.map(({sku},i)=>({sku,good:qty,cost:i?20000:60000}))}));
+  const first={...opening,cash:10000000-qty*80000};
+  const preview=await finance(owner(),'preview',first);
+  await finance(owner(),'open',{...first,stamp:preview.stamp,verified:true});
+  const publish=(version=0,enabled=true,price=null)=>web(owner(),'save',{name:'Cửa hàng thử',version,enabled,
+    products:list.map(({code,sku})=>({code,variants:[{sku,price,enabled:true}]}))});
+  await publish();
+  await configure(store,channel);
+  return {raw,room,channel,printer,store,other,owner,detail,webOrder,jobs,write,publish};
+}
+
+test('GĐ4 02 • nhân viên chốt một lần, giữ hai SKU, tờ giao 58 mm, soạn rồi nhận COD',async()=>{
+  const a=await setup();
+  const {orderId:id}=await a.webOrder();
+  const staff=()=>a.owner('staff');
+  const first=await orders(staff(),'shift');
+  assert.deepEqual(first.counts,{waiting:1,packing:0,ready:0});
+  assert.equal(first.low.length,2);
+  const list=await orders(staff(),'list');
+  assert.deepEqual(list[0].goods.map(i=>i.sku),lines.map(i=>i.sku));
+  assert.doesNotMatch(JSON.stringify([first,list,await a.detail(id,'staff')]),/cost|stockVersion|cash|asset|actor|reference|payable|ledger|good_value|settled/i);
+  const confirm={id,version:1,draftVersion:0,op:'confirm',action:{verified:true,printerRevision:1}};
+  for(const op of ['receive','ship','deliver','cancel','edit'])await assert.rejects(orders(staff(),'staff',{...confirm,op}),{code:'DENIED'});
+  await assert.rejects(orders(staff(),'staff',{...confirm,action:{verified:true,price:1}}),{code:'DENIED'});
+  const ctx=staff();
+  const result=await orders(ctx,'staff',confirm);
+  assert.deepEqual(await orders(ctx,'staff',confirm),result);
+  await assert.rejects(orders(a.owner(),'write',confirm),{code:'STALE'});
+  assert.equal((await orders(staff(),'shift')).counts.packing,1);
+  await a.write(id,'stage',{stage:'packing'},'staff');
+  await a.write(id,'stage',{stage:'ready'},'staff');
+  await a.store.printing.tick([a.channel]);
+  assert.equal((await orders(staff(),'shift')).counts.ready,1);
+  assert.equal(a.printer.calls.length,2); // in thử + một bill duy nhất
+  const {rows,paper}=a.printer.calls[1];
+  assert.equal(paper,58);
+  const bill=JSON.stringify(rows);
+  assert.match(bill,/Người thử.*0900000012.*Địa chỉ thử nghiệm.*Hồng.*90.*Nón Mây.*155\.000đ.*0đ.*155\.000đ/);
+  assert.doesNotMatch(bill,/Không in ghi chú|60000|20000/);
+  const o=await a.detail(id);
+  assert.equal(o.stock.holds.length,2);
+  await pay(a.owner(),'shipment',{orderId:id,carrier:'Hãng thử',tracking:'VC-01',amount:155000});
+  const transport={verified:true,source:'VC-01',version:o.stock.version,shipmentVersion:1};
+  await assert.rejects(a.write(id,'ship',{...transport,shipmentVersion:2}),{code:'STALE'});
+  await a.write(id,'ship',transport);
+  await a.write(id,'deliver',{...transport,source:'VC-01-G',version:(await a.detail(id)).stock.version});
+  await pay(a.owner(),'settle',{occurredAt:new Date().toISOString(),reference:'NHAN-01',account:'Ngân hàng',
+    items:[{orderId:id,amount:155000,fee:5000}],net:150000});
+  assert.equal((await finance(a.owner(),'snapshot')).totals.profit,'70000');
+  assert.equal((await a.detail(id)).due,0);
+  assert.equal(await a.other.printing.tick([a.channel]),false);
+  assert.equal((await a.jobs()).length,1);
+  assert.deepEqual(await a.store.stockCheck(a.channel),[]);
+});
+
+test('GĐ4 03 • LIVE nhiều món và web tranh SKU cuối. Bên thiếu không giữ món khác, không có bill',async()=>{
+  const a=await setup(1);
+  const w=await a.webOrder('web',[lines[0]]);
+  const {room}=a;
+  const chat={key:'m:1',roomId:room.roomId,userId:'11',messageId:'1',comment:'A01 hồng 90 + N01',receivedAt:new Date().toISOString()};
+  const hint=analyze(chat.comment,await a.store.open(room));
+  assert.ok(hint.group && hint.quick);
+  await a.store.write(room,action('save',{key:chat.key,lines:quickLines(hint)}),chat);
+  await orders(a.owner(),'write',{roomId:room.roomId,customer:'u:11',op:'contact',version:0,draftVersion:1,action:contact});
+  const live=await a.store.managedDetail(room,'u:11');
+  assert.equal(live.items,2);
+  const requests=[w.orderId,live.id].map((id,i)=>({id,version:1,draftVersion:i,op:'confirm',action:{verified:true}}));
+  const callers=[a.owner(),a.owner('owner',true)];
+  const run=i=>orders(callers[i],'write',requests[i]);
+  const results=await Promise.allSettled([run(0),run(1)]);
+  assert.equal(results.filter(r=>r.status==='fulfilled').length,1);
+  const winner=results.findIndex(r=>r.status==='fulfilled'),loser=1-winner;
+  assert.equal(results[loser].reason.code,'SHORT');
+  assert.match(results[loser].reason.message,/A01-H-90.*thiếu 1/);
+  assert.deepEqual(await run(winner),results[winner].value);
+  assert.equal((await a.detail(requests[loser].id)).status,'draft');
+  const stock=await a.store.stockView(a.channel);
+  assert.equal(stock.catalog.find(r=>r.sku===lines[0].sku).available,0);
+  assert.equal(stock.catalog.find(r=>r.sku==='N01').held,winner);
+  assert.deepEqual((await a.jobs()).map(r=>r.order_id),[requests[winner].id]);
+  assert.deepEqual(await a.store.stockCheck(a.channel),[]);
+});
+
+test('GĐ4 • đổi giá sau khi đặt phải đối chiếu, tắt web vẫn nhận Zalo',async()=>{
+  const a=await setup();
+  const {orderId}=await a.webOrder();
+  await a.publish(1,true,145000);
+  await assert.rejects(a.write(orderId,'confirm',{verified:true}),{code:'PRICE'});
+  assert.equal((await a.detail(orderId)).status,'draft');
+  assert.deepEqual(await a.jobs(),[]);
+  await a.publish(2,false);
+  assert.equal((await orders(a.owner(),'shift')).connections.web,false);
+  await assert.rejects(a.webOrder(),{code:'WEB_CLOSED'});
+  const {orderId:id}=await a.webOrder('zalo');
+  await a.write(id,'confirm',{verified:true});
+  assert.equal((await a.detail(id)).stock.state,'held');
+  assert.equal((await a.jobs()).length,1);
+  await a.publish(3,true);
+  assert.equal((await orders(a.owner(),'shift')).connections.web,true);
+  assert.equal((await orders({...a.owner(),env:{SHOP_WEB_ENABLED:'0'}},'shift')).connections.web,false);
+});
+
+test('GĐ4 09 • chế độ in đã đổi, hủy đang chờ, mở lại sau mất phản hồi không in thêm',async()=>{
+  const a=await setup(3);
+  const {orderId:id}=await a.webOrder();
+  await a.write(id,'confirm',{verified:true});
+  const o=await a.detail(id);
+  await a.store.manage({channel:a.channel,roomId:'web'},{...action('cancel',{verified:true,reason:'Thử hủy'}),customer:o.customer,
+    version:o.version,draftVersion:o.draftVersion});
+  await a.other.printing.tick([a.channel]);
+  assert.equal((await a.jobs())[0].error_code,'CANCELLED');
+  const z=await a.webOrder('zalo');
+  await a.write(z.orderId,'confirm',{verified:true});
+  a.printer.results.push(new Error('Mất phản hồi'));
+  await a.store.printing.tick([a.channel]);
+  assert.equal((await a.jobs())[1].state,'unknown');
+  const shift=await orders(a.owner(),'shift');
+  assert.deepEqual(shift.print.map(p=>p.id),[z.orderId]);
+  await a.other.printing.tick([a.channel]);
+  assert.equal(a.printer.calls.length,2);
+  const next=await a.webOrder();
+  await a.other.printing.request({channel:a.channel},{op:'printerPause',action:{revision:1}});
+  await assert.rejects(a.write(next.orderId,'confirm',{verified:true,printerRevision:1}),{code:'PRINTER_CHANGED'});
+  assert.equal((await a.detail(next.orderId)).status,'draft');
+  await a.write(next.orderId,'confirm',{verified:true,printerRevision:2});
+  assert.equal((await a.jobs()).length,2);
+});
+
+test('GĐ4 02 • Chrome đăng nhập, đầu ca và tìm SKU khi đang nhận đơn, giữ liên hệ, xác nhận không hộp thoại, LIVE',
+  {timeout:120000,skip:!executablePath&&'Cần Edge hoặc Chrome'},async t=>{
+  const a=await setup(3,true);
+  const password=uuid();
+  await localOwner(a.raw,a.channel,'owner',password);
+  const {connections,createConnection}=testSource();
+  const server=createPhaseServer({db:a.raw,shop:a.channel,createConnection,printOptions:{printer:a.printer}});
+  const {url}=await server.listen(0,0);
+  t.after(()=>server.close());
+  const browser=await chromium.launch({executablePath,headless:true});
+  t.after(()=>browser.close());
+  const p=await browser.newPage({locale:'vi-VN',viewport:{width:1366,height:840}});
+  const errors=[];
+  p.setDefaultTimeout(16000);
+  p.on('pageerror',e=>errors.push(e.message));
+  p.on('dialog',d=>{errors.push(d.type());d.dismiss();});
+  const click=name=>p.getByRole('button',{name,exact:true}).click();
+  const snap=async name=>{
+    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),name);
+    if(process.env.GD4_SHOTS==='1'){
+      await mkdir('test-results/gd4',{recursive:true});
+      await p.screenshot({path:'test-results/gd4/'+name+'-'+p.viewportSize().width+'.png',
+        fullPage:true,animations:'disabled',mask:[p.locator('.ds-page input[name=phone]')],maskColor:'#dce7e7'});
+    }
+  };
+  await p.goto(url);
+  await p.fill('[name=username]','owner');
+  await p.fill('[name=password]',password);
+  await click('Đăng nhập');
+  await p.locator('.shift-work').getByText(/Đã xử lý hết/).waitFor();
+  const w=await a.webOrder();
+  await p.locator('.shift-work').getByText(w.code).waitFor();
+  await snap('dau-ca');
+  await p.setViewportSize({width:375,height:812});
+  await snap('dau-ca');
+  await p.locator('[data-filter=draft]').click();
+  await p.locator('[name=text]').fill('a01-h');
+  await p.locator('.ds-open').waitFor();
+  const z=await a.webOrder('zalo');
+  await p.locator('.ds-open').nth(1).waitFor();
+  assert.equal(await p.locator('[name=text]').inputValue(),'a01-h');
+  await snap('don');
+  await click('Mở '+z.code);
+  await p.locator('.ds-edit-contact summary').click();
+  await p.fill('.ds-staff [name=address]','Nội dung đang nhập');
+  await click('Danh sách');
+  await click('Mở '+z.code);
+  assert.equal(await p.locator('.ds-staff [name=address]').inputValue(),'Nội dung đang nhập');
+  await click('Lưu liên hệ');
+  await p.getByText('Đã lưu liên hệ.').waitFor();
+  await click('Xác nhận đơn');
+  await p.getByText('Đã xác nhận đơn và giữ hàng.').waitFor();
+  await p.locator('.ds-order-print').filter({hasText:'Đã mô phỏng'}).waitFor();
+  await click('Bắt đầu soạn');
+  await click('Sẵn sàng giao');
+  await p.locator('.ds-tag').filter({hasText:'Sẵn sàng giao'}).waitFor();
+  assert.equal((await a.jobs()).length,1);
+  await p.goto(url+'/live?show=live');
+  await p.getByText('Nghiệm thu · Dữ liệu giả').waitFor();
+  await click('Kết nối');
+  await p.locator('#live-status').filter({hasText:'Đang kết nối LIVE'}).waitFor();
+  for(let n=0;n<100&&!connections.length;n++)await new Promise(resolve=>setTimeout(resolve,30));
+  assert.ok(connections.length);
+  connections[0].ready('4444',{data:{owner:{id_str:'11',display_id:a.channel}}});
+  await p.waitForSelector('body.selling');
+  connections[0].chat('1','A01 hồng 90 + N01',{id:'11',nickname:'Khách thử'},'4444');
+  await click('Tạo đơn nháp');
+  await p.locator('#items').filter({hasText:'2'}).waitFor();
+  await snap('live');
+  assert.deepEqual(errors,[]);
+});

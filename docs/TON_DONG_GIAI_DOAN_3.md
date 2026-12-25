@@ -1,5 +1,7 @@
 # Giai đoạn 3 · Việc còn lại khi dùng thử
 
+**25/12/2026** — [Bản giai đoạn 4](KIEM_THU_GIAI_DOAN_4.md) đã bổ sung hạn mức COD theo giờ, tự cập nhật Đầu ca và danh sách đơn, xem trước và giảm dung lượng ảnh. Tổng quan vẫn có thể cần mở lại sau khi ghi từ tab khác. Bảng dưới giữ nguyên kết quả tại thời điểm giai đoạn 3.
+
 Cập nhật ngày 24/12/2026. Các ghi nhận sau áp dụng cho [bản thực hành](./KIEM_THU_GIAI_DOAN_3.md). Chỉ dùng dữ liệu giả. Đơn, tồn hoặc tiền sai phải dừng thao tác liên quan và đối chiếu chứng từ ngay.
 
 ## PAY-01 · COD FIX-01 đã sửa trong bản thực hành

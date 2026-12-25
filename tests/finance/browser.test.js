@@ -35,7 +35,7 @@ test('FIN UI • kiểm kê, thu chi, điều chỉnh và quỹ trên 375 và 13
       import {render} from '/index.js';
       await render(document.querySelector('main'),{role:'owner',call:window.financeTest});
       </script></html>`});
-    if(!['style.css','index.js','ui.js','operations.js'].includes(path))return route.abort();
+    if(!['style.css','index.js','ui.js','operations.js','day.js'].includes(path))return route.abort();
     return route.fulfill({contentType:path.endsWith('css')?'text/css':'text/javascript',
       body:await readFile(new URL('../../public/finance/'+path,import.meta.url))});
   });
@@ -79,6 +79,16 @@ test('FIN UI • kiểm kê, thu chi, điều chỉnh và quỹ trên 375 và 13
   await click('Xem trước');await visible('Cân đối nhập và rút');
   await layout();
   await click('Lưu cấu hình');await visible('Đã lưu cấu hình quỹ. Không có chuyển tiền.');
+  await click('Chốt ngày');
+  await page.getByLabel('Thực đếm Tiền mặt').fill('3999999');
+  await page.getByLabel('Thực đếm Ngân hàng').fill('0');
+  await fill('countNote','Cần kiểm tra lại một đồng.');
+  await click('Lưu kiểm đếm');await visible('Đã lưu lần kiểm đếm 1. Tiền trong sổ giữ nguyên.');
+  await visible('Lệch -1đ');
+  await layout();
+  const download=page.waitForEvent('download');
+  await click('Xuất bảng đối chiếu');
+  assert.match((await download).suggestedFilename(),/^kiem-dem-\d{4}-\d\d-\d\d\.csv$/);
   await click('Tổng quan');
   for(const width of [375,1366]) {
     await page.setViewportSize({width,height:812});await layout();

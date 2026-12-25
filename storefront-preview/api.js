@@ -149,6 +149,14 @@ export function createShop() {
   }
 
   return {
+    sampleCart:'/?zalo=A01-H-90:1,N01:2',
+    scenario:sku=>`<label class="scenario">Tình huống thử<select id="scenario">
+      <option value="">Bình thường</option>
+      <option value="held">Khách khác vừa giữ ${sku}</option>
+      <option value="price">${sku} tăng 5.000đ</option>
+      <option value="offline">Mất mạng trước khi gửi</option>
+      <option value="lost">Mất phản hồi sau khi gửi</option>
+    </select></label>`,
     readCatalog: async () => structuredClone(products),
     checkCart: async lines => review(lines),
     sendOrder

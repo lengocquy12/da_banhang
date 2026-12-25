@@ -1,0 +1,37 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {copyFile,open} from 'node:fs/promises';
+import {resolve,basename} from 'node:path';
+import {loadConfig,postgresDatabase} from '../../lib/orders/database.js';
+import {backup,restore,restoreName,inventory,lastBackup,validateArchive} from '../../lib/operations/storage.js';
+
+// Chỉ chạy tường minh trên DB QA dùng riêng sau test:trial. Mỗi lần tạo một DB phục hồi mới.
+test('GĐ4 09 · bản sao thứ hai, từ chối tệp bị sửa, từ chối ghi đè và đối chiếu sau phục hồi',async t=>{
+  const target='acceptance',env={...loadConfig(true),PGACCEPTDATABASE:'da_banhang_phase4_qa_acceptance',
+    SHOP_BACKUP_DIR:resolve('.runtime/gd4/qa-copy'),SHOP_BACKUP_COPY_DIR:resolve('.runtime/gd4/qa-secondary')};
+  const db=postgresDatabase(target,env);
+  t.after(()=>db.close());
+  const info=await db.check();
+  assert.equal(info.database_name,'da_banhang_phase4_qa_acceptance');
+  assert.equal(info.schema,'shop_acceptance');
+  const {path,manifest}=await backup(env,target);
+  const second=resolve(env.SHOP_BACKUP_COPY_DIR,target,basename(path));
+  assert.equal((await validateArchive(env,target,second)).checksum,manifest.checksum);
+  const shop=manifest.summary.shops.find(v=>v.channel==='shop_nghiemthu');
+  assert(shop?.allocations>0 && shop.orders>0 && shop.balances.length>0,'Chạy test:trial trước.');
+  const damaged=path+'.broken.dump';
+  await copyFile(path,damaged);
+  await copyFile(path+'.json',damaged+'.json');
+  const f=await open(damaged,'r+');
+  try { await f.write(Buffer.alloc(15),0,15,0); }finally{ await f.close(); }
+  await assert.rejects(restore(env,target,damaged),/Checksum/);
+  await assert.rejects(restore(env,target,path,env.PGDATABASE),/DB mới/);
+  const name=restoreName();
+  const result=await restore(env,target,second,name);
+  assert.equal((await lastBackup(env,target)).restoredAt,result.restoredAt);
+  await assert.rejects(restore(env,target,path,name),/đã tồn tại/);
+  const current=await db.transaction(tx=>inventory(tx,info.schema),true);
+  assert.deepEqual(current,manifest.summary);
+  t.diagnostic([result.destination,result.at,result.restoredAt,result.elapsedMs+' ms',
+    result.tables+' bảng',shop.orders+' đơn',shop.allocations+' phân bổ',manifest.bytes+' byte',result.checksum].join(' · '));
+});

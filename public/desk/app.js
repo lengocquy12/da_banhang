@@ -1,26 +1,34 @@
-import {render as renderDemo} from './demo.js';
+import {login,accounts,diagnose} from './access.js';
 import {render as renderOrders} from './orders.js';
 import {esc,icon,btn,notice} from './ui.js';
 
 const $=s=>document.querySelector(s);
 const page=new URL(location.href);
-const room=page.searchParams.get('phien')||'101';
+let room=page.searchParams.get('phien')||'101';
 const labels={report:'Tổng quan',orders:'Đơn hàng',order:'Chi tiết đơn',stock:'Kho hàng',finance:'Tài chính',
-  pay:'Thanh toán',live:'TikTok LIVE',web:'Cửa hàng',zalo:'Tạo đơn Zalo',printer:'Máy in bill',demo:'Thực hành'};
+  pay:'Thanh toán',live:'TikTok LIVE',web:'Cửa hàng',zalo:'Tạo đơn Zalo',printer:'Máy in bill',demo:'Thực hành',
+  shift:'Đầu ca',accounts:'Tài khoản',operations:'Vận hành'};
 let token=localStorage.getItem('shop.device');
 if(!/^[a-f0-9]{64}$/.test(token||'')) {
   token=Array.from(crypto.getRandomValues(new Uint8Array(32)),n=>n.toString(16).padStart(2,'0')).join('');
-  localStorage.setItem('shop.device',token);
 }
 let session;
+let interaction=Date.now(),lastSignal=0;
+for(const event of ['pointerdown','keydown','input','wheel'])window.addEventListener(event,e=>{
+  if(e.isTrusted)interaction=Date.now();
+},{passive:true});
 const money=n=>n==null?'Chưa đủ dữ liệu':new Intl.NumberFormat('vi-VN').format(BigInt(n))+'đ';
 async function post(path,body) {
   let response,value;
   try {
-    response=await fetch('/desk-api/'+path,{method:'POST',headers:{'content-type':'application/json','x-shop-device':token},body:JSON.stringify(body)});
+    const active=session?.csrf && path!=='session' && interaction>lastSignal;
+    response=await fetch('/desk-api/'+path,{method:'POST',cache:'no-store',headers:{'content-type':'application/json',
+      ...(active?{'x-shop-active':'1'}:{}),
+      ...(session?.csrf?{'x-shop-csrf':session.csrf}:{'x-shop-device':token})},body:JSON.stringify(body)});
     value=await response.json();
+    if(active && response.ok)lastSignal=interaction;
   } catch {throw Error('Chưa nhận được phản hồi. Giữ nguyên nội dung để thử lại.');}
-  if(response.status===401)location.reload();
+  if((response.status===401 && path!=='login')||value.code==='CSRF')location.reload();
   if(!response.ok)throw Object.assign(Error(value.error||'Chưa xử lý được thao tác này.'),{code:value.code});
   return value;
 }
@@ -32,7 +40,7 @@ function address(view,params={}) {
   return '#'+view+(args.size?'?'+args:'');
 }
 function live(show='',params={}) {
-  const query=new URLSearchParams({phien:room,show,...params});
+  const query=new URLSearchParams({...(session.practice?{phien:room}:{}),show,...params});
   location.assign('/live?'+query);
 }
 function go(view,params={}) {
@@ -44,9 +52,10 @@ function go(view,params={}) {
 }
 function menu() {
   const staff=session.role==='staff';
-  const groups=staff?[['Bán hàng',['orders','zalo']]]:[
-    ['Điều hành',['report','orders','stock','finance','pay']],
-    ['Kênh bán',['live','web','zalo']],['Công cụ',['printer',...(session.practice?['demo']:[])]]
+  const front=session.practice?[]:['shift'];
+  const groups=staff?[['Bán hàng',[...front,'orders','zalo',...(session.practice?[]:['accounts'])]]]:[
+    ['Điều hành',[...front,'report','orders','stock','finance','pay']],
+    ['Kênh bán',['live','web','zalo']],['Công cụ',['printer',...(session.practice?['demo']:['operations','accounts'])]]
   ];
   $('#menu').innerHTML=groups.map(([label,items])=>`<div class="ds-group">${label}</div>${items.map(view=>
     `<button type="button" data-view="${view}">${icon(view)}${labels[view]}</button>`).join('')}`).join('');
@@ -54,10 +63,19 @@ function menu() {
     const view=e.target.closest('button')?.dataset.view;
     if(view){toggle(false);go(view);}
   };
-  $('.ds-brand').href='/?phien='+room;
+  $('.ds-brand').href=session.practice?'/?phien='+room:'/';
   $('#identity').innerHTML=`<div class="ds-who">${icon('person')}<div>${staff?'Nhân viên':'Chủ shop'}<small>Máy ${esc(session.actor.split(' · ').at(-1))}</small></div></div>
     <button id="leave-device">${icon('exit')} Ngắt thiết bị</button>`;
+  if(!session.practice) {
+    $('.ds-who small').textContent=session.displayName;
+    $('#leave-device').innerHTML=icon('exit')+' Đăng xuất';
+  }
   $('#leave-device').onclick=async()=>{
+    if(!session.practice) {
+      try {await post('accounts',{op:'logout'});location.replace('/');}
+      catch(e){notice($('#identity'),e.message);}
+      return;
+    }
     if(confirm('Ngắt quyền quản lý trên trình duyệt này? Bạn cần cấp lại quyền để đăng nhập.')) {
       await post('session',{disconnect:true});
       localStorage.removeItem('shop.device');
@@ -67,7 +85,11 @@ function menu() {
   $('#open-store').href=session.shopUrl;
   $('#open-store').innerHTML=icon('bag')+'<span>Xem cửa hàng</span>'+icon('external');
   $('#open-store').setAttribute('aria-label','Xem cửa hàng');
-  $('#practice-label').hidden=!session.practice;
+  $('#open-store').hidden=session.webEnabled===false;
+  if(!session.practice) {
+    $('#practice-label').textContent=session.acceptance?'Nghiệm thu · Dữ liệu giả':'Bán hàng · @'+session.shop;
+    $('#practice-label').classList.toggle('selling',!session.acceptance);
+  }
   $('#hamburger').innerHTML=icon('menu');
   $('#hamburger').onclick=()=>toggle(true);
   $('#veil').onclick=()=>toggle(false);
@@ -81,7 +103,12 @@ async function display() {
   const [key,args]=location.hash.slice(1).split('?');
   const params=Object.fromEntries(new URLSearchParams(args));
   for(const k of ['id','orderId','number','step'])if(params[k])params[k]=Number(params[k]);
-  const choices=session.role==='staff'?['orders','order','web']:['report','orders','order','finance','pay','web','demo'];
+  const choices=session.role==='staff'?['orders','order','web']:['report','orders','order','finance','pay','web'];
+  if(!session.practice) {
+    choices.unshift('shift');
+    choices.push('accounts');
+    if(session.role==='owner')choices.push('operations');
+  } else if(session.role==='owner')choices.push('demo');
   const view=choices.includes(key)?key:choices[0];
   const selected=view==='order'?'orders':view==='web'&&(params.tab==='zalo'||session.role==='staff')?'zalo':view;
   document.querySelectorAll('#menu button').forEach(el=>el.classList.toggle('active',el.dataset.view===selected));
@@ -92,9 +119,10 @@ async function display() {
   root.innerHTML='<p class="ds-muted">Đang đọc dữ liệu…</p>';
   $('#desk-content').replaceChildren(root);
   window.scrollTo(0,0);
-  const api={...session,go,money,call,live,params,view,refresh:display};
+  const api={...session,go,money,call,live,params,view,refresh:display,account:(op,data)=>post('accounts',{op,data})};
   try {
-    const render=view==='demo'?renderDemo:['orders','order'].includes(view)?renderOrders:
+    const render=view==='accounts'?accounts:view==='operations'?diagnose:
+      ['demo','shift'].includes(view)?(await import('./'+view+'.js')).render:['orders','order'].includes(view)?renderOrders:
       (await import('/'+view+'/index.js')).render;
     await render(root,api);
   } catch(e) {
@@ -106,6 +134,24 @@ async function display() {
 async function init() {
   try {
     session=await post('session',{room});
+    if(session.practice===false) {
+      room='101';
+      session.room=session.shop;
+      if(!session.role)return login($('#connect'),session,post);
+      let checking=false;
+      const verify=async()=>{
+        if(checking)return;
+        checking=true;
+        try{
+          const current=await post('session',{});
+          if(current.csrf!==session.csrf || current.role!==session.role)location.replace('/');
+        }catch{ /* Các thao tác ghi báo lỗi riêng khi chưa có mạng. */ }
+        finally{checking=false;}
+      };
+      setInterval(verify,10000);
+      window.addEventListener('focus',verify);
+      window.addEventListener('pageshow',e=>{if(e.persisted)verify();});
+    } else localStorage.setItem('shop.device',token);
     if(!session.role) {
       const code=esc(session.code);
       $('#pair-status').innerHTML=`<p>Mã thiết bị</p><strong id="pair-code">${code}</strong>

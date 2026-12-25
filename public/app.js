@@ -12,7 +12,8 @@ const submit = $('#submit');
 const diagnostics = $('#diagnostics');
 const room = new URLSearchParams(location.search).get('phien') || '101';
 const desk=location.pathname==='/live';
-const socket = io({ transports: ['websocket'], autoConnect: false, auth: {room,...(desk?{device:localStorage.getItem('shop.device')}:{} )} });
+const socket = io({ transports: ['websocket'], autoConnect: false, auth: {room} });
+let acceptance=false;
 const manager = management(socket,()=>!wantLive || training || activeMode==='sale');
 const orders = orderPanel(socket,manager.open);
 const archive = archivePanel(socket,manager.open);
@@ -20,7 +21,7 @@ if(desk) {
   const options=new URLSearchParams(location.search);
   const back=document.createElement('a');
   back.className='small desk-return';
-  back.href='/?phien='+encodeURIComponent(room)+'#orders';
+  back.href='/#orders';
   back.textContent='← Quản lý shop';
   $('.brand h1').replaceWith(back);
   socket.once('manager:access',data=>{
@@ -30,7 +31,12 @@ if(desk) {
     if(options.get('show')==='orders')manager.open(options.get('scope'),options.get('customer'));
     if(options.get('show')==='printer')manager.printer();
   });
-  socket.on('connect_error',e=>{if(e.message==='Cần quyền chủ shop.')location.replace('/');});
+  socket.on('connect_error',e=>{
+    if(!socket.active || e.message==='Cần quyền chủ shop.')location.replace('/');
+  });
+  socket.on('disconnect',reason=>{
+    if(reason==='io server disconnect'){manager.clear();orders.clear();location.replace('/');}
+  });
 }
 track(socket);
 let training = false;
@@ -83,7 +89,7 @@ function controls() {
     : 'M7 3v6m10-6v6M5 9h14v3a7 7 0 0 1-14 0zM12 19v3');
   submit.disabled = !socket.connected || Boolean(busy);
   $('#disconnect').disabled = !wantLive;
-  $('#clear').hidden = !input.value;
+  $('#clear').hidden = acceptance || !input.value;
 }
 
 function render() {
@@ -190,7 +196,7 @@ $('#disconnect').addEventListener('click', () => {
 });
 
 socket.on('app:config', config => {
-  $('#sale-switch').hidden = !config.seller || config.practice;
+  $('#sale-switch').hidden = acceptance || !config.seller || config.practice;
   archive.enable(config.archive && (config.practice || !wantLive));
   if (!config.practice || training) return;
   training = true;
@@ -257,7 +263,7 @@ socket.on('live:state', state => {
     roomId = state.roomId;
     connectedAt = state.connectedAt;
     refused = state.refused;
-    if (!training) $('#mode-badge').textContent = state.token ? 'Bán hàng' : 'Xem thử';
+    if (!training && !acceptance) $('#mode-badge').textContent = state.token ? 'Bán hàng' : 'Xem thử';
     if (state.token) orders.activate(state);
     else orders.clear();
   } else orders.pause();
@@ -287,6 +293,30 @@ document.addEventListener('keydown', event => {
     $('summary').focus();
   }
 });
+async function enter() {
+  if(!desk)return socket.connect();
+  const device=localStorage.getItem('shop.device');
+  try {
+    const response=await fetch('/desk-api/session',{method:'POST',cache:'no-store',
+      headers:{'content-type':'application/json',...(device?{'x-shop-device':device}:{})},body:JSON.stringify({room})});
+    if(!response.ok || response.redirected)return location.replace('/');
+    const session=await response.json();
+    if(session.role!=='owner')return location.replace('/');
+    socket.auth=session.practice?{room,device}:{room,csrf:session.csrf};
+    if(session.practice)document.querySelector('.desk-return').href='/?phien='+encodeURIComponent(room)+'#orders';
+    acceptance=session.acceptance===true;
+    if(!session.practice && session.shop)input.value=session.shop;
+    if(acceptance) {
+      document.body.classList.add('acceptance');
+      $('#mode-badge').textContent='Nghiệm thu · Dữ liệu giả';
+      input.readOnly=true;
+      $('#sale').checked=true;
+      $('#username').title='Bấm Kết nối để nhận bình luận mẫu trong shop nghiệm thu.';
+      $('#empty-hint').textContent='Bấm Kết nối để nhận bình luận mẫu.';
+    }
+    socket.connect();
+  } catch {inputError('Không đọc được phiên đăng nhập. Kiểm tra kết nối và tải lại trang.');}
+}
 window.addEventListener('pagehide', () => socket.disconnect());
-window.addEventListener('pageshow', event => { if (event.persisted) socket.connect(); });
-socket.connect();
+window.addEventListener('pageshow', event => { if (event.persisted) enter(); });
+enter();

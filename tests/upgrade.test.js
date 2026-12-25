@@ -4,7 +4,7 @@ import { testDatabase } from './engine.js';
 import { postgresDatabase } from '../lib/orders/database.js';
 import { migrations, latest } from '../lib/orders/migrations.js';
 
-test('009 • nâng 001 và 005 có đơn, cọc và lịch sử, lỗi giữa chừng rollback, chạy lại an toàn', async t => {
+test('012 • nâng 001 và 005 có đơn, cọc và lịch sử, lỗi giữa chừng rollback, chạy lại an toàn', async t => {
   const pg = process.env.ORDER_PG_TEST === '1';
   const db = pg ? postgresDatabase('test') : await testDatabase(false);
   t.after(() => db.close());
@@ -48,8 +48,8 @@ test('009 • nâng 001 và 005 có đơn, cọc và lịch sử, lỗi giữa c
       VALUES('try',1,1,'in',50000,now(),'bank','Quỹ cũ','CU-01','')`);
     await tx.query('SET CONSTRAINTS ALL IMMEDIATE');
     for(let i=0;i<2;i++)for(const m of migrations.slice(5))await run(m.sql);
-    assert.equal(latest,'009');
-    assert.deepEqual(await rows('SELECT version FROM draft_migrations ORDER BY version'),[{version:1},{version:2},{version:3},{version:4},{version:5},{version:6},{version:7},{version:8},{version:9}]);
+    assert.equal(latest,'012');
+    assert.deepEqual(await rows('SELECT version FROM draft_migrations ORDER BY version'),migrations.map(m=>({version:Number(m.version)})));
     await run(migrations.at(-1).sql);
     assert.deepEqual(await rows('SELECT id FROM print_jobs'),[]);
     assert.deepEqual(await counts(),before);

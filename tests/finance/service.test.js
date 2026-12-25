@@ -304,3 +304,60 @@ test('FIN DB • lô trả ngay trước kiểm kê không làm hụt quỹ, phi
   assert.equal(t.inventory,'6060000');
   assert.equal(t.netAssets,'10000000');
 });
+
+
+test('GD4 FIN • chốt ngày theo từng tài khoản, hoàn tiền, chuyển quỹ và giữ chênh lệch ngoài sổ',async()=>{
+  const a=await shop([2,0]);
+  await a.open({cash:100000,accounts:{A:250000,B:350000}});
+  const order=await a.order();
+  const receipt=await order.payment(10000,{method:'bank',account:'A',reference:randomUUID()});
+  await order.act('cancel',{verified:true,reason:'Thử hoàn cọc'});
+  await order.payment(10000,{receiptId:receipt.paymentId,method:'bank',account:'A',reference:randomUUID(),reason:'Hoàn khách'});
+  await a.post('entry',action('transfer',25000,{to:'bank',accountName:'B'}));
+  await a.post('entry',action('withdraw',1000,{account:'bank',accountName:'B'}));
+  await a.post('entry',action('expense',5000,{category:'packaging'}));
+  const today=await a.call('day');
+  const [cash,bankA,bankB]=today.accounts;
+  assert.deepEqual([cash.opening,cash.transfer,cash.spent,cash.expected],['100000','-25000','-5000','70000']);
+  assert.deepEqual([bankA.received,bankA.refund,bankA.expected],['10000','-10000','250000']);
+  assert.deepEqual([bankB.transfer,bankB.withdraw,bankB.expected],['25000','-1000','374000']);
+  const actual={cash:'69999','bank:A':'250000','bank:B':'374000'};
+  const fields={day:today.day,stamp:today.stamp,revision:today.revision,actual};
+  await assert.rejects(a.call('count',fields),{code:'COUNT'});
+  const data={...fields,note:'Chênh 1đ chờ kiểm tra.'},id=randomUUID(),before=await a.snapshot();
+  const result=await a.call('count',data,id);
+  assert.equal(result.revision,1);
+  assert.deepEqual(await a.call('count',data,id),result);
+  await assert.rejects(a.call('count',{...data,note:'Thay đổi'},id),{code:'KEY_CONFLICT'});
+  await assert.rejects(a.call('count',data),{code:'STALE'});
+  const day=await a.call('day',{day:today.day});
+  assert.equal(day.history[0].report.counts[0].difference,'-1');
+  assert.equal(day.reopened,false);
+  assert.deepEqual((await a.snapshot()).totals,before.totals);
+  assert.equal(before.totals.profit,'-5000');
+  await a.post('entry',action('income',1,{at:before.opening.asOf}));
+  const next=await a.call('day',{day:today.day});
+  assert.equal(next.reopened,true);
+  assert.equal(next.added.length,1);
+  assert.equal(next.accounts[0].expected,'70001');
+  await a.call('count',{...data,revision:next.revision,stamp:next.stamp});
+  assert.equal((await a.call('day')).history.length,2);
+  await assert.rejects(a.call('day',{day:'2099-01-01'}),{code:'TIME'});
+  await assert.rejects(finance({...a.ctx,role:'staff'},'count',data),{code:'FORBIDDEN'});
+});
+
+test('GD4 FIN • ngày Việt Nam, lịch sử chưa rõ, không cho chốt sau khi sửa bản xem trước',async()=>{
+  const a=await shop([1,0]);
+  const asOf=now();
+  const data={...start,version:0,asOf,initialCapital:null,historyUnknown:true,cash:3000000};
+  const preview=await a.call('preview',data);
+  await assert.rejects(a.call('open',{...data,stamp:preview.stamp,cash:3500000}),{code:'STALE'});
+  await a.call('open',{...data,stamp:preview.stamp});
+  const current=await a.snapshot();
+  assert.equal(current.opening.asOf,asOf);
+  assert.equal(current.totals.money,'3000000');
+  assert.equal(current.totals.accumulatedProfit,null);
+  const day=new Date(Date.parse(asOf)+7*3600_000).toISOString().slice(0,10);
+  assert.equal((await a.call('day')).day,day);
+  assert.ok(/vốn gốc/.test(current.missing.join(' ')));
+});

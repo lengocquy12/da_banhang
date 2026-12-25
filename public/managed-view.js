@@ -170,7 +170,9 @@ export function detailView(api,o,source) {
       if(api.dirty()) return api.warn('Hãy lưu thông tin vừa nhập trước khi xác nhận.');
       const direct=await api.autoPrint?.();
       if (!submit.isConnected || api.dirty()) return;
-      if(direct || confirm('Xác nhận '+title(o)+' · '+o.items+' món · '+money(o.total)+'?')) api.save('confirm',{verified:true});
+      if(!direct)return api.warn('Chưa đọc được chế độ in. Hãy kiểm tra kết nối và bấm lại.');
+      if(direct.enabled || confirm('Xác nhận '+title(o)+' · '+o.items+' món · '+money(o.total)+'?'))
+        api.save('confirm',{verified:true,printerRevision:direct.revision});
     },'small accent'));
   }
   if (active && source && !o.lines.some(l=>l.key===source.key)) {
@@ -184,10 +186,10 @@ export function detailView(api,o,source) {
   if (o.refund && o.payments.some(p=>p.direction==='in' && p.remaining>0))
     foot.append(button('Ghi nhận hoàn tiền',()=>api.page('refund'),'small accent'));
   if(location.pathname==='/live' && o.id) {
-    const room=new URL(document.querySelector('.desk-return')?.href||location.href).searchParams.get('phien')||'101';
+    const room=new URL(document.querySelector('.desk-return')?.href||location.href).searchParams.get('phien');
     const go=(view,tab='')=>{
       if(!api.dirty()||confirm('Bỏ phần liên hệ chưa lưu?'))
-        location.href='/?phien='+encodeURIComponent(room)+'#'+view+'?id='+o.id+'&orderId='+o.id+(tab?'&tab='+tab:'');
+        location.href='/'+(room?'?phien='+encodeURIComponent(room):'')+'#'+view+'?id='+o.id+'&orderId='+o.id+(tab?'&tab='+tab:'');
     };
     if (o.due && carrier) foot.append(button('Đối soát COD',()=>go('pay','cod'),'small accent'));
     if (o.refund && o.settled) foot.append(button('Hoàn từ COD',()=>go('order'),'small accent'));

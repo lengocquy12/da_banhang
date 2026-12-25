@@ -1,5 +1,8 @@
 export const esc=s=>String(s??'').replace(/[&<>"']/g,t=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[t]);
 const paths={
+  shift:'M2 16h20M5 16a7 7 0 0114 0M12 3v3m-9 2 2 2m16-2-2 2M6 20h12',
+  accounts:'M16 20v-1a5 5 0 00-5-5H7a5 5 0 00-5 5v1M13 7a4 4 0 11-8 0 4 4 0 018 0M17 4a4 4 0 010 7m2 4a5 5 0 013 5',
+  operations:'M12 2l9 4v6c0 5-5 8-9 10-4-2-9-5-9-10V6zM8 12l3 3 5-6',
   report:'M3 3h7v8H3zM14 3h7v5h-7zM14 12h7v9h-7zM3 15h7v6H3z',
   orders:'M6 4h12a2 2 0 012 2v13a2 2 0 01-2 2H6a2 2 0 01-2-2V6a2 2 0 012-2M9 3h6v3H9zM8 11h8m-8 5h5',
   stock:'m12 2 9 5v10l-9 5-9-5V7Zm-9 5 9 5 9-5m-9 5v10M7.5 4.5l9 5v4',
@@ -32,7 +35,7 @@ export function btn(label,fn,primary=false) {
 }
 // Giữ mã khi chưa có phản hồi, kể cả sau khi tải lại trang.
 export async function send(api,group,op,data) {
-  const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([api.room,group,op,data])));
+  const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([api.room,api.actor,group,op,data])));
   const key='desk.write.'+Array.from(new Uint8Array(hash)).join('.');
   const requestId=sessionStorage.getItem(key)||crypto.randomUUID();
   sessionStorage.setItem(key,requestId);

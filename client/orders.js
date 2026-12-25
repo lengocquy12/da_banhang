@@ -35,7 +35,10 @@ export function orderPanel(socket,manage) {
   const pending = new Map();
   const ignored = new Set();
   let token, scope, state, selected, view = 'list', filter = 'all';
-  let busy = false;
+  let busy = false, edited = false;
+  const noteEdit=()=>{if(view==='compose')edited=true;};
+  body.addEventListener('input',noteEdit);
+  body.addEventListener('change',noteEdit);
   let compareSaved, refreshGroup, ended = false;
   let suggestions=new WeakMap(), catalogStamp;
   let byEvent = new Map(), byCustomer = new Map();
@@ -82,6 +85,7 @@ export function orderPanel(socket,manage) {
   function pane(type, reveal = true) {
     compareSaved = refreshGroup = null;
     view = type;
+    edited=false;
     if (reveal) drawer.classList.add('open');
     body.replaceChildren();
     body.scrollTop = 0;
@@ -290,10 +294,13 @@ export function orderPanel(socket,manage) {
     const label = processed ? (active ? 'Đã chốt nháp' : 'Xem đơn') : suggestion.reviewOnly ? 'Xem yêu cầu' :
       repeat ? 'So sánh' : review || skipped ? 'Xem phiếu' :
       order?.total ? 'Thêm vào đơn' : 'Tạo đơn nháp';
-    const open = () => processed ? showOrder(customer) : compose(chat);
+    // Trên điện thoại, đóng ngăn chỉ để xem bình luận. Mở lại đúng tin
+    // phải giữ các dòng và ô đang nhập, kể cả khi tồn kho đã đổi.
+    const resume=()=>view==='compose' && !processed && selected?.key===chat.key && !drawer.classList.contains('open');
+    const open = () => resume()?drawer.classList.add('open'):processed ? showOrder(customer) : compose(chat);
     const control = button(label, async btn => {
       if (busy) return;
-      if (processed || review || repeat || skipped) return open();
+      if (processed || review || repeat || skipped || (edited && resume())) return open();
       selected = chat;
       socket.emit('order:pin',{ token, key:chat.key });
       btn.disabled = true;

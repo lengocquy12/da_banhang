@@ -1,6 +1,5 @@
 import { createShop, readLink, makeLink, matchesSize } from './api.js';
-import { bindGuest, session } from './guest.js';
-import { picture } from './art.js';
+import { bindGuest, session, privateLink } from './guest.js';
 
 const icons = {
   close: 'M6 6l12 12M18 6 6 18',
@@ -40,30 +39,38 @@ const dialog = $('dialog');
 const shop = createShop();
 const online=!!shop.online;
 const memory=online ? session(shop.home) : null;
+const privateKey=online?privateLink(memory):null;
 let products=[];
 let loadError=false;
 try { products=await shop.readCatalog(); } catch { loadError=true; }
-const { name:brand='Mây Nhỏ',practice=false,enabled=true }=shop.info ?? {};
+const { name:brand='Mây Nhỏ',practice=false,acceptance=false,enabled=true,policy={} }=shop.info ?? {};
+const sample=!online || practice || acceptance;
+const {picture,example}=sample?await import('./art.js'):{};
+const local=location.protocol!=='https:';
+const policyLabels={contact:'Liên hệ shop',delivery:'Giao hàng',returns:'Đổi trả',privacy:'Sử dụng thông tin khách'};
+const conditions=Object.entries(policyLabels).filter(([key])=>policy[key]).map(([key,title])=>
+  `<details><summary>${title}</summary><p>${esc(policy[key])}</p></details>`).join('');
+if (conditions) $('footer').insertAdjacentHTML('beforebegin',`<section class="wrap conditions" aria-label="Thông tin cửa hàng">${conditions}</section>`);
 const params=new URLSearchParams(location.search);
 const home=online ? shop.home : '/';
 const guest=online ? bindGuest(shop,openSheet,memory) : null;
 const art=(product,color)=>{
   if (!online) return picture(product.code,color);
   if (product?.image) return `<img class="web-photo" src="${esc(product.image)}" alt="">`;
-  return practice && product?.art ? picture(product.art,color)
+  return sample && product?.art ? picture(product.art,color)
     : '<div class="no-photo"><img src="./cloud.svg" alt=""><small>Chưa có ảnh</small></div>';
 };
 $('.brand span').textContent=online && loadError?'Cửa hàng':brand;
 $('.brand').href=home;
 document.title=$('.brand span').textContent+' · Đồ xinh cho bé';
-$('.notice span').textContent=online ? (loadError?'Chưa kết nối được cửa hàng':practice?'THỰC HÀNH · Dữ liệu giả':'Đặt hàng trực tiếp tại shop')
+$('.notice span').textContent=online ? (loadError?'Chưa kết nối được cửa hàng':acceptance?'NGHIỆM THU CÔ LẬP · Dữ liệu giả':practice?'THỰC HÀNH · Dữ liệu giả':'Đặt hàng trực tiếp tại shop')
   : 'Bản thử · Không tạo đơn thật';
 $('footer span').textContent=online
-  ? (practice?'Thực hành trên máy này · Hình minh họa · Không giao hàng thật':'Đặt hàng không cần tài khoản')
+  ? (sample?'Hình minh họa · Không giao hàng thật':'Đặt hàng không cần tài khoản')
   : 'Mây Nhỏ · Hình vẽ và dữ liệu minh họa';
 if (!online) {
   $('footer a').hidden=false;
-  $('footer a').href='/?zalo=A01-H-90:1,N01:2';
+  $('footer a').href=shop.sampleCart;
   $('footer a').textContent='Thử giỏ từ Zalo';
 }
 for (const category of unique(products.map(p=>p.group))) {
@@ -85,10 +92,10 @@ let group = '';
 const saved=memory?.load('draft');
 let cart=saved?.cart ?? [];
 let issues = [];
-let source = 'web';
+let source = saved?.source==='zalo'?'zalo':'web';
 let recipient=saved?.recipient ?? {name:'',phone:'',address:'',note:''};
 let pending=saved?.pending ?? null;
-const persist=()=>memory?.set('draft',cart.length || pending ? {cart,recipient,pending} : null);
+const persist=()=>memory?.set('draft',cart.length || pending ? {cart,recipient,pending,source} : null);
 let busy = false;
 
 const query = $('#searchbar input');
@@ -380,7 +387,7 @@ function showCart() {
     source = 'web';
     openSheet('Giỏ hàng', `<div class="empty body"><img src="./cloud.svg" width="90" alt="">
       <h3>Giỏ hàng đang trống</h3><button id="shop" class="primary">Chọn đồ cho bé</button>
-      ${online?'':'<a href="/?zalo=A01-H-90:1,N01:2">Thử giỏ từ Zalo</a>'}</div>`);
+      ${online?'':'<a href="'+shop.sampleCart+'">Thử giỏ từ Zalo</a>'}</div>`);
     $('#shop').onclick = () => { dialog.close(); scrollToList(); };
     return;
   }
@@ -396,7 +403,7 @@ function showCart() {
         ${!issues.length ? `<button id="share">${icon('link')}Liên kết Zalo</button>` : ''}
       </div>
       <div id="url" hidden>
-        <p>Chỉ mở trên máy này. Liên kết chứa mã hàng và số lượng.</p>
+        <p>${local?'Chỉ mở trên máy này. ':''}Liên kết chỉ chứa mã hàng và số lượng.</p>
         <input readonly aria-label="Liên kết giỏ hàng">
         <a id="visit" target="_blank" rel="noopener">Mở giỏ trong tab mới</a>
       </div>
@@ -414,7 +421,7 @@ function showCart() {
     if (!$('#url').hidden) {
       input.select();
       const hint=$('#url p');
-      navigator.clipboard?.writeText(input.value).then(()=>{ hint.textContent='Đã sao chép liên kết giỏ hàng. Chỉ mở trên máy này.'; }).catch(()=>{});
+      navigator.clipboard?.writeText(input.value).then(()=>{ hint.textContent='Đã sao chép liên kết giỏ hàng.'+(local?' Chỉ mở trên máy này.':''); }).catch(()=>{});
     }
   };
   if (priceChange) $('#approve').onclick = () => {
@@ -439,20 +446,15 @@ function checkout() {
   openSheet('Thông tin nhận hàng', `
     <form autocomplete="off">
       <div class="body">
-        ${!online || practice?'<div class="example"><b>Chỉ dùng dữ liệu giả</b><button id="fill" type="button">Điền thông tin mẫu</button></div>':''}
+        ${sample?'<div class="example"><b>Chỉ dùng dữ liệu giả</b><button id="fill" type="button">Điền thông tin mẫu</button></div>':''}
         <label>Người nhận<input name="name" required pattern=".*\\S.*" maxlength="100" placeholder="Họ và tên người nhận"></label>
         <label>Điện thoại<input name="phone" type="tel" inputmode="numeric" required pattern="0[35789][0-9]{8}" maxlength="10" placeholder="Số di động 10 chữ số"></label>
         <label>Địa chỉ<input name="address" required pattern=".*\\S.*" minlength="5" maxlength="400" placeholder="Số nhà, đường, phường/xã, tỉnh/thành"></label>
         ${online?'<label>Ghi chú (nếu có)<input name="note" maxlength="300" placeholder="Lưu ý khi giao hàng"></label>':''}
         <h3>${online?'Đơn hàng':'Đơn thử'} · ${units(cart)} món</h3>
         ${cart.map(l => cartItem(l, true)).join('')}
-        ${online?'<p>Chưa giữ hàng. Shop kiểm tra lại tồn khi xác nhận đơn.</p>':`<label class="scenario">Tình huống thử<select id="scenario">
-          <option value="">Bình thường</option>
-          <option value="held">Khách khác vừa giữ ${esc(cart[0].sku)}</option>
-          <option value="price">${esc(cart[0].sku)} tăng 5.000đ</option>
-          <option value="offline">Mất mạng trước khi gửi</option>
-          <option value="lost">Mất phản hồi sau khi gửi</option>
-        </select></label>`}
+        ${online?'<p>Chưa giữ hàng. Shop kiểm tra lại tồn khi xác nhận đơn.</p>':shop.scenario(esc(cart[0].sku))}
+        ${conditions?'<div class="conditions">'+conditions+'</div>':''}
       </div>
       <div class="bottom">
         <div role="alert" class="alert" hidden></div>
@@ -465,7 +467,7 @@ function checkout() {
   fill();
   for (const field of fields) field.oninput = () => { recipient[field.name] = field.value; persist(); };
   if ($('#fill')) $('#fill').onclick = () => {
-    recipient = { name: 'Khách mẫu Mây', phone: '0900000000', address: 'Nhà số 1, phố Minh Họa, phường Mây', note:'' };
+    recipient = { ...example };
     fill(); persist();
   };
   const alert = $('form .alert');
@@ -524,13 +526,13 @@ function confirmation(result) {
       <div class="receipt">
         <span>${icon('check')}</span>
         <h3>${online?'Chờ shop xác nhận':'Đã tạo đơn thử'}</h3><strong>${esc(result.id)}</strong>
-        <p>${source === 'zalo' ? 'Liên kết Zalo' : 'Cửa hàng web'}${practice || !online?' · Dữ liệu minh họa':''}</p>
+        <p>${source === 'zalo' ? 'Liên kết Zalo' : 'Cửa hàng web'}${sample?' · Dữ liệu minh họa':''}</p>
       </div>
       ${cart.map(l => cartItem(l, true)).join('')}
       ${summary(result.total)}
       ${online?`<p>Chưa giữ hàng. Shop sẽ kiểm tra lại số lượng và liên hệ trước khi giao.</p>
         <label>Liên kết tra cứu riêng<input id="receipt-link" readonly></label>
-        <small>Chỉ mở trên máy này. Không chia sẻ công khai.</small>
+        <small>${local?'Chỉ mở trên máy này. ':''}Giữ kín liên kết để tra đơn và thanh toán khi shop xác nhận.</small>
         <div class="line"><button id="copy-status">Sao chép liên kết</button><button id="current-status">Xem trạng thái</button></div>`
         :'<p>Đơn chỉ hiển thị trên trang này. Không giữ hàng, thu tiền hay giao hàng.</p>'}
     </div>
@@ -549,15 +551,19 @@ function confirmation(result) {
 render();
 $('#qty').textContent=units(cart);
 if (pending) checkout();
-else if (guest?.launch()) { /* Lookup a private status link without creating an order. */ }
+else if (guest?.launch(privateKey)) { /* Lookup a private status link without creating an order. */ }
 else if (online && params.has('product')) {
   const product=products.find(p=>p.code===params.get('product'));
   if (product) detail(product);
   else openSheet('Sản phẩm','<div class="body"><p>Mẫu hàng này hiện chưa mở bán.</p></div>');
+} else if (online && history.state?.openCart && cart.length) {
+  await refreshCart();
 } else if (params.has('zalo') || (!online && location.search)) {
   try {
     cart = readLink(location.href, products);
     source = 'zalo';
+    // Reopening this tab must preserve edits and require approval of any new price.
+    if (online) history.replaceState({openCart:true},'',home);
     await refreshCart();
   } catch (error) {
     openSheet('Giỏ từ liên kết Zalo', '<div class="body"><p role="alert"></p></div>');

@@ -5,7 +5,7 @@ import express from 'express';
 import {PayOS} from '@payos/node';
 import {testDatabase} from '../engine.js';
 import {createStore,postgresDatabase} from '../../lib/orders/database.js';
-import {pay,installWebhook} from '../../lib/pay/service.js';
+import {pay,installWebhook,guestPayment,paymentForOrder,paymentStatus,syncPayments} from '../../lib/pay/service.js';
 import {fileURLToPath} from 'node:url';
 import {mkdir} from 'node:fs/promises';
 import {chromium} from 'playwright-core';
@@ -212,6 +212,8 @@ test('PAY • webhook HTTP ký bằng SDK cục bộ, xác minh tài khoản, ch
     headers:{'content-type':'application/json'},body:JSON.stringify({code:'00',success:true,data:d,
       signature:signature??await sdk.crypto.createSignatureFromObj(d,sdk.checksumKey)})});
   assert.equal((await send(data,'invalid')).status,400);
+  assert.equal((await send({...data,orderCode:123,reference:'TF230204212323'})).status,200);
+  assert.equal((await pay(testOnly,'snapshot')).reviews.length,0);
   assert.equal((await send({...data,accountNumber:'OTHER'})).status,200);
   assert.equal((await a.detail()).net,0);
   assert.equal((await send(data)).status,200);
@@ -277,6 +279,8 @@ for(const width of [375,1366])test('PAY + REPORT • Chrome '+width+' px, đối
     await page.fill('[name=fee]','20000');
     await page.fill('[name=net]','220000');
     await click('Xem trước đối soát');
+    await page.getByText('COD còn thu hiện tại').waitFor();
+    await page.getByText('Tối đa được ghi tại thời điểm đã chọn').waitFor();
     await page.locator('[name=verified]').check();
     await layout('cod');
     await click('Ghi tiền đã nhận');
@@ -376,4 +380,202 @@ test('PAY • chặn cả đợt hai đơn khi một dòng sai mốc COD, sửa 
   await run('settle',{...right,revision:plan.revision});
   assert.equal((await run('settle',right)).replayed,true);
   assert.deepEqual(await balances(),[2,0,0,'4465000','0']);
+});
+
+
+async function deliveries() {
+  const {run,order}=await shop(),o=await order();
+  await o.ship();
+  const {id}=(await o.detail()).stock.parcels[0];
+  const at=now();
+  await o.move('deliver',{id,quantity:1,occurredAt:at});
+  await new Promise(resolve=>setTimeout(resolve,1050));
+  await o.move('deliver',{id,quantity:1});
+  const row=(amount,occurredAt=at)=>({...batch([{orderId:o.orderId,amount,fee:0}],amount),occurredAt});
+  return {run,at,row};
+}
+
+test('GD4 • 06 • hai người cùng xem trước và nhận hai mã khác nhau cho hạn mức lịch sử 120.000đ',async()=>{
+  const {run,row}=await deliveries();
+  const drafts=[row(120000),row(120000)];
+  const previews=await Promise.all(drafts.map(d=>run('preview',d)));
+  for(const p of previews) {
+    assert.deepEqual(p.issues,[]);
+    assert.deepEqual([p.orders[0].before,p.orders[0].maximum,p.orders[0].excess],[240000,120000,0]);
+  }
+  const results=await Promise.allSettled(drafts.map((d,i)=>run('settle',{...d,revision:previews[i].revision})));
+  assert.equal(results.filter(r=>r.status==='fulfilled').length,1);
+  assert.equal(results.find(r=>r.status==='rejected').reason.code,'UNMATCHED');
+  const snapshot=await run('snapshot');
+  assert.equal(snapshot.orders[0].cod,120000);
+  assert.equal(snapshot.batches.length,1);
+  assert.deepEqual(await run('codAudit'),[]);
+});
+
+test('GD4 • 06 • UTC và UTC+7 là cùng một mốc, đã thu 119.999đ chỉ nhận thêm 1đ',async()=>{
+  const {run,row,at}=await deliveries();
+  const vn=new Date(Date.parse(at)+7*3600000).toISOString().slice(0,19)+'+07:00';
+  await run('settle',row(119999));
+  const over=row(2,vn),[p]=(await run('preview',over)).orders;
+  assert.deepEqual([p.before,p.maximum,p.excess],[120001,1,1]);
+  await assert.rejects(run('settle',over),{code:'UNMATCHED'});
+  await run('settle',row(1,vn));
+  assert.equal((await run('preview',row(1))).orders[0].maximum,0);
+  assert.equal((await run('snapshot')).orders[0].cod,120000);
+  assert.deepEqual(await run('codAudit'),[]);
+});
+
+
+test('GD4 • 07 • liên kết khách riêng không lộ mã nội bộ, vô hiệu ngay sau cọc, tra lại webhook mô phỏng',async()=>{
+  const {ctx,order,run}=await shop(),other=await shop(),o=await order();
+  ctx.shopUrl='http://localhost:3023/shop/';
+  const qr=await o.qr(),token=qr.shareUrl.split('#pay=')[1];
+  assert.match(token,/^[\w-]{43}$/);
+  const guest={...ctx,role:'guest'};
+  const current=()=>guestPayment(guest,{token});
+  const pending=await current();
+  assert.equal(pending.state,'pending');
+  assert.equal(pending.checkout,null);
+  assert.match(pending.image,/^data:image\/png/);
+  assert.deepEqual(pending,await db.transaction(tx=>paymentForOrder(guest,tx,o.orderId)));
+  for(const k of ['orderId','orderCode','requestId','accountNumber','actor','token'])assert.ok(!(k in pending));
+  await assert.rejects(guestPayment(other.ctx,{token}),{code:'WEB_NOT_FOUND'});
+  await assert.rejects(guestPayment(guest,{orderId:o.orderId,token}),{code:'WEB_NOT_FOUND'});
+  await o.manual(50000);
+  assert.equal((await current()).image,null);
+  assert.equal((await current()).state,'invalid');
+  const second=await o.qr(),nextToken=second.shareUrl.split('#pay=')[1];
+  assert.notEqual(token,nextToken);
+  assert.equal(second.amount,190000);
+  await run('simulate',{requestId:second.requestId,kind:'missing'});
+  assert.equal((await guestPayment(guest,{token:nextToken})).image,null);
+  await assert.rejects(o.qr(),{code:'PENDING'});
+  assert.equal((await o.detail()).payments.length,1);
+  assert.equal((await run('snapshot')).reviews[0].state,'review');
+  await Promise.all([run('reconcile',{requestId:second.requestId}),run('reconcile',{requestId:second.requestId})]);
+  assert.equal((await o.detail()).payments.length,2);
+  assert.equal((await run('snapshot')).reviews[0].state,'resolved');
+  assert.equal((await guestPayment(guest,{token:nextToken})).state,'paid');
+  assert.equal((await run('simulate',{requestId:second.requestId})).state,'duplicate');
+  assert.equal((await o.detail()).net,240000);
+});
+
+test('GD4 • 07 • mất phản hồi tạo QR, tra mã cũ, hủy khi chưa thu, chống lặp khi tra lại và tạm dừng cấp mới',async t=>{
+  const {ctx,order}=await shop(),a=await order(),b=await order();
+  const env={PAYOS_ENABLED:'1',PAYOS_CHANNEL:ctx.channel,PAYOS_CLIENT_ID:uuid(),PAYOS_API_KEY:uuid(),
+    PAYOS_CHECKSUM_KEY:uuid(),PAYOS_ACCOUNT:'Tài khoản thử',PAYOS_ACCOUNT_NUMBER:'DEMO',PAYOS_PUBLIC_URL:'https://shop.invalid'};
+  const sdk=new PayOS({clientId:env.PAYOS_CLIENT_ID,apiKey:env.PAYOS_API_KEY,checksumKey:env.PAYOS_CHECKSUM_KEY,
+    fetch:async()=>{throw Error('Chỉ dùng ký cục bộ.');},logger:null});
+  const rows=new Map(),lookups=[],cancels=[];
+  let fail=true,paid=false,writing=0,sentWithTransaction=false;
+  const testOnly={...ctx,practice:false,env,shopUrl:env.PAYOS_PUBLIC_URL+'/shop/',
+    db:{target:'live',transaction:fn=>db.transaction(async tx=>{
+      writing++;
+      try {return await fn(tx);} finally {writing--;}
+    })}};
+  const run=(op,data={},id=uuid())=>pay({...testOnly,requestId:id},op,data);
+  // Tất cả lời gọi SDK chạy qua fetch cục bộ có chữ ký, kể cả GET và hủy.
+  t.mock.method(globalThis,'fetch',async (url,options)=>{
+    sentWithTransaction||=writing>0;
+    const path=new URL(url).pathname.split('/'),code=Number(path[3]);
+    let data;
+    if(!code) {
+      const input=JSON.parse(options.body);
+      assert.match(input.returnUrl,/^https:\/\/shop\.invalid\/payos\/return\//);
+      const id=uuid();
+      data={paymentLinkId:id,orderCode:input.orderCode,currency:'VND',amount:input.amount,status:'PENDING',
+        accountNumber:'DEMO',checkoutUrl:'https://pay.payos.vn/web/'+id,qrCode:'NO MONEY'};
+      rows.set(input.orderCode,{id,createdAt:now(),orderCode:input.orderCode,amount:input.amount});
+      if(fail)throw Error('Giả lập mất phản hồi.');
+    } else {
+      const row=rows.get(code),cancel=path[4]==='cancel';
+      (cancel?cancels:lookups).push(code);
+      data={...row,status:cancel?'CANCELLED':paid?'PAID':'PENDING',amountPaid:paid?row.amount:0,
+        amountRemaining:paid?0:row.amount,transactions:paid?[{reference:'GD4-'+code,amount:row.amount,
+          transactionDateTime:row.createdAt,accountNumber:'DEMO'}]:[]};
+    }
+    return Response.json({code:'00',desc:'ok',data,signature:await sdk.crypto.createSignatureFromObj(data,sdk.checksumKey)});
+  });
+  assert.equal(paymentStatus(testOnly).provider,'payos');
+  assert.equal(paymentStatus({...testOnly,shopUrl:'https://other.invalid/shop/'}).provider,'off');
+  assert.equal(paymentStatus({...testOnly,acceptance:true,db:{target:'acceptance'}}).provider,'practice');
+  const data={orderId:a.orderId,version:(await a.detail()).version},request=uuid();
+  const lost=await run('qr',data,request);
+  assert.equal(lost.state,'review');
+  assert.equal((await run('qr',data,request)).orderCode,lost.orderCode);
+  await assert.rejects(run('qr',data),{code:'PENDING'});
+  assert.equal(rows.size,1);
+  assert.equal((await run('reconcile',{requestId:lost.requestId})).state,'invalid');
+  assert.deepEqual(lookups,[lost.orderCode]);
+  assert.deepEqual(cancels,[lost.orderCode]);
+  fail=false;
+  const issued=await run('qr',data);
+  assert.equal(issued.state,'pending');
+  assert.equal(rows.size,2);
+  assert.equal((await guestPayment(testOnly,{token:issued.shareUrl.split('#pay=')[1]})).checkout,issued.checkout);
+  const stale=await run('qr',{orderId:b.orderId,version:(await b.detail()).version});
+  await b.manual(20000);
+  assert.equal((await run('qrView',{requestId:stale.requestId})).state,'invalid');
+  await db.transaction(tx=>tx.query("UPDATE pay_qr SET recorded_at=clock_timestamp()-interval '40 seconds' WHERE channel=$1",[ctx.channel]));
+  await syncPayments(testOnly);
+  assert.deepEqual(cancels,[lost.orderCode,stale.orderCode]);
+  assert.equal(sentWithTransaction,false);
+  env.PAYOS_ENABLED='0';env.PAYOS_RECONCILE='1';paid=true;
+  assert.equal(paymentStatus(testOnly).issuing,false);
+  assert.equal(paymentStatus(testOnly).receiving,true);
+  await assert.rejects(run('qr',data),{code:'QR'});
+  await syncPayments(testOnly);
+  assert.equal((await a.detail()).payments.length,0);
+  const waiting=await guestPayment(testOnly,{token:issued.shareUrl.split('#pay=')[1]});
+  assert.deepEqual([waiting.state,waiting.checkout,waiting.image],['review',null,null]);
+  assert.ok((await run('snapshot')).reviews.some(r=>r.detail.missing));
+  await Promise.all([run('reconcile',{requestId:issued.requestId}),run('reconcile',{requestId:issued.requestId})]);
+  assert.equal((await a.detail()).payments.length,1);
+  assert.equal((await a.detail()).net,240000);
+  assert.equal((await run('qrView',{requestId:issued.requestId})).state,'paid');
+  assert.equal((await run('reconcile',{requestId:stale.requestId})).state,'review');
+  assert.equal((await b.detail()).payments.length,1);
+  env.PAYOS_RECONCILE='0';
+  assert.equal(paymentStatus(testOnly).provider,'off');
+  assert.equal((await syncPayments(testOnly)).checked,0);
+});
+
+test('GD4 • 07 • xác nhận tay đồng thời với webhook và gửi lại không ghi trùng',async()=>{
+  const {run,order}=await shop(),a=await order();
+  const {requestId}=await a.qr(),reference=uuid();
+  const results=await Promise.allSettled([a.manual(240000,reference),run('simulate',{requestId,reference})]);
+  assert.ok(results.some(r=>r.status==='fulfilled'));
+  await run('simulate',{requestId,reference});
+  const final=await a.detail();
+  assert.equal(final.payments.length,1);
+  assert.equal(final.net,240000);
+});
+
+test('GD4 • chặn nhập tay lại mã payOS ở đơn khác dù đã đổi tên quỹ nhận',async()=>{
+  const {run,order}=await shop(),a=await order(),b=await order();
+  const {requestId}=await a.qr(),reference='BANK-'+uuid();
+  assert.equal((await run('simulate',{requestId,reference})).state,'applied');
+  await assert.rejects(b.act('receive',{method:'bank',amount:240000,account:'Quỹ khác',
+    verified:true,occurredAt:now(),reference:reference.toLowerCase()}),{code:'TRANSFER'});
+  assert.equal((await b.detail()).net,0);
+});
+
+test('GD4 • rà soát phát hiện dòng sai mốc, không sửa chứng từ cũ',async()=>{
+  const {ctx,run,order}=await shop(),o=await order();
+  await o.ship();
+  const reference='KIEM-'+uuid(),requestId=uuid();
+  const rollback=new Error('Kết thúc ca với dữ liệu sai mốc chưa commit.');
+  await assert.rejects(db.transaction(async tx=>{
+    await tx.query(`INSERT INTO pay_settlements(channel,request_id,reference,account,occurred_at,actor,fingerprint,net)
+      VALUES($1,$2,$3,'Thử',clock_timestamp(),'Dữ liệu giả','audit',120000)`,[ctx.channel,requestId,reference]);
+    await tx.query('INSERT INTO pay_allocations VALUES($1,$2,$3,120000,0)',[ctx.channel,requestId,o.orderId]);
+    const audit=()=>pay({...ctx,db:{transaction:fn=>fn(tx)}},'codAudit');
+    const rows=await audit();
+    assert.equal(rows.length,1);
+    assert.equal(rows[0].reference,reference);
+    assert.equal(String(rows[0].excess),'120000');
+    assert.deepEqual(await audit(),rows);
+    throw rollback;
+  }),e=>e===rollback);
+  assert.deepEqual(await run('codAudit'),[]);
 });

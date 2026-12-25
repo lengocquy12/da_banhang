@@ -1,8 +1,9 @@
-import {amount,labels,when,el,box,row,grid,stack,card,title,text,notice,strong,muted,
+import {amount,labels,when,local,el,box,row,grid,stack,card,title,text,notice,strong,muted,
   heading,field,metric,stats,pair,detail,button,input,cashControls,expandable,showStock,entriesList} from './ui.js';
 import { ledger, debts, fundPanel } from './operations.js';
+import { daily } from './day.js';
 
-const tabs={overview:'Tổng quan',opening:'Kiểm kê đầu kỳ',ledger:'Sổ thu chi',debts:'Công nợ',funds:'Quỹ'};
+const tabs={overview:'Tổng quan',opening:'Kiểm kê đầu kỳ',ledger:'Sổ thu chi',debts:'Công nợ',funds:'Quỹ',day:'Chốt ngày'};
 const primary=(s,fn)=>button(s,fn,'fn-primary');
 const mapAmounts=values=>Object.entries(values??{}).map(([k,n])=>pair(k,amount(n)));
 
@@ -57,7 +58,7 @@ export async function render(root,api) {
       return b;
     }));
     const ui={model,api,show,save,read,refresh,guard,message};
-    const pages={overview,opening,ledger,debts,funds:fundPanel};
+    const pages={overview,opening,ledger,debts,funds:fundPanel,day:daily};
     content.replaceChildren(!model.opened && !['opening','overview'].includes(current)?start(ui):pages[current](ui,params));
   }
   const pending=api.params?.key && model.review.some(r=>r.key===api.params.key);
@@ -127,13 +128,19 @@ function opening({model:m,show,read,save,guard,api}) {
       showStock({lines:o.lines,value:o.inventory,transit:o.transit,missing:[]},api));
   }
   const original=m.draft??{...m.suggested,initialCapital:'10000000'};
+  const asOf=input('asOf',local(original.asOf),'datetime-local');
+  asOf.step=1;
   const values=cashControls(original,{initialCapital:'Vốn gốc lịch sử (đ)',cash:'Tiền mặt kiểm đếm (đ)',bank:'Ngân hàng nếu chưa tách (đ)',
     contributed:'Đã góp thêm (đ)',withdrawn:'Đã rút (đ)',otherAssets:'Tài sản khác (đ)',otherReceivables:'Phải thu khác (đ)',otherPayables:'Phải trả khác (đ)'});
   const lists=Object.fromEntries(Object.entries(sections).map(([k,label])=>[k,expandable(label,
     k==='accounts'?'Tài khoản':'Khoản',original[k],k==='accounts'?'Tên tài khoản':k==='supplierDebt'?'Mã chứng từ':'Mã đơn')]));
   const note=input('note',original.note,'text','Lý do chênh lệch hoặc thông tin cần bổ sung');
   note.maxLength=500;
-  const data=()=>({...values.read(),...Object.fromEntries(Object.entries(lists).map(([k,list])=>[k,list.read()])),note:note.value.trim()});
+  const data=()=>{
+    if(!asOf.value)throw new Error('Chọn mốc kiểm kê theo giờ Việt Nam.');
+    return {...values.read(),asOf:asOf.value+'+07:00',historyUnknown:!values.controls.initialCapital.value,
+      ...Object.fromEntries(Object.entries(lists).map(([k,list])=>[k,list.read()])),note:note.value.trim()};
+  };
   const confirmation=stack();
   const preview=guard(async()=>{
     const fields=data(),r=await read('preview',fields);
@@ -141,16 +148,20 @@ function opening({model:m,show,read,save,guard,api}) {
     const accepted=input('verified','','checkbox');
     const commit=primary('Chốt kiểm kê một lần',guard(async()=>{
       if(!accepted.checked)throw new Error('Hãy kiểm tra số dư và xác nhận trước khi chốt.');
-      await save('open',{...fields,stamp:r.stamp},'overview','Đã mở sổ theo số dư thực tế.');
+      if(JSON.stringify(data())!==JSON.stringify(fields))throw new Error('Số liệu đã thay đổi. Xem trước lại.');
+      await save('open',{...fields,stamp:r.stamp,verified:true},'overview','Đã mở sổ theo số dư thực tế.');
     }));
     confirmation.replaceChildren(card(title('Đối chiếu trước khi chốt'),stats(r.totals,['money','inventory','netAssets','initialCapital','accumulatedProfit']),
       r.changed?notice('Chênh lệch với chứng từ nguồn. Kiểm tra ghi chú giải thích.'):null,
       r.totals.accumulatedProfit==null&&notice('Chưa đủ dữ liệu để xác định lãi tích lũy.'),
-      text('Đã bao gồm '+r.initial.refs.length+' chứng từ. Không cộng lại vào tiền thực nhận.'),
+      text(when(r.initial.asOf)+' · Không cộng lại các chứng từ đã nằm trong số kiểm kê.'),
+      detail('Đã bao gồm '+r.initial.refs.length+' chứng từ',...r.initial.refs.map(key=>text(key))),
+      ...r.missing.map(notice),
       el('label','fn-check',accepted,'Tôi đã kiểm tra số dư, vốn lịch sử và công nợ.'),commit));
     confirmation.scrollIntoView({block:'nearest'});
   });
   const body=stack(card(title('1. Kiểm tra số dư thực tế'),text('Vốn gốc dùng để đối chiếu. Ghi 0 cho khoản đã kiểm bằng 0. Để trống lịch sử chưa biết.'),
+      field('Bắt đầu theo dõi từ lúc (giờ Việt Nam)',asOf),
       grid(...values.elements),lists.accounts.block,
       text('Khi tách tài khoản, tổng ngân hàng lấy từ các dòng chi tiết.')),
     showStock(m.stock,api),

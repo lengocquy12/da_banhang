@@ -11,6 +11,14 @@
     "start": "node server.js",
     "practice": "node server.js --practice",
     "practice:shop": "node scripts/shop-practice.js",
+    "shop:start": "node scripts/shop.js",
+    "shop:trial": "node scripts/shop.js --acceptance",
+    "test:trial": "node --test tests/phase4/trial.pg.js",
+    "test:recovery": "node --test tests/phase4/recovery.pg.js",
+    "shop:owner": "node scripts/shop-owner.js",
+    "shop:doctor": "node scripts/shop.js --doctor",
+    "shop:backup": "node scripts/shop-backup.js",
+    "shop:restore": "node scripts/shop-backup.js --restore",
     "shop:allow": "node scripts/allow-device.js",
     "printer:build": "node tools/print/build.js",
     "printer:doctor": "node tools/print/doctor.js",
@@ -18,7 +26,7 @@
     "db:setup": "node scripts/setup.js",
     "db:check": "node scripts/check.js",
     "test:pg": "node scripts/test-postgres.js",
-    "test": "node --test --test-concurrency=2 tests/*.test.js tests/finance/*.test.js tests/web/*.test.js tests/pay/*.test.js tests/report/*.test.js tests/phase3/*.test.js storefront-preview/*.test.js"
+    "test": "node --test --test-concurrency=2 tests/*.test.js tests/finance/*.test.js tests/web/*.test.js tests/pay/*.test.js tests/report/*.test.js tests/phase3/*.test.js tests/phase4/*.test.js storefront-preview/*.test.js"
   },
   "dependencies": {
     "@payos/node": "2.0.6",

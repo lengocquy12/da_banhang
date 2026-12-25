@@ -74,7 +74,12 @@ function readBatch(form) {
 function preview(p,m) {
   return `<article class="py-card"><h2>Đối chiếu trước khi ghi</h2>
     <div class="py-record"><span>Gốc ${m(p.gross)} · Phí ${m(p.fees)}</span><strong>Dự kiến ${m(p.expected)} · Đã về ${m(p.net)}</strong></div>
-    ${p.orders.map(o=>`<div class="py-record"><span>${e(o.code)} · ${e(o.tracking)}</span><span>Chờ ${m(o.before)} → Còn ${m(o.after)}</span></div>`).join('')}
+    ${p.orders.map(o=>`<section class="py-limit${o.excess?' py-warn':''}">
+      <div class="py-record"><strong>${e(o.code)} · ${e(o.tracking)}</strong>
+        <b>${o.excess?'Vượt '+m(o.excess):'Sau đợt này còn '+m(o.after)}</b></div>
+      <div class="py-line">COD còn thu hiện tại <b>${m(o.before)}</b></div>
+      <div class="py-line">Tối đa được ghi tại thời điểm đã chọn <b>${m(o.maximum)}</b></div>
+    </section>`).join('')}
     ${p.issues.map(s=>`<p class="py-warn">${e(s)}</p>`).join('')}
     ${p.issues.length?'':`<form data-form="settle">${verified()}<button class="py-primary">Ghi tiền đã nhận</button></form>`}
     <form data-form="flag">${field('Lý do nếu cần kiểm tra thêm','reason',p.issues.length?'Sai lệch khi đối soát':'','maxlength="240"')}
@@ -94,27 +99,28 @@ function qrArea(data,row,m) {
       ${verified()}<button class="py-primary">Ghi nhận chuyển khoản</button></form>`:
       `<p>${row.due?'Đã bàn giao COD. Kiểm tra trước khi ghi nhận từ đơn gốc.':'Không còn khoản phải thu.'}</p>`}
     <hr><h2>Mã QR theo đơn</h2>
-    <p>${data.provider==='practice'?'Chỉ mô phỏng trên dữ liệu thử. Mã không dùng để chuyển tiền.':
-      data.provider==='payos'?'payOS · Yêu cầu hết hiệu lực khi đơn thay đổi hoặc quá hạn.':
-      'Chưa cấu hình payOS. Tiếp tục dùng COD hoặc xác nhận chuyển khoản.'}</p>
-    ${data.provider!=='off' && row.held && row.due>0 && !current?button('Tạo QR · '+m(row.due),'issue','','py-primary'):''}
+    <p>${e(data.payment.reason)}</p>
+    ${data.payment.issuing && row.held && row.due>0 && !current?button('Tạo QR · '+m(row.due),'issue','','py-primary'):''}
     ${!row.held?'<p>Cần giữ hàng để tạo QR.</p>':''}
     ${requests.map(q=>`<div class="py-record"><span>${m(q.amount)} · ${e(qrLabels[q.state])}</span>
       ${button('Xem yêu cầu','request',q.requestId)}</div>`).join('')}
     <div class="py-result"></div>
     </article>${details(row,m)}</div>`;
 }
-function showQR(result,m,practice) {
-  const sim=practice && result.provider==='practice';
+function showQR(result,m) {
+  const sim=result.provider==='practice';
   return `<section class="py-qr"><h3>${sim?'Mô phỏng':'payOS'} · ${m(result.amount)}</h3>
     <p>${qrLabels[result.state]} · Hạn ${stamp(result.expiresAt)}</p>
     ${result.image?`<img width="220" height="220" alt="${sim?'QR thực hành, không thể thanh toán':'QR payOS'}" src="${e(result.image)}">`:''}
     ${result.checkout?`<a href="${e(result.checkout)}" rel="noopener noreferrer" target="_blank">Mở trang payOS</a>`:''}
+    ${result.shareUrl?`<label>Liên kết riêng cho khách<input readonly name="share" autocomplete="off" value="${e(result.shareUrl)}"></label>
+      ${button('Sao chép liên kết','copy','','py-primary')}<p>Chỉ gửi cho người đặt đơn. Mã sẽ khóa khi đơn, cọc hoặc lượt giữ thay đổi.</p>`:''}
+    ${result.state!=='paid'?button(sim?'Tra lại từ cổng mô phỏng':'Tra lại từ payOS','sync',result.requestId):''}
     ${sim?`<form data-form="simulate"><label>Tình huống thử<select name="kind">
       <option value="ok">Thành công hoặc gửi lại</option><option value="amount">Lệch số tiền</option>
       <option value="signature">Sai chữ ký</option><option value="order">Sai đơn</option>
       <option value="currency">Sai đơn vị tiền</option><option value="status">Chưa thành công</option>
-      <option value="link">Sai mã thanh toán</option></select></label>
+      <option value="link">Sai mã thanh toán</option><option value="missing">Có tiền nhưng thiếu webhook</option></select></label>
       ${field('Tham chiếu mô phỏng','reference','TH-'+result.orderCode,'maxlength="100"')}
       <button class="py-primary">Mô phỏng webhook</button>
       <p>Chọn lại một yêu cầu cũ để thử giao dịch đến muộn. Cùng tham chiếu sẽ không cộng tiền lần hai.</p>
@@ -123,10 +129,22 @@ function showQR(result,m,practice) {
 }
 function history(data,m) {
   return `<article class="py-card"><h2>Lịch sử đối soát COD</h2><p>Tiền chuyển khoản riêng của khách nằm trong chi tiết đơn.</p>
+    ${button('Xuất danh sách cần rà soát thời gian COD','audit')}
     ${data.batches.map(b=>`<details class="py-history"><summary>${e(b.reference)} · ${m(b.net)} · ${stamp(b.occurredAt)}</summary>
       <p>${e(b.account)} · ${e(b.actor)} ghi lúc ${stamp(b.recordedAt)}</p>
       ${b.items.map(i=>`<div class="py-record">${button(paycode(i.orderId),'order',i.orderId)}<span>Gốc ${m(i.amount)} · Phí ${m(i.fee)}</span></div>`).join('')}
       ${button('Mở sổ tài chính →','go','finance')}</details>`).join('')||'<p>Chưa có đợt nhận COD.</p>'}</article>`;
+}
+
+function exportAudit(rows) {
+  const safe=v=>'"'+String(v).replace(/^[\s]*[=+@-]/u,s=>"'"+s).replaceAll('"','""')+'"';
+  const table=[['Mã đợt','Mã đơn','Vận đơn','Thực nhận (giờ Việt Nam)','Vượt lũy kế tại mốc (đ)'],
+    ...rows.map(r=>[r.reference,paycode(r.orderId),r.tracking,
+      new Date(r.occurredAt).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'}),r.excess])];
+  const blob=new Blob(['\ufeff'+table.map(cols=>cols.map(safe).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);a.download='ra-soat-COD.csv';a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 }
 function reviews(data,m) {
   return `<article class="py-card"><h2>Giao dịch cần đối chiếu</h2>
@@ -194,11 +212,26 @@ export async function render(root,api) {
       if(d.go)api.go(d.go);
       if(d.chooseId){selection=Number(d.chooseId);paint();host.scrollIntoView({block:'start'});}
       if(d.reload!=null)await load();
+      if(d.audit!=null) {
+        const rows=await api.call('pay','codAudit',{});
+        if(rows.length)exportAudit(rows);
+        info(rows.length?'Đã xuất '+rows.length+' dòng cần đối chiếu. Không thay đổi chứng từ.':'Không có đợt COD vượt hạn mức tại lúc ghi.');
+      }
+      if(d.copy!=null) {
+        const latest=await api.call('pay','qrView',{requestId:request});
+        if(!latest.shareUrl){await load('Yêu cầu đã hết hiệu lực.');return;}
+        try {await navigator.clipboard.writeText(latest.shareUrl);info('Đã sao chép liên kết riêng cho khách.');}
+        catch {host.querySelector('[name=share]').select();info('Chọn sao chép trên thiết bị của bạn.');}
+      }
+      if(d.sync) {
+        const status=await write('reconcile',{requestId:d.sync});
+        await load(status.reason);
+      }
       if(d.issue!=null || d.request) {
         const qr=d.request?await api.call('pay','qrView',{requestId:d.request}):
           await write('qr',{orderId:row.orderId,version:row.version});
         if(d.issue!=null)await load();
-        request=qr.requestId;result(showQR(qr,m,api.practice));
+        request=qr.requestId;result(showQR(qr,m));
       }
     });
   };

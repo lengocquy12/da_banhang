@@ -155,7 +155,7 @@ export function orderPrints(api,order) {
       if(request===reading)break;
       request=reading;
     }
-    return !!latest && enabled(latest);
+    return latest && {enabled:enabled(latest),revision:latest.config?.revision??0};
   }};
 }
 
@@ -254,10 +254,11 @@ export function printerSettings(api) {
     api.warn();
     info.replaceChildren();
     if(mode.message) info.append(node('p',mode.message));
+    if(mode.operations)info.append(node('strong','Một bill gồm tên, điện thoại và địa chỉ giao hàng. Tắt tự in trên FLive trước khi bật ở đây.','print-warning'));
     if(mode.hardware) {
       info.append(node('strong',mode.practice?'Thử thiết bị · Máy thật sẽ in một tờ mẫu':'In thử gửi một tờ dữ liệu mẫu tới máy đã chọn.','print-warning'));
       info.append(hint('Kiểm tra máy tại Printers & scanners trên máy chạy ứng dụng và in trang thử Windows. Nếu máy nối USB với máy khác, chạy ứng dụng ở đó hoặc dùng hàng đợi mạng được cấp quyền.'));
-    } else info.append(hint('Chưa kiểm chứng máy thật. Chỉ mô phỏng trong phiên thực hành này.'));
+    } else if(mode.practice) info.append(hint('Chưa kiểm chứng máy thật. Chỉ mô phỏng trong phiên này.'));
     proof.textContent=mode.hardware?'Đã nhận tờ thử và kiểm tra dấu tiếng Việt, số tiền, hai mép':'Đã kiểm tra dấu tiếng Việt, số tiền và hai mép trên bản mô phỏng';
     device.replaceChildren();
     option(device,'Chọn máy in','');

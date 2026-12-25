@@ -1,0 +1,14 @@
+.ac-login{max-width:436px;margin:clamp(24px,11vh,132px) auto;padding:32px;border-top:4px solid var(--sea)}
+.ac-brand{display:flex;align-items:center;gap:12px;font-size:22px;letter-spacing:-.7px;font-weight:750;margin-bottom:30px}
+.ac-login h1{margin:10px 0 2px;font-size:25px;letter-spacing:-.6px}.ac-login p{margin:0 0 22px}
+.ac-form{display:grid;gap:16px;max-width:430px;padding:10px 0}.ac-form label{display:grid;gap:6px;font-weight:600}
+.ac-form input,.ac-form select{padding:11px 12px;border-radius:9px;border:1px solid #b7cccc;width:100%;min-width:0;background:#fff;min-height:44px}
+.ac-form label.ac-tick{display:flex;align-items:center}.ac-tick input{width:18px;min-height:18px}
+.ac-form .ds-btn{min-height:46px;font-size:15px}.ac-form [role=alert]{margin:0;color:#9e3a19}
+.ac-row{display:flex;align-items:center;gap:16px;justify-content:space-between;border-top:1px solid var(--line);padding:15px 0;overflow-wrap:anywhere}
+.ac-row small{display:block;color:var(--sub);margin-top:3px;font-size:13px}.ac-row span,.ac-row button{flex:none}
+.ac-card{margin-bottom:16px;max-width:940px}.ac-card p{color:var(--sub);max-width:75ch}
+.ac-card summary{padding:14px 0;color:var(--sea);font-weight:650;cursor:pointer}.ac-card details{border-top:1px solid var(--line)}
+.ac-card>.ds-btn{margin:6px 8px 0 0}.ac-state{color:#875d09;background:#fff5dc;border-radius:9px;padding:5px 10px;font-weight:600;font-size:12px}
+.ac-state.ok,#practice-label.selling{color:#006653;background:#e1f5ed}#practice-label.selling:before{background:#128568}
+@media(max-width:540px){.ac-login{padding:24px}.ac-row{gap:8px}.ac-state{padding:5px}.ac-state svg{display:none}}

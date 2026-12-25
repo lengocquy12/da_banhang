@@ -282,7 +282,7 @@ export function management(socket,eligible) {
     scenario.hidden=!practice;
     openButton.hidden=false;
     openButton.disabled=scenario.disabled=false;
-    $('#manage-mode').textContent=practice?'THỰC HÀNH':'Tại shop';
+    $('#manage-mode').textContent=practice?'THỰC HÀNH':document.body.classList.contains('acceptance')?'NGHIỆM THU':'Tại shop';
     dialog.removeAttribute('data-offline');
     if(dialog.open) sync();
   });
@@ -295,7 +295,7 @@ export function management(socket,eligible) {
   });
   socket.on('manager:change',packet=>{
     if (!token || !dialog.open || busy || view==='printer') return;
-    if (view==='list'||(order?.customer===packet.customer && order.roomId===packet.roomId)) sync();
+    if (view==='list'||(order && (!packet.customer || (order.customer===packet.customer && order.roomId===packet.roomId)))) sync();
   });
   socket.on('disconnect',()=>{
     clearTimeout(printTimer);

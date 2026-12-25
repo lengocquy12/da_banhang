@@ -5,6 +5,12 @@
   padding: 4px 10px; border-radius: 7px; font-weight: 650; font-size: 12px;
 }
 .training #mode-badge { color: #895211; background: #fff1d1; }
+.acceptance #mode-badge { color:#81520a; background:#fff2cc; }
+.acceptance .desk-return { text-decoration:none; }
+@media(max-width:760px) {
+  .acceptance .top-inner { flex-wrap:wrap; padding-block:6px; }
+  .acceptance .brand { min-width:0; flex-wrap:wrap; }
+}
 .check { display:flex; align-items:center; gap:8px; font-size:14px; font-weight:550; margin:10px 0; }
 .check input { width:16px; height:16px; accent-color:var(--accent); flex:none; }
 #sale-switch { margin:0 auto 0 10px; }

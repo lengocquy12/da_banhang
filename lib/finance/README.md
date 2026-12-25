@@ -1,5 +1,7 @@
 # FIN-01 · Sổ quản lý vốn và dòng tiền
 
+Xem [hướng dẫn vận hành và chốt ngày](../../docs/GD4_TIEN.md). Từ migration 012, các thao tác **Chốt ngày** và xuất CSV đọc cùng nguồn với sổ. Lần kiểm đếm chỉ ghi nối tiếp vào `finance_day_counts`, độc lập với thu chi. Kiểm tra chứng từ bổ sung khi mở lại ngày cũ. Ở bản bán và nghiệm thu, mốc kiểm kê phải được xem trước, xác nhận và khớp dữ liệu hiện tại.
+
 Mã tích hợp kế thừa bộ tính và 46 ca mẫu trên `parallel/fin-calculations` tại `8a3f253`. Từ migration [007](../../migrations/007_finance.sql), phần **Tài chính** dùng dữ liệu bền vững của đúng shop đang quản lý. Chủ shop vào **Kiểm kê đầu kỳ**, xem gợi ý từ đơn và kho, lưu nháp, nhập số đã kiểm và xem trước. Kiểm tra cả cọc, COD, nợ cũ và các tài khoản đã tách. Ghi 0 khi thực sự đã kiểm bằng 0. 10 triệu là mốc đối chiếu ban đầu cần xác nhận. Hệ thống không cộng thêm vào tiền mặt. Chỉ chốt sổ một lần.
 
 ## Sử dụng sau khi mở sổ
@@ -11,7 +13,7 @@ Mã tích hợp kế thừa bộ tính và 46 ca mẫu trên `parallel/fin-calcu
 
 ## Nguồn dữ liệu và kiểm thử
 
-- [service.js](./service.js) nhận ngữ cảnh chủ shop từ máy chủ, khóa hàng `draft_shops` cho mọi lệnh ghi, kiểm tra UUID, phiên bản, dấu vân tay yêu cầu, tài khoản và tham chiếu chuẩn hóa. Tất cả lệnh FIN nối thêm vào `finance_entries`, không ghi đè phiếu cũ. Mở sổ lưu số dư và tập mã đã đối chiếu cùng giao dịch. Sổ loại bằng khóa đã kiểm kê, nên giao dịch mới cùng giây vẫn được tính.
+- [service.js](./service.js) nhận ngữ cảnh chủ shop từ máy chủ, khóa hàng `draft_shops` cho mọi lệnh ghi, kiểm tra UUID, phiên bản, dấu vân tay yêu cầu, tài khoản và tham chiếu chuẩn hóa. Các lệnh ghi sổ nối thêm vào `finance_entries`, không ghi đè phiếu cũ. Mở sổ lưu số dư và tập mã đã đối chiếu cùng giao dịch. Sổ loại bằng khóa đã kiểm kê, nên giao dịch mới cùng giây vẫn được tính.
 - [sources.js](./sources.js) đọc trong một ảnh chụp giao dịch từ `managed_payments`, `stock_receipts` đã ghi, `stock_documents`, `stock_movements`, `stock_parcels`, `managed_lines` đúng phiên bản, `shop_returns`, `pay_shipments`, `pay_allocations`, `pay_settlements` và `shop_cod_refunds`. Mỗi nguồn có khóa bất biến. Không ghi thêm bản sao số tiền. Vốn kho bao gồm hàng shop sở hữu trong các nhóm tốt, chờ kiểm, lỗi, giao, hoàn, trừ phần trả chưa duyệt. Thiếu căn cứ thì giữ trạng thái chưa biết.
 - [projection.js](./projection.js) dùng chung biến động và phép đối chiếu của [index.js](./index.js), hỗ trợ giao và trả theo dòng, kiểm lượng và vốn đã đảo, cọc dư, giao thất bại, khoản chờ hoàn và liên kết nguồn. Không đưa giá trị trả một phần vào nghiệp vụ trả toàn đơn của bộ mẫu. [planning.js](./planning.js) gộp lãi các dòng trong từng đơn trước khi tính phần được phân bổ. Phép tính dùng BigInt, số tiền qua JSON là chuỗi thập phân.
 - [Giao diện tài chính](../../public/finance/index.js) chỉ dành cho chủ shop. Ngày lọc theo giờ Việt Nam, luôn hiển thị riêng ngày ghi. Dữ liệu thay đổi ở màn hình khác có thể nạp lại bằng **Làm mới** ở Tổng quan, Sổ thu chi và Công nợ. Các khoản chi phí hay thuế chưa nhập vẫn cần đối chiếu trước khi ra quyết định.

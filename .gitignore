@@ -2,6 +2,15 @@ node_modules/
 .runtime/
 .env
 .env.*
+*.env
+*.key
+*.pem
+*.pfx
+*.dump
+*.dump.*
+*.failed.json
+*.backup
+backups/
 .evn
 .evn.*
 data/

@@ -1,9 +1,9 @@
 import { createLiveServer } from './lib/server.js';
-import { createStore, postgresDatabase, dbNotice, loadConfig } from './lib/orders/database.js';
+import { postgresDatabase, dbNotice, loadConfig } from './lib/orders/database.js';
 
 const training = process.argv.includes('--practice');
 const config = loadConfig();
-if (training && /^da_banhang_phase3[a-z0-9_]*_test$/.test(config.PGTESTDATABASE)) {
+if (training && /^da_banhang_phase[34][a-z0-9_]*_test$/.test(config.PGTESTDATABASE)) {
   console.error('Dùng npm run practice:shop để mở bản quản lý có phân quyền cho database thực hành này.');
   process.exit(1);
 }
@@ -14,10 +14,15 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) {
   process.exit(1);
 }
 
-let db, practice;
+// Khi có kênh bán, cả lối tắt cũ phải đi qua quản lý có xác thực.
+if(!training && config.SHOP_TIKTOK_ID) {
+  const {startShop}=await import('./scripts/shop.js');
+  await startShop({env:{...config,SHOP_MANAGER_PORT:String(port)}});
+} else {
+let practice;
 // Chỉ tiến trình bán hoặc lệnh thử thiết bị tường minh được nạp bộ gửi Windows.
 const withDevice=training && process.argv.includes('--test-printer');
-const printOptions=(!training && config.SHOP_TIKTOK_ID || withDevice)?
+const printOptions=withDevice?
   {printer:(await import('./lib/print/windows.js')).windows,hardware:true}:undefined;
 if (training) {
   const { createPractice } = await import('./lib/orders/practice.js');
@@ -28,17 +33,8 @@ if (training) {
     console.error('Chưa mở thực hành.',dbNotice(error));
     process.exit(1);
   }
-} else if (config.SHOP_TIKTOK_ID) {
-  try {
-    db = postgresDatabase('live',config);
-  } catch (error) {
-    console.error(dbNotice(error),'Vẫn có thể xem LIVE.');
-  }
 }
-const server = createLiveServer({
-  practice, store: db && createStore(db,printOptions),
-  shop: config.SHOP_TIKTOK_ID, ownerId: config.SHOP_OWNER_ID?.trim()
-});
+const server = createLiveServer({practice});
 try {
   const url = await server.listen(port);
   console.log((training ? 'THỰC HÀNH · Dữ liệu giả tại ' : 'Mở trang xem bình luận TikTok LIVE tại ') + url);
@@ -56,7 +52,7 @@ async function shutdown() {
   deadline.unref();
   await server.close();
   await practice?.close();
-  await db?.close();
   process.exit(0);
 }
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGBREAK']) process.once(signal, shutdown);
+}

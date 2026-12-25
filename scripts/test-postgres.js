@@ -15,7 +15,7 @@ try {
     'tests/upgrade.test.js','tests/managed.test.js','tests/gateway.test.js','tests/management-browser.test.js',
     'tests/stock.test.js','tests/stock-fix01.test.js','tests/stock-browser.test.js',
     'tests/bill.test.js','tests/print.test.js','tests/print-browser.test.js',
-    'tests/finance/*.test.js','tests/web/*.test.js','tests/pay/*.test.js','tests/report/*.test.js','tests/phase3/*.test.js','tests/phase3/checkout.pg.js'], {
+    'tests/finance/*.test.js','tests/web/*.test.js','tests/pay/*.test.js','tests/report/*.test.js','tests/phase3/*.test.js','tests/phase4/*.test.js','tests/phase3/checkout.pg.js'], {
     env: { ...process.env, ORDER_PG_TEST:'1' }, windowsHide:true, stdio:'inherit'
   });
   process.exitCode = test.status ?? 1;

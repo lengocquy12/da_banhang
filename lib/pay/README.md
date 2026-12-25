@@ -1,5 +1,7 @@
 # Thanh toán, vận chuyển và báo cáo
 
+Từ migration 012, xem [quy trình nhận tiền, đối soát và chốt ngày](../../docs/GD4_TIEN.md). Chủ shop sao chép liên kết riêng từ yêu cầu QR. Khách dùng liên kết hoặc tra đơn đã xác nhận. Cửa hàng chỉ nhận trạng thái, số tiền, hạn và phương thức thanh toán còn hiệu lực. Khi có cọc, đổi đơn, thay đổi lượt giữ hoặc bàn giao cho hãng, kiểm tra lại trạng thái trước khi tiếp tục.
+
 ## Dùng trong bản thực hành
 
 Cần quyền chủ shop để vào **Thanh toán** và **Tổng quan**. Kiểm tra nhãn môi trường ở thanh trên cùng trước khi thao tác. Mọi số tiền nhập là số nguyên đồng. Thời gian nhập theo giờ Việt Nam, gồm giây khi cần phân biệt hai lần ghi gần nhau.
@@ -26,16 +28,17 @@ Theo mặc định, luồng thật bị khóa. Chỉ sau khi chủ shop đã có
 
 | Tên biến | Ý nghĩa |
 | --- | --- |
-| `PAYOS_ENABLED` | Chỉ giá trị `1` mới cho phép đường thật trên đúng DB bán và đúng shop |
+| `PAYOS_ENABLED` | Đặt `1` để cấp mới và tiếp nhận trên đúng DB bán và đúng shop. Khi tắt kênh khách, không cấp mới |
+| `PAYOS_RECONCILE` | Đặt `1` để vẫn cho tra cứu, hủy yêu cầu cũ và tiếp nhận webhook khi dừng cấp mới |
 | `PAYOS_CHANNEL` | Định danh shop nội bộ, độc lập với kênh nhận đơn |
 | `PAYOS_CLIENT_ID`, `PAYOS_API_KEY`, `PAYOS_CHECKSUM_KEY` | Thông tin kênh thanh toán do nhà cung cấp cấp cho máy chủ |
 | `PAYOS_ACCOUNT`, `PAYOS_ACCOUNT_NUMBER` | Tên quỹ ngân hàng và số tài khoản để đối chiếu yêu cầu và webhook |
-| `PAYOS_PUBLIC_URL` | Địa chỉ gốc HTTPS dành riêng cho callback, không kèm đường dẫn |
+| `PAYOS_PUBLIC_URL` | Địa chỉ gốc HTTPS trùng `SHOP_PUBLIC_URL`, không kèm đường dẫn |
 
 Chỉ định tuyến `POST /payos/webhook` và `GET /payos/return/:token` trên dịch vụ khách nếu sau này được phép triển khai. Không công khai cổng quản lý, Socket.IO hay PostgreSQL. Trang quay lại chỉ tra token ngẫu nhiên phía máy chủ và bỏ qua trạng thái trên URL. Giao dịch có chữ ký hợp lệ nhưng sai nội dung, sai định danh hoặc đến sau khi đơn thay đổi cần đối chiếu. Hủy hoặc sửa đơn làm vô hiệu mã trong ứng dụng. Nếu khách vẫn chuyển tiền theo mã cũ, không tự giao hoặc giữ hàng lại.
 
-Để tạm dừng tích hợp, tắt `PAYOS_ENABLED` ở tiến trình dịch vụ rồi khởi động lại có kiểm soát. Trước khi tắt, rà các yêu cầu chưa hoàn tất và lên lịch đối chiếu thủ công với ngân hàng. Nếu tạo mã mà kết quả trả về không rõ, đối chiếu nhà cung cấp trước khi cấp mã khác. Không gửi lại yêu cầu tạo thanh toán một cách tự động. COD và chuyển khoản thủ công hoạt động độc lập.
+Để tạm dừng cấp mới, đặt `PAYOS_ENABLED=0` và `PAYOS_RECONCILE=1` ở tiến trình dịch vụ rồi khởi động lại có kiểm soát. Rà các yêu cầu chưa hoàn tất và lên lịch đối chiếu thủ công với ngân hàng. Nếu tạo mã mà kết quả trả về không rõ, dùng **Tra lại từ payOS** trước khi cấp mã khác. Không gửi lại yêu cầu tạo thanh toán một cách tự động. COD và chuyển khoản thủ công hoạt động độc lập.
 
 ## Kiểm thử
 
-Chạy `node --test tests/pay/pay.test.js tests/report/report.test.js` trên Node 24 sau khi đã tích hợp đủ migration 006–009. Mặc định dùng dữ liệu giả trong RAM. Kiểm thử HTTP dùng SDK ký và xác minh cục bộ trên cổng loopback ngẫu nhiên, không gọi API bên ngoài. Dùng lệnh kiểm thử PostgreSQL theo README của dự án để đối chiếu lại trên `shop_tests` riêng.
+Chạy `node --test tests/pay/pay.test.js tests/report/report.test.js` trên Node 24 sau khi đã tích hợp đủ migration đến 012. Mặc định dùng dữ liệu giả trong RAM. Kiểm thử HTTP dùng SDK ký và xác minh cục bộ trên cổng loopback ngẫu nhiên, không gọi API bên ngoài. Dùng lệnh kiểm thử PostgreSQL theo README của dự án để đối chiếu lại trên `shop_tests` riêng.

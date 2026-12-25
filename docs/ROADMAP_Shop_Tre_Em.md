@@ -1,6 +1,12 @@
 # Lộ trình phát triển hệ thống bán hàng và quản lý shop trẻ em
 
-**Mốc hiện tại · PAY-01 FIX-01 · Đối soát COD theo từng lần giao · Chờ kiểm chứng thực tế**
+**Mốc hiện tại · Giai đoạn 4 · Vận hành thực tế · Chờ kiểm chứng thực tế**
+
+Mở [Quản lý](http://127.0.0.2:3022/) và [Cửa hàng](http://localhost:3023/shop/) của **bản nghiệm thu cô lập**. Nếu đã tắt, bấm đúp [Thu-Goc-Shop.cmd](../Thu-Goc-Shop.cmd). [Bài thử 10 phút và cách đăng nhập](GD4_VAN_HANH.md) · [Kết quả 10 tình huống và ảnh](KIEM_THU_GIAI_DOAN_4.md) · [Nhật ký triển khai](#gd4-van-hanh). Dùng tên khách giả. Máy in, LIVE và cổng thanh toán tại hai trang này đều mô phỏng.
+
+Đã tích hợp bốn nhóm trên `integration/shop-phase-4` từ [dfbecfc](https://github.com/lengocquy12/da_banhang/commit/dfbecfc890762b5f8edc9243b559ee36a7c80c04). Đã kiểm tra PostgreSQL 17, nâng từ 009 lên 012 và diễn tập phục hồi. Chưa thay đổi DB bán, tích hợp vào nhánh chung, công khai website hay bật thiết bị và thanh toán thật.
+
+**Mốc trước · PAY-01 FIX-01 · Đối soát COD theo từng lần giao**
 
 Thử [đối soát hai đơn](http://127.0.0.1:3012/?phien=1798082369921432#pay?tab=cod&orderId=7), [cửa hàng cùng phiên](http://127.0.0.1:3013/shop/?trial=1798082369921432) hoặc [vòng vốn đã khớp 6/6 bước](http://127.0.0.1:3012/?phien=1798082369490298#demo). Hướng dẫn nhập giờ và số tiền nằm ở [nhật ký COD FIX-01](#cod-fix-01) cuối trang.
 
@@ -41,6 +47,10 @@ Mỗi mã tương ứng với một phần có thể giao và nghiệm thu độ
 | 3 | WEB-01 | Khách tự đặt hàng trên web, shop tạo đơn Zalo | STOCK-01, FIN-01 | Chờ kiểm chứng thực tế · Web và nhập Zalo dùng chung kho, đơn và bill |
 | 3 | PAY-01 | Thanh toán trực tuyến, quản lý COD và đối soát | WEB-01, FIN-01 | FIX-01 · Đã kiểm tra mốc COD khi giao nhiều lần và nhập bù, chờ kiểm chứng thực tế |
 | 3 | REPORT-01 | Xem lợi nhuận và dòng tiền theo kênh, phiên LIVE | PAY-01 | Chờ kiểm chứng thực tế · Đối chiếu báo cáo với sổ và chứng từ theo nguồn, kỳ và phiên |
+| 4 | A · Quản lý | Một lệnh chạy, quản lý tài khoản, phân quyền, phiên và chẩn đoán | GĐ3 COD FIX-01 | Chờ kiểm chứng thực tế · Đã thử hai shop, thu hồi phiên, khóa thao tác trên HTTP và Socket.IO |
+| 4 | B · Đơn và in | Đầu ca, LIVE, web và Zalo, giữ tồn và một bill mỗi lần xác nhận | A, STOCK-01, PRINT-02 | Chờ kiểm chứng thực tế · Đã thử đơn đa kênh và in mô phỏng, cần kênh và giấy tại shop |
+| 4 | C · Website | Giỏ nhiều món, ảnh, tra đơn và thanh toán riêng, proxy HTTPS | A, B, WEB-01 | Chờ kiểm chứng thực tế · Đã thử HTTPS tại máy, cần URL, chính sách và mạng ngoài |
+| 4 | D · Tiền và dữ liệu | payOS, đối soát COD, kiểm kê vốn, chốt ngày, sao lưu và phục hồi | A, B, C, FIN-01, PAY-01 | Chờ kiểm chứng thực tế · Sổ và DB giả đã đối chiếu, cần kiểm kê và xác minh giao dịch được phép |
 
 Dùng các trạng thái **Chưa triển khai**, **Đang làm**, **Chờ kiểm chứng thực tế**, **Bị chặn** hoặc **Đã nghiệm thu**. Nếu đã chạy test cục bộ nhưng thiếu phiên LIVE thật, ghi **Chờ kiểm chứng thực tế** và giữ nguyên kết quả đã đạt.
 
@@ -337,3 +347,16 @@ Cập nhật hàng tương ứng trong bảng tiến độ và thêm một mục
 - **Thử tại máy.** Chạy `npm.cmd run practice:shop` với `PRACTICE_PORT=3012` và `SHOP_PORT=3013`. [Quản lý](http://127.0.0.1:3012/?phien=1798082369921432#pay?tab=cod&orderId=7) và [cửa hàng](http://127.0.0.1:3013/shop/?trial=1798082369921432) dùng cùng phiên mẫu. Khi bàn giao, DH000005 chờ 240.000đ. DH000007 đã đối soát 120.000đ của lần giao đầu và còn 120.000đ của lần giao thứ hai.
 - **Cách kiểm tra.** Chọn cả hai đơn. Điền phí 10.000đ cho VC-01 và 5.000đ cho VC-02, quỹ Ngân hàng, mã mới `COD-LAN-2`, thực nhận 345.000đ. Đặt **Lúc thực nhận** ngày 24/12/2026 lúc 10:19:30 giờ Việt Nam và bấm **Xem trước đối soát**. Phải thấy cảnh báo của DH000007 và không có nút ghi tiền. Dùng mốc 10:19:31 hoặc sau đó theo chứng từ mẫu để xem trước hợp lệ. Dữ liệu thay đổi nếu người thử xác nhận ghi.
 - **Sẵn sàng gộp về mặt kỹ thuật.** Chưa merge hoặc push bản vá. [Tồn đọng](./TON_DONG_GIAI_DOAN_3.md) ghi nhận phần hiển thị hạn mức. LIVE, máy in và QR dùng mô phỏng. Chưa kiểm chứng LIVE, giấy in, hãng vận chuyển hay dịch vụ payOS thật.
+
+<a id="gd4-van-hanh"></a>
+
+### 25/12/2026 · Giai đoạn 4 · Vận hành tại shop
+
+- **Mã nền và phạm vi.** Đối chiếu refs, worktree và lịch sử nhánh `integration/shop-phase-3` tại `dfbecfc`. Tạo `integration/shop-phase-4`, giữ nguyên COD FIX-01. Tích hợp theo [prompt](Prompt_Shop_GD4_Van_Hanh_Thuc_Te.md). Giữ nguyên các dịch vụ sẵn có và các migration 001–009. Không tự commit, merge hay push.
+- **A.** Tách máy chủ quản lý và khách theo host, thử riêng ở cổng 3022 và 3023. Bản bán và nghiệm thu yêu cầu đăng nhập, xác thực lại quyền máy chủ, ghi nhật ký, giới hạn sai mật khẩu và đóng phiên bị thu hồi. Các lần cập nhật nền không tự kéo dài phiên. Đã bổ sung chẩn đoán tám mục và lệnh tạo chủ tại máy. Hướng dẫn trong [Vận hành](GD4_VAN_HANH.md).
+- **B.** Nối [Đầu ca, đơn, LIVE và in](GD4_DON_IN.md), tự cập nhật danh sách, giữ bộ lọc và phần đang nhập. Trong giao dịch xác nhận, kiểm tra lại giá, phiên bản và tồn, giữ hàng và tạo một lệnh cho cả đơn. Chỉ gửi in sau khi ghi thành công. Sửa lỗi đóng phiếu rồi chốt nhanh trên màn hình 375 px. Chờ máy FLive và xác nhận một tờ giấy thật.
+- **C.** [Cửa hàng](GD4_WEB.md) chọn biến thể, xem trước và thu nhỏ ảnh, giữ giỏ, tra cứu và mở QR riêng. Thử HTTPS qua proxy cục bộ, kiểm tra Host, Origin, IP khách, đường bị chặn và tắt kênh. Giữ quản lý trên loopback. Chưa có kiểm chứng từ Internet.
+- **D.** [Thanh toán và vốn](GD4_TIEN.md) tách cấp QR với nhận tiền, tra lại giao dịch và đối soát thủ công qua cùng khóa chống trùng. COD hiển thị hạn mức tại mốc nhập cùng dư hiện tại, kiểm tra cả đợt và xuất danh sách rà soát. Đối chiếu số đầu kỳ và chốt ngày theo từng quỹ, giữ dấu vết chứng từ muộn. Vòng vốn còn 4.200.000đ tiền, 5.880.000đ hàng, COD 0đ, tài sản ròng 10.080.000đ, lãi 100.000đ.
+- **Dữ liệu.** Chỉ dùng PostgreSQL 17.9 trên DB thử. Nâng 009 → 012 và chạy lại, 104 dòng gốc trong 13 bảng đối chiếu không thay đổi. Sao lưu custom, kiểm tra SHA-256, thử phục hồi vào DB mới, đối chiếu đủ 49 bảng gồm ảnh, đơn, tồn, sổ và liên kết. Chặn bản hỏng, tên đích bán và DB đã có. Lịch Windows chỉ xem trước. Chưa kiểm chứng ổ thứ hai độc lập.
+- **Kiểm thử.** Ba ca COD nền đạt 3/3. Bộ PostgreSQL đạt 232/232, mặc định 313/313, nghiệm thu trình duyệt và phục hồi mỗi bộ 1/1, không cộng gộp ca trùng. Tái hiện Chrome mở trước kết nối chưa gửi HTTP, sửa khi tắt ứng dụng và thử mở lại. Kiểm tra với hai tab quản lý, đơn web 120.000đ, phí 10.000đ, tiền tăng 110.000đ, lãi tăng 50.000đ. Sau khi mở lại còn đúng một bill và một phân bổ.
+- **Bàn giao.** [Bằng chứng và điều kiện mở bán](KIEM_THU_GIAI_DOAN_4.md). Có thể thử tại máy và xem xét gộp mã. Trạng thái vẫn là **Chờ kiểm chứng thực tế** tới khi chủ shop xác nhận từng nhóm. Chưa bật bán thật, lịch sao lưu, DNS, webhook, in giấy hoặc chuyển tiền.

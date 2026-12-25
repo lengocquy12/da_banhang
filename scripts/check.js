@@ -1,9 +1,9 @@
 import { dbNotice, postgresDatabase } from '../lib/orders/database.js';
 import { latest } from '../lib/orders/migrations.js';
 
-const options = { '--live':'live','--practice':'practice','--test':'test' };
+const options = { '--live':'live','--practice':'practice','--test':'test','--acceptance':'acceptance' };
 const args = process.argv.slice(2);
-for (const name of args.length ? args : Object.keys(options)) {
+for (const name of args.length ? args : ['--live','--practice','--test']) {
   let db;
   try {
     db = postgresDatabase(options[name]);

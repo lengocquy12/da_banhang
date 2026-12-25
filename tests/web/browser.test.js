@@ -25,7 +25,8 @@ async function browser(t,width) {
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth &&
       [...document.querySelectorAll('dialog[open]')].every(d=>d.scrollWidth<=d.clientWidth+1)),true);
     if (process.env.WEB_SHOTS==='1') await page.screenshot({
-      path:fileURLToPath(new URL(title+'-'+width+'.png',screenshotFolder)),animations:'disabled',fullPage:!await page.locator('dialog[open]').count()
+      path:fileURLToPath(new URL(title+'-'+width+'.png',screenshotFolder)),animations:'disabled',fullPage:!await page.locator('dialog[open]').count(),
+      maskColor:'#203657',mask:[page.locator('#order-token,#receipt-link,.payment-box img,[name="phone"],[name="address"]')]
     });
   };
   return {...fixture,page,button,click,shot,shopUrl:fixture.base+'/shop/?trial=1'};
@@ -136,9 +137,16 @@ test('WEB • 375 px chủ lưu cấu hình và ảnh, nhân viên chép giỏ v
   await page.goto(base+'/fixture-admin');
   await page.getByLabel('Tên hiển thị').fill('Đồ xinh <Bé> & Mây');
   await page.getByLabel('Mô tả').fill('Thử <img src="x" onerror="alert(1)">');
+  await page.getByText('Liên hệ và chính sách bán hàng').click();
+  await page.getByLabel('Sử dụng thông tin khách').fill('Quy tắc mẫu <script>khongChay()</script>');
   const image=await page.screenshot({clip:{x:10,y:10,width:50,height:50}});
-  await page.locator('input[type=file]').setInputFiles({name:'anh.png',mimeType:'image/png',buffer:image});
+  const large=Buffer.concat([image,Buffer.alloc(8*1024*1024)]);
+  await page.locator('input[type=file]').setInputFiles({name:'anh.png',mimeType:'image/png',buffer:large});
   await page.getByAltText('Ảnh mẫu đang chọn').waitFor();
+  await click('Xem trước ảnh sản phẩm');
+  const compressed=await page.getByAltText('Ảnh xem trước').getAttribute('src');
+  assert.ok(compressed.startsWith('data:image/webp;base64,') && compressed.length<=92160);
+  await click('Đóng ảnh');
   await shot('settings');
   await click('Lưu cài đặt');
   await page.getByText(/Đã lưu cài đặt/).waitFor();
@@ -150,6 +158,9 @@ test('WEB • 375 px chủ lưu cấu hình và ảnh, nhân viên chép giỏ v
   await page.getByText(/Thử <img src/).waitFor();
   assert.equal(await page.locator('img[src="x"]').count(),0);
   assert.equal(await page.locator('.feature img.web-photo').count(),1);
+  await click('Đóng');
+  await page.getByText('Sử dụng thông tin khách').click();
+  await page.getByText('Quy tắc mẫu <script>khongChay()</script>').waitFor();
   await page.goto(base+'/fixture-admin?staff');
   await click('Điền liên hệ mẫu');
   assert.equal(await button('Cấu hình cửa hàng').count(),0);
@@ -163,4 +174,20 @@ test('WEB • 375 px chủ lưu cấu hình và ảnh, nhân viên chép giỏ v
   await click('Mở đơn');
   await page.getByText('order:1').waitFor();
   assert.deepEqual(await rows('SELECT source,status FROM managed_orders'),[{source:'zalo',status:'draft'}]);
+});
+
+test('WEB GD4 • tải lại giỏ Zalo giữ số lượng đã sửa và yêu cầu duyệt lại giá',options,async t=>{
+  const {page,button,click,ctx,rows,shopUrl}=await browser(t,375);
+  await page.goto(shopUrl+'&zalo=N01:1');
+  await click('Tăng N01');
+  await page.getByText('70.000đ',{exact:true}).first().waitFor();
+  const changed=settings(1);
+  changed.products[1].variants[0].price=40000;
+  await web(ctx(),'save',changed);
+  await page.reload();
+  await button('Xác nhận giá mới').waitFor();
+  assert.ok(await button('Tiếp tục đặt hàng').isDisabled());
+  await click('Xác nhận giá mới');
+  await page.locator('[data-total]').filter({hasText:'80.000đ'}).waitFor();
+  assert.deepEqual(await rows('SELECT id FROM managed_orders'),[]);
 });

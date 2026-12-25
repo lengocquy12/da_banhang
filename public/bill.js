@@ -46,6 +46,8 @@ export function receipt(s,practice,size) {
   paper.append(node('div','@'+s.channel+' · '+source,'bill-shop'),node('div','PHIẾU BÁN HÀNG','bill-title'),
     node('div',s.slipCode,'bill-code'),pair('Khách',customerNo(s.number)),
     pair('Ngày',localDate(s.at)));
+  if(s.delivery)paper.append(node('strong','Giao cho '+s.delivery.recipient),
+    node('div','Điện thoại '+s.delivery.phone),node('div','Địa chỉ '+s.delivery.address));
   for(const l of s.lines) {
     const item=node('section','','bill-item');
     item.append(node('strong',l.name.replace(/size (\S+)/gi,'size\u00a0$1')),node('div','SKU '+l.sku,'bill-sku'),

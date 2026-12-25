@@ -5,7 +5,7 @@ import { ConfigError, dbNotice, inspect, loadConfig, localOptions, postgresDatab
 const env = loadConfig(true);
 const ident = pg.escapeIdentifier;
 const flags = process.argv.slice(2);
-const targets = flags.length ? flags.map(f => ({ '--live':'live', '--practice':'practice', '--test':'test' })[f])
+const targets = flags.length ? flags.map(f => ({ '--live':'live', '--practice':'practice', '--test':'test','--acceptance':'acceptance' })[f])
   : ['live','practice','test'];
 
 async function adminConnection(opts, database, fn) {
@@ -14,7 +14,8 @@ async function adminConnection(opts, database, fn) {
   client.on('error', () => {});
   try {
     await client.connect();
-    await inspect(client,settings,true);
+    const status=await inspect(client,settings,true);
+    if(!/^17\./.test(status.pg_version))throw new ConfigError('Cần đúng PostgreSQL 17 trước khi khởi tạo.');
     await fn(client);
   } finally {
     await client.end().catch(() => {});

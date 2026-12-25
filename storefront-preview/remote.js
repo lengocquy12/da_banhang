@@ -55,6 +55,7 @@ export function createShop() {
         contact:{recipient:recipient.name,phone:recipient.phone,address:recipient.address,note:recipient.note || ''}});
       return {...result,id:result.code,issues:result.issues || []};
     },
-    status:token=>request('status',{token})
+    status:token=>request('status',{token}),
+    payment:token=>request('payment',{token})
   };
 }
