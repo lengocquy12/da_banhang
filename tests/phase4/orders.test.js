@@ -258,3 +258,93 @@ test('GĐ4 02 • Chrome đăng nhập, đầu ca và tìm SKU khi đang nhận 
   await snap('live');
   assert.deepEqual(errors,[]);
 });
+
+test('GD4 QR • Chrome 375 px, tra đơn và QR riêng đang mở cùng cập nhật sau đối chiếu, không thu hay in thêm',
+  {timeout:90000,skip:!executablePath&&'Cần Edge hoặc Chrome'},async t=>{
+  const a=await setup(3,true);
+  const password=uuid();
+  await localOwner(a.raw,a.channel,'owner',password);
+  const {orderId,token}=await a.webOrder('web',[{...lines[0],quantity:2}]);
+  await a.write(orderId,'confirm',{verified:true});
+  await a.store.printing.tick([a.channel]);
+  const {createConnection}=testSource();
+  const server=createPhaseServer({db:a.raw,shop:a.channel,createConnection,printOptions:{printer:a.printer}});
+  const {url,shopUrl}=await server.listen(0,0);
+  const browser=await chromium.launch({executablePath,headless:true});
+  t.after(async()=>{await browser.close();await server.close();});
+  const run=(op,data)=>pay(server.ownerContext(),op,data);
+  const version=async()=>(await a.detail(orderId)).version;
+  const qr=await run('qr',{orderId,version:await version()});
+  assert.equal(qr.amount,240000);
+  const {requestId}=qr,reference='THU 240';
+  const click=(p,name)=>p.getByRole('button',{name,exact:true}).click();
+  const desk=await browser.newPage({locale:'vi-VN',viewport:{width:1366,height:840}});
+  desk.setDefaultTimeout(15000);
+  await desk.goto(url+'/#pay?tab=qr&orderId='+orderId);
+  await desk.getByLabel('Tên đăng nhập').fill('owner');
+  await desk.getByLabel('Mật khẩu').fill(password);
+  await click(desk,'Đăng nhập');
+  await desk.getByText(/240.000đ · Chờ thanh toán/).waitFor();
+  const tabs=[];
+  for(const link of [shopUrl+'/shop/#'+token,qr.shareUrl]){
+    const p=await browser.newPage({locale:'vi-VN',viewport:{width:375,height:812},isMobile:true,hasTouch:true});
+    p.setDefaultTimeout(12000);
+    await p.clock.install();
+    await p.goto(link);
+    await p.getByAltText('Mã QR mô phỏng').waitFor();
+    tabs.push({p,link});
+  }
+  await run('simulate',{requestId,reference,kind:'missing'});
+  await run('manual',{orderId,amount:240000,account:'Ngân hàng mô phỏng',reference:'thu240',
+    occurredAt:new Date().toISOString(),verified:true,version:await version()});
+  await click(desk,'Làm mới');
+  await desk.getByText(/1 cần kiểm tra/).waitFor();
+  for(const {p} of tabs){
+    await click(p,'Xem trạng thái');
+    await p.getByText(/Yêu cầu thanh toán hết hiệu lực/).waitFor();
+    assert.equal(await p.locator('.payment-box img,.payment-box button').count(),0);
+  }
+  const state=async()=>{
+    const order=await a.detail(orderId);
+    const {payments,version,stock,net,due}=order;
+    const totals=(await finance(a.owner(),'snapshot')).totals;
+    return {payments,version,stock,net,due,totals,jobs:await a.jobs(),prints:a.printer.calls.length};
+  };
+  const before=await state();
+  assert.equal(before.net,240000);
+  assert.equal(before.due,0);
+  assert.equal(before.payments.length,1);
+  assert.equal(before.jobs.length,1);
+  assert.equal(before.prints,2); // In thử cấu hình và một bill tự động.
+  await Promise.all([run('reconcile',{requestId}),run('reconcile',{requestId})]);
+  await run('simulate',{requestId,reference});
+  assert.deepEqual(await state(),before);
+  for(const [index,{p,link}] of tabs.entries()){
+    const paid=async()=>{
+      await p.getByText('Shop đã nhận tiền. Cảm ơn bạn!').waitFor({timeout:6000});
+      assert.equal(await p.locator('.payment-box img,.payment-box button,.payment-box a').count(),0);
+      assert.equal(await p.getByText('Số tiền còn phải trả').count(),0);
+      assert.equal(await p.getByText(/hết hiệu lực/i).count(),0);
+      assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth && document.querySelector('dialog').scrollWidth<=innerWidth));
+    };
+    await p.clock.fastForward(16000);
+    await paid();
+    await p.goto('about:blank');
+    await p.goto(link);
+    await paid();
+    if(process.env.GD4_SHOTS==='1'){
+      await mkdir('test-results/gd4',{recursive:true});
+      await p.screenshot({path:'test-results/gd4/qr-fix-'+(index?'link':'order')+'-375.png',animations:'disabled',
+        mask:[p.locator('#order-token:visible')],maskColor:'#203657'});
+    }
+  }
+  await click(desk,'Xem yêu cầu');
+  await desk.locator('.py-qr').getByText(/Đã nhận · Hạn/).waitFor();
+  assert.equal(await desk.locator('.py-qr img,[name=share],.py-qr a').count(),0);
+  assert.match(await desk.locator('.py-head').innerText(),/0 cần kiểm tra/);
+  assert.match(await desk.locator('.py-record').innerText(),/Đã nhận/);
+  await click(desk,'Cần đối chiếu');
+  assert.equal(await desk.locator('form[data-form=resolve]').count(),0);
+  await desk.getByText(/Đã kiểm tra .*Đã nhận biên nhận/).waitFor();
+  assert.deepEqual(await state(),before);
+});

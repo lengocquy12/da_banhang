@@ -579,3 +579,118 @@ test('GD4 • rà soát phát hiện dòng sai mốc, không sửa chứng từ 
   }),e=>e===rollback);
   assert.deepEqual(await run('codAudit'),[]);
 });
+
+test('GD4 QR • webhook sau nhập tay khớp biên nhận, khách thấy đã nhận tiền và không thu lần hai',async()=>{
+  const {ctx,run,order}=await shop(),o=await order();
+  ctx.shopUrl='http://localhost:3023/shop/';
+  await o.manual(50000);
+  const qr=await o.qr(),token=qr.shareUrl.split('#pay=')[1];
+  const guest={...ctx,role:'guest'};
+  const amount=190000,reference='CK GD4 19';
+  assert.equal(qr.amount,amount);
+  await run('manual',{orderId:o.orderId,amount,reference,account:'Ngân hàng mô phỏng',
+    occurredAt:now(),verified:true,version:(await o.detail()).version});
+  assert.equal((await guestPayment(guest,{token})).image,null);
+  const payload={requestId:qr.requestId,reference:'ckgd419'};
+  const before=await o.detail();
+  assert.equal(before.due,0);
+  const result=await run('simulate',payload);
+  assert.equal(result.state,'duplicate');
+  assert.equal((await run('simulate',payload)).replayed,true);
+  const info=await guestPayment(guest,{token});
+  assert.equal(info.state,'paid');
+  assert.equal(info.image,null);
+  assert.equal(info.checkout,null);
+  assert.equal((await run('qrView',{requestId:qr.requestId})).state,'paid');
+  assert.equal((await run('reconcile',{requestId:qr.requestId})).state,'paid');
+  assert.equal((await run('snapshot')).requests[0].state,'paid');
+  const after=await o.detail();
+  assert.deepEqual(after.payments,before.payments);
+  assert.equal(after.version,before.version);
+  assert.equal(after.net,240000);
+});
+
+test('GD4 QR • tra lại sau khi nhập tay và mất webhook đóng đúng cảnh báo thiếu biên nhận',async()=>{
+  const {ctx,run,order}=await shop(),o=await order();
+  ctx.shopUrl='http://localhost:3023/shop/';
+  const qr=await o.qr(),id=qr.requestId,reference='GD4-CK-240';
+  await run('simulate',{requestId:id,reference,kind:'missing'});
+  await run('manual',{orderId:o.orderId,amount:240000,reference,account:'Ngân hàng mô phỏng',
+    occurredAt:now(),verified:true,version:(await o.detail()).version});
+  await Promise.all([run('reconcile',{requestId:id}),run('reconcile',{requestId:id})]);
+  const snapshot=await run('snapshot');
+  assert.equal(snapshot.requests[0].state,'paid');
+  assert.equal(snapshot.reviews.filter(r=>r.detail.missing && r.state==='review').length,0);
+  assert.equal((await o.detail()).payments.length,1);
+});
+
+test('GD4 QR • khác tài khoản, đơn đã sửa hoặc mã hết hạn không tự khớp biên nhận tay',async()=>{
+  const {run,order}=await shop();
+  for(const kind of ['account','changed','expired']) {
+    const o=await order(),qr=await o.qr(),reference=uuid();
+    if(kind==='expired')await db.transaction(tx=>tx.query(
+      "UPDATE pay_qr SET expires_at=now()-interval '1 minute' WHERE request_id=$1",[qr.requestId]));
+    if(kind==='changed')await o.act('edit',{lines:[{position:1,sku:'A01',price:120000,quantity:3}],reason:'Thêm món'});
+    await run('manual',{orderId:o.orderId,amount:240000,reference,
+      account:kind==='account'?'Quỹ khác':'Ngân hàng mô phỏng',occurredAt:now(),verified:true,version:(await o.detail()).version});
+    await run('simulate',{requestId:qr.requestId,reference});
+    const status=await run('qrView',{requestId:qr.requestId});
+    assert.notEqual(status.state,'paid');
+    assert.equal(status.image,null);
+    assert.equal((await o.detail()).payments.length,1);
+  }
+});
+
+test('GD4 QR • nhận đủ 240.000đ, chỉ đóng cảnh báo thiếu webhook khớp mã chuẩn hóa',async()=>{
+  const {run,order}=await shop(),a=await order(),b=await order();
+  const {requestId}=await a.qr(),other=await b.qr();
+  const reference='CK 240 01';
+  await run('simulate',{requestId,kind:'missing',reference});
+  await run('simulate',{requestId:other.requestId,kind:'missing',reference});
+  await run('simulate',{requestId,kind:'amount',reference});
+  await run('manual',{orderId:a.orderId,amount:240000,reference,account:'Ngân hàng mô phỏng',
+    occurredAt:now(),verified:true,version:(await a.detail()).version});
+  const before=await a.detail();
+  const payload={requestId,reference:'ck24001'};
+  const replies=await Promise.all([run('simulate',payload),run('simulate',payload)]);
+  assert.ok(replies.every(r=>r.state==='duplicate'));
+  assert.equal(replies.filter(r=>r.replayed).length,1);
+  assert.equal((await run('qrView',{requestId})).state,'paid');
+  const {reviews}=await run('snapshot');
+  const closed=reviews.filter(r=>r.state==='resolved');
+  assert.equal(closed.length,1);
+  assert.equal(closed[0].orderId,a.orderId);
+  assert.equal(closed[0].detail.missing,true);
+  assert.ok(reviews.some(r=>r.orderId===b.orderId && r.detail.missing && r.state==='review'));
+  assert.ok(reviews.some(r=>r.orderId===a.orderId && Number(r.amount)===240001 && r.state==='review'));
+  assert.equal((await a.detail()).version,before.version);
+  assert.deepEqual((await a.detail()).payments,before.payments);
+  assert.equal(before.net,240000);
+  assert.equal(before.payments.length,1);
+});
+
+test('GD4 QR • khác đơn, sai số tiền, cũ hơn QR, hủy hoặc hoàn đều giữ cảnh báo để đối chiếu',async()=>{
+  const {run,order}=await shop();
+  for(const kind of ['different-order','amount','earlier','cancel','refund']){
+    const a=await order(),target=kind==='different-order'?await order():a;
+    const {requestId}=await a.qr(),reference=uuid(),account='Ngân hàng mô phỏng';
+    await run('simulate',{requestId,kind:'missing',reference});
+    await run('manual',{orderId:target.orderId,amount:kind==='amount'?239999:240000,reference,account,
+      occurredAt:kind==='earlier'?new Date(Date.now()-60000).toISOString():now(),
+      verified:true,version:(await target.detail()).version});
+    if(kind==='cancel'||kind==='refund')await a.act('cancel',{verified:true,reason:'Hủy theo yêu cầu'});
+    if(kind==='refund')await a.act('refund',{receiptId:(await a.detail()).payments[0].id,amount:240000,verified:true,
+      reference:uuid(),account,method:'bank',occurredAt:now(),reason:'Hoàn đủ cho khách'});
+    const before=await a.detail();
+    await run('reconcile',{requestId});
+    await run('simulate',{requestId,reference});
+    const check=await run('qrView',{requestId});
+    assert.notEqual(check.state,'paid',kind);
+    assert.equal(check.image,null,kind);
+    assert.equal(check.checkout,null,kind);
+    assert.ok((await run('snapshot')).reviews.some(r=>r.orderId===a.orderId && r.detail.missing && r.state==='review'),kind);
+    const after=await a.detail();
+    assert.deepEqual(after.payments,before.payments,kind);
+    assert.equal(after.version,before.version,kind);
+  }
+});

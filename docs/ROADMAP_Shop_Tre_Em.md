@@ -1,6 +1,8 @@
 # Lộ trình phát triển hệ thống bán hàng và quản lý shop trẻ em
 
-**Mốc hiện tại · Giai đoạn 4 · Vận hành thực tế · Chờ kiểm chứng thực tế**
+**Mốc hiện tại · Giai đoạn 4 · FIX-01 QR · Chờ kiểm chứng thực tế**
+
+[FIX-01 QR · Kết quả kiểm thử và ảnh 375 px](KIEM_THU_GD4_FIX_01_QR.md) · [Nhật ký ngày 28/12/2026](#gd4-fix-01-qr). Sau khi đối chiếu khớp chuyển khoản đã nhập tay, khách thấy **Shop đã nhận tiền**. Hệ thống giữ nguyên biên nhận, tiền, tồn kho và bill.
 
 Mở [Quản lý](http://127.0.0.2:3022/) và [Cửa hàng](http://localhost:3023/shop/) của **bản nghiệm thu cô lập**. Nếu đã tắt, bấm đúp [Thu-Goc-Shop.cmd](../Thu-Goc-Shop.cmd). [Bài thử 10 phút và cách đăng nhập](GD4_VAN_HANH.md) · [Kết quả 10 tình huống và ảnh](KIEM_THU_GIAI_DOAN_4.md) · [Nhật ký triển khai](#gd4-van-hanh). Dùng tên khách giả. Máy in, LIVE và cổng thanh toán tại hai trang này đều mô phỏng.
 
@@ -50,7 +52,7 @@ Mỗi mã tương ứng với một phần có thể giao và nghiệm thu độ
 | 4 | A · Quản lý | Một lệnh chạy, quản lý tài khoản, phân quyền, phiên và chẩn đoán | GĐ3 COD FIX-01 | Chờ kiểm chứng thực tế · Đã thử hai shop, thu hồi phiên, khóa thao tác trên HTTP và Socket.IO |
 | 4 | B · Đơn và in | Đầu ca, LIVE, web và Zalo, giữ tồn và một bill mỗi lần xác nhận | A, STOCK-01, PRINT-02 | Chờ kiểm chứng thực tế · Đã thử đơn đa kênh và in mô phỏng, cần kênh và giấy tại shop |
 | 4 | C · Website | Giỏ nhiều món, ảnh, tra đơn và thanh toán riêng, proxy HTTPS | A, B, WEB-01 | Chờ kiểm chứng thực tế · Đã thử HTTPS tại máy, cần URL, chính sách và mạng ngoài |
-| 4 | D · Tiền và dữ liệu | payOS, đối soát COD, kiểm kê vốn, chốt ngày, sao lưu và phục hồi | A, B, C, FIN-01, PAY-01 | Chờ kiểm chứng thực tế · Sổ và DB giả đã đối chiếu, cần kiểm kê và xác minh giao dịch được phép |
+| 4 | D · Tiền và dữ liệu | payOS, đối soát COD, kiểm kê vốn, chốt ngày, sao lưu và phục hồi | A, B, C, FIN-01, PAY-01 | Chờ kiểm chứng thực tế · [FIX-01 QR](#gd4-fix-01-qr) đã đối chiếu trên dữ liệu giả, cần kiểm kê và xác minh giao dịch được phép |
 
 Dùng các trạng thái **Chưa triển khai**, **Đang làm**, **Chờ kiểm chứng thực tế**, **Bị chặn** hoặc **Đã nghiệm thu**. Nếu đã chạy test cục bộ nhưng thiếu phiên LIVE thật, ghi **Chờ kiểm chứng thực tế** và giữ nguyên kết quả đã đạt.
 
@@ -360,3 +362,13 @@ Cập nhật hàng tương ứng trong bảng tiến độ và thêm một mục
 - **Dữ liệu.** Chỉ dùng PostgreSQL 17.9 trên DB thử. Nâng 009 → 012 và chạy lại, 104 dòng gốc trong 13 bảng đối chiếu không thay đổi. Sao lưu custom, kiểm tra SHA-256, thử phục hồi vào DB mới, đối chiếu đủ 49 bảng gồm ảnh, đơn, tồn, sổ và liên kết. Chặn bản hỏng, tên đích bán và DB đã có. Lịch Windows chỉ xem trước. Chưa kiểm chứng ổ thứ hai độc lập.
 - **Kiểm thử.** Ba ca COD nền đạt 3/3. Bộ PostgreSQL đạt 232/232, mặc định 313/313, nghiệm thu trình duyệt và phục hồi mỗi bộ 1/1, không cộng gộp ca trùng. Tái hiện Chrome mở trước kết nối chưa gửi HTTP, sửa khi tắt ứng dụng và thử mở lại. Kiểm tra với hai tab quản lý, đơn web 120.000đ, phí 10.000đ, tiền tăng 110.000đ, lãi tăng 50.000đ. Sau khi mở lại còn đúng một bill và một phân bổ.
 - **Bàn giao.** [Bằng chứng và điều kiện mở bán](KIEM_THU_GIAI_DOAN_4.md). Có thể thử tại máy và xem xét gộp mã. Trạng thái vẫn là **Chờ kiểm chứng thực tế** tới khi chủ shop xác nhận từng nhóm. Chưa bật bán thật, lịch sao lưu, DNS, webhook, in giấy hoặc chuyển tiền.
+
+<a id="gd4-fix-01-qr"></a>
+
+### 28/12/2026 · Giai đoạn 4 · FIX-01 QR
+
+- Trên `integration/shop-phase-4` tại `2907dd9`, tái hiện 2/3 ca lỗi trên cả PGlite và PostgreSQL. Biên nhận tay đã đủ tiền nhưng QR còn báo hết hiệu lực. Áp dụng [bản vá](Shop_GD4_FIX_01_QR.zip), giữ nguyên migration 012. Sau khi xác minh khớp duy nhất một biên nhận, đánh dấu QR đã nhận và chỉ đóng cảnh báo thiếu webhook tương ứng. Giữ lịch sử chống lặp, không cập nhật hàng loạt sự kiện cũ.
+- Thử đơn 240.000đ và đơn cọc 50.000đ còn 190.000đ. Gửi lặp và tra đồng thời đều giữ nguyên tiền, phiên bản đơn, tồn và số bill. Khác quỹ, khác đơn, sai tiền, chứng từ cũ, sửa đơn, hủy, hoàn và quá hạn đều không tự xác nhận.
+- Sửa thêm trang khách đang mở ngừng cập nhật khi mã bị ẩn và số cảnh báo cũ trên trang quản lý. Chrome 375 px xác nhận cả [tra đơn](anh_giai_doan_4/qr-fix-order-375.png) và [QR riêng](anh_giai_doan_4/qr-fix-link-375.png) hiện **Shop đã nhận tiền**, không còn nút thanh toán khi đang mở và khi mở lại.
+- [Báo cáo kiểm thử](KIEM_THU_GD4_FIX_01_QR.md) ghi nhận 5/5 ca nghiệp vụ trên từng hệ quản trị, 1/1 ca Chrome riêng, 238/238 PostgreSQL, 319/319 mặc định, 1/1 nghiệm thu QA và 1/1 phục hồi khớp 49 bảng. Không lỗi, hủy hay bỏ qua. Không cộng gộp các bộ có ca trùng nhau.
+- **Đạt nghiệm thu kỹ thuật**, đủ điều kiện gộp fast-forward nếu lịch sử cho phép. Chỉ dùng DB thử và QA riêng trong khi kiểm thử. Các dịch vụ thật vẫn **Chờ kiểm chứng thực tế** theo [quy trình vận hành](GD4_VAN_HANH.md).

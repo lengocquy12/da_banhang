@@ -1,5 +1,7 @@
 # Giai đoạn 4 · Báo cáo nghiệm thu tại máy
 
+**Cập nhật ngày 28/12/2026** · [FIX-01 QR sau khi nhập tay chuyển khoản](KIEM_THU_GD4_FIX_01_QR.md) ghi riêng kết quả hồi quy và ảnh hai trang khách ở khổ 375 px. Các số liệu bên dưới thuộc lần nghiệm thu ngày 25/12.
+
 **25/12/2026 · Chờ kiểm chứng thực tế**. Đã tích hợp trên `integration/shop-phase-4` từ [dfbecfc · COD FIX-01](https://github.com/lengocquy12/da_banhang/commit/dfbecfc890762b5f8edc9243b559ee36a7c80c04) của `integration/shop-phase-3`. Đã kiểm tra refs, worktree, trạng thái và quan hệ tổ tiên. Chưa commit, gộp hoặc push. [Yêu cầu](Prompt_Shop_GD4_Van_Hanh_Thuc_Te.md) · [Bài thử 10 phút](GD4_VAN_HANH.md) · [Nhật ký](ROADMAP_Shop_Tre_Em.md#gd4-van-hanh).
 
 ## Phạm vi đã chạy

@@ -40,7 +40,7 @@ function paymentBox(container,payment,refresh) {
   if (state==='paid') return add('b','Shop đã nhận tiền. Cảm ơn bạn!');
   if (state==='review') return add('b','Shop đang đối chiếu khoản thanh toán. Không chuyển thêm tiền.');
   if (state!=='pending' || !(Date.parse(expiresAt)>Date.now())) {
-    return add('b','Yêu cầu thanh toán hết hiệu lực. Nếu đã chuyển tiền, hãy liên hệ shop.');
+    return add('b','Yêu cầu thanh toán hết hiệu lực. Nếu đã chuyển tiền, đừng chuyển lại. Bấm “Xem trạng thái” hoặc liên hệ shop.');
   }
   add('span','Số tiền còn phải trả');
   add('strong',Number(amount).toLocaleString('vi-VN')+'đ');
@@ -123,8 +123,11 @@ export function bindGuest(shop,openSheet,memory) {
         result.textContent=paymentOnly?'':response.code+' · '+response.state;
         if (!paymentOnly) result.className='success-line';
         paymentBox(box,payment,refresh);
-        if (payment?.state==='pending') {
-          const delay=Math.min(15000,Math.max(1000,Date.parse(payment.expiresAt)-Date.now()));
+        // Nhập tay có thể khóa QR trước khi webhook đến. Tiếp tục đọc trạng thái
+        // đến hạn gốc, kể cả khi mã đã ẩn. Chỉ thao tác của khách mới mở payOS.
+        const remaining=Date.parse(payment?.expiresAt)-Date.now();
+        if (remaining>0 && ['pending','review','invalid'].includes(payment?.state)) {
+          const delay=Math.min(15000,Math.max(1000,remaining));
           timer=setTimeout(()=>refresh(),delay);
         }
       } catch (error) {

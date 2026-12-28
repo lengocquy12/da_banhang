@@ -219,7 +219,10 @@ export async function render(root,api) {
       }
       if(d.copy!=null) {
         const latest=await api.call('pay','qrView',{requestId:request});
-        if(!latest.shareUrl){await load('Yêu cầu đã hết hiệu lực.');return;}
+        if(!latest.shareUrl){
+          await load(latest.state==='paid'?'Đã nhận tiền. Không cần gửi lại liên kết.':'Yêu cầu đã hết hiệu lực.');
+          return;
+        }
         try {await navigator.clipboard.writeText(latest.shareUrl);info('Đã sao chép liên kết riêng cho khách.');}
         catch {host.querySelector('[name=share]').select();info('Chọn sao chép trên thiết bị của bạn.');}
       }
@@ -230,7 +233,8 @@ export async function render(root,api) {
       if(d.issue!=null || d.request) {
         const qr=d.request?await api.call('pay','qrView',{requestId:d.request}):
           await write('qr',{orderId:row.orderId,version:row.version});
-        if(d.issue!=null)await load();
+        // Sau webhook ở tab khác, cập nhật cả số cảnh báo và dòng yêu cầu cùng chi tiết.
+        if(d.issue!=null || data.requests.find(r=>r.requestId===d.request)?.state!==qr.state)await load();
         request=qr.requestId;result(showQR(qr,m));
       }
     });
