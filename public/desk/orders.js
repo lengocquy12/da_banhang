@@ -287,7 +287,7 @@ async function detail(root,api) {
     }
   },3500);
   if(!owner)return;
-  el('[data-live]').onclick=()=>api.live('orders',{scope:o.roomId,customer:o.customer});
+  el('[data-live]').onclick=()=>api.go('manage',idOf(o));
   if(el('[data-pay]'))el('[data-pay]').onclick=()=>api.go('pay',{orderId:o.id});
   if(el('[data-cod]'))el('[data-cod]').onclick=()=>api.go('pay',{tab:'cod',orderId:o.id});
   for(const b of root.querySelectorAll('[data-approve]'))b.onclick=()=>{

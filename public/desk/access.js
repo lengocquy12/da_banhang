@@ -26,10 +26,10 @@ function form(body,submit,run) {
   };
   return f;
 }
-export function login(root,session,post) {
-  document.title='Đăng nhập · Góc Shop';
+export function login(root,session,post,brand) {
+  document.title='Đăng nhập · '+brand;
   root.classList.add('ac-login');
-  root.innerHTML=`<div class="ac-brand"><img src="/desk/logo.svg" width="42" height="42" alt="">Góc Shop</div>
+  root.innerHTML=`<div class="ac-brand"><img src="/desk/logo.svg" width="42" height="42" alt="">${esc(brand)}</div>
     <span class="ds-tag">${session.acceptance?'Nghiệm thu · Dữ liệu giả':'Bán hàng'}</span>
     <h1>Đăng nhập quản lý</h1>
     <p>${session.acceptance?'Dùng tài khoản thử trên máy này. Đơn, tiền và máy in đều được mô phỏng.':'Dùng tài khoản do chủ shop cấp cho bạn.'}</p>`;
@@ -108,5 +108,5 @@ export async function diagnose(root,api){
   }
   panel.append(btn('Kiểm tra lại',api.refresh));
   const issue=card(root,'Sau khi mất mạng','Khi máy ngủ, tắt hoặc mất mạng, khách có thể không đặt được và ngân hàng có thể báo tiền trễ. Mở lại ứng dụng, xem đơn gần nhất, kiểm tra hàng đợi in và đối chiếu giao dịch trước khi thao tác lại.');
-  issue.append(btn('Xem đơn hàng',()=>api.go('orders')),btn('Kiểm tra máy in',()=>api.live('printer')),btn('Đối chiếu tiền',()=>api.go('pay')));
+  issue.append(btn('Xem đơn hàng',()=>api.go('orders')),btn('Kiểm tra máy in',()=>api.go('printer')),btn('Đối chiếu tiền',()=>api.go('pay')));
 }

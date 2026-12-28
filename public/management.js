@@ -5,7 +5,7 @@ import { preview } from './packing.js';
 import { showBill,printCurrent } from './bill.js';
 import { printerLink,orderPrints,printerSettings,reprintForm } from './printer.js';
 
-export function management(socket,eligible) {
+export function management(socket,eligible,desk) {
   const dialog=$('#management'),openButton=$('#manage-open'),scenario=$('#try-manage');
   const body=$('#manage-body'),foot=$('#manage-actions'),alertBox=$('#manage-alert'),back=$('#manage-back');
   let token,practice,order,source,view,dirty=false,busy=false,serial=0;
@@ -43,7 +43,7 @@ export function management(socket,eligible) {
   function clear() {
     token=null;
     pendingPrints.clear();
-    openButton.hidden=scenario.hidden=true;
+    if(!desk)openButton.hidden=scenario.hidden=true;
     if (dialog.open) dialog.close();
     reset();
   }
@@ -80,6 +80,7 @@ export function management(socket,eligible) {
     return !busy && (!dirty || confirm('Rời phiếu và bỏ các thay đổi chưa lưu?'));
   }
   function page(next,details) {
+    if(desk && next==='printer')return desk.go('printer');
     if (!leave()) return;
     render(next,details);
   }
@@ -244,7 +245,7 @@ export function management(socket,eligible) {
     if (['DRAFT_CHANGED','STALE','KEY_CONFLICT'].includes(reply.code)) return sync();
     warn(reply.message,['DB','OFFLINE'].includes(reply.code)?()=>save(op,data,message):null);
   }
-  const api={body,foot,request,page,list,detail,save,warn,dirty:()=>dirty,clearPaper,
+  const api={body,foot,request,page,list,detail,save,warn,dirty:()=>dirty,clearPaper,go:desk?.go,
     autoPrint:()=>printPanel?.direct?.(),printBill,printAction,poll,observed};
   body.addEventListener('input',()=>{if(!['list','preview','bill','printer'].includes(view)) dirty=true;});
   back.onclick=()=>{
@@ -253,19 +254,25 @@ export function management(socket,eligible) {
     else if(['printer','bill','reprint'].includes(view)) detail(order.roomId,order.customer);
     else render('detail');
   };
-  $('#manage-close').onclick=()=>{if(leave()) dialog.close();};
+  $('#manage-close').onclick=()=>{
+    if(desk)return desk.go('order',desk.params);
+    if(leave())dialog.close();
+  };
   dialog.oncancel=e=>{if (!leave()) e.preventDefault();};
   dialog.onclose=()=>{if(!dialog.open) reset();};
+  function show() {
+    if(!dialog.open)desk?dialog.show():dialog.showModal();
+  }
   function open(roomId,customer,chat) {
     if(!token) return;
     pending.clear();
-    if(!dialog.open) dialog.showModal();
+    show();
     source=chat;
     if(customer) detail(roomId,customer);
     else list(roomId);
   }
-  openButton.onclick=()=>open();
-  scenario.onclick=async()=>{
+  if(!desk)openButton.onclick=()=>open();
+  if(!desk)scenario.onclick=async()=>{
     if (!practice || !token || scenario.disabled) return;
     scenario.disabled=true;
     try {
@@ -279,10 +286,13 @@ export function management(socket,eligible) {
     if(!data.token || !eligible()) return clear();
     token=data.token;
     practice=data.practice;
-    scenario.hidden=!practice;
-    openButton.hidden=false;
-    openButton.disabled=scenario.disabled=false;
-    $('#manage-mode').textContent=practice?'THỰC HÀNH':document.body.classList.contains('acceptance')?'NGHIỆM THU':'Tại shop';
+    if(!desk){
+      scenario.hidden=!practice;
+      openButton.hidden=false;
+      openButton.disabled=scenario.disabled=false;
+    }
+    const acceptance=desk?.acceptance||document.body.classList.contains('acceptance');
+    $('#manage-mode').textContent=practice?'THỰC HÀNH':acceptance?'NGHIỆM THU':'Tại shop';
     dialog.removeAttribute('data-offline');
     if(dialog.open) sync();
   });
@@ -300,16 +310,16 @@ export function management(socket,eligible) {
   socket.on('disconnect',()=>{
     clearTimeout(printTimer);
     serial++;token=null;busy=false;
-    openButton.disabled=scenario.disabled=true;
+    if(!desk)openButton.disabled=scenario.disabled=true;
     clearPaper();
     dialog.setAttribute('data-offline','');
     dialog.removeAttribute('aria-busy');
     if(dialog.open) warn('Mất kết nối. Đang giữ nội dung chưa lưu và chờ nối lại.');
   });
-  window.addEventListener('pagehide',clear);
-  return {open,clear,printer(){
+  if(!desk)window.addEventListener('pagehide',clear);
+  return {open,clear,leave,unsaved:()=>busy||dirty,printer(){
     if(!token)return;
-    if(!dialog.open)dialog.showModal();
+    show();
     render('printer');
   }};
 }

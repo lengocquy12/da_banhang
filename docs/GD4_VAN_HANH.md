@@ -17,6 +17,10 @@ Dữ liệu thử được giữ qua các lần khởi động. Nếu đơn mẫ
 
 ## Làm việc theo ca
 
+**Điều hướng trong trang quản lý.** Mở **Kho hàng** hoặc **Máy in bill** trực tiếp từ menu bên trái. Trên điện thoại, dùng nút **Mở trình đơn**. Khi kho chưa khởi tạo, trang mở ở **Đầu kỳ**. Nếu chưa có biến thể, vào **Tồn kho → + Thêm SKU** rồi trở lại **Đầu kỳ**. Nhấn **Lưu nháp** để giữ số đếm trước khi chuyển mục.
+
+Trong **Đơn hàng**, chọn một đơn rồi bấm **Kiểm tra và xác nhận** hoặc **Xử lý đơn, giao và in**. Nút **×** ở phiếu xử lý đưa bạn về chi tiết đơn. Chỉ mục **TikTok LIVE** mở màn hình bình luận. Khi đang LIVE, các cửa sổ kho, quản lý đơn và máy in vẫn mở trên phiên LIVE.
+
 - **Đầu ca**. Xác minh nhãn, tài khoản và kênh. Xem **Vận hành**, kiểm tra bản sao gần nhất và lệnh in cần xem. Đối chiếu số dư, tồn, hàng đang giao và đơn chuyển ca. Chủ shop quản lý tài khoản, phân quyền và khóa nhân viên ở **Tài khoản**. Mỗi nhân viên dùng một tài khoản riêng để có nhật ký.
 - **Trong ca**. Tìm đơn theo mã, tên, SKU, kênh hoặc trạng thái. Dùng đúng thao tác trên đơn đã có. Nhân viên có thể tạo nháp Zalo, lưu liên hệ, chốt và soạn. Chủ shop quản lý kho, giao, thu tiền, cài đặt máy, báo cáo và LIVE. Chỉ kết nối kênh đã kiểm tra quyền sở hữu để chốt. Zalo chỉ sao chép giỏ, người bán tự gửi.
 - **Mất mạng**. Giữ tab đang nhập, nối lại rồi tra mã đơn, trạng thái kho, lệnh in và giao dịch. Dùng lại yêu cầu cũ. Tránh nhập lại thành đơn hay khoản tiền mới. Máy tắt, ngủ hoặc mất mạng sẽ gián đoạn website tại shop và có thể làm webhook đến muộn.

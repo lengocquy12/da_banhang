@@ -1,0 +1,60 @@
+/* Kho, phiếu xử lý đơn và máy in trong khung quản lý. LIVE giữ giao diện riêng. */
+.ds-brand { font-size: 19px; gap: 8px; white-space: nowrap }
+.ds-brand img { flex: none; width: 36px; height: 36px }
+#desk-content:has(#management, #stock-desk) { padding-bottom: 18px }
+.ds-page #stock-desk, .ds-page #management {
+  --edge: var(--line);
+  --accent: var(--sea);
+  position: static;
+  width: 100%;
+  max-width: none;
+  height: calc(100dvh - 100px);
+  min-height: 380px;
+  max-height: none;
+  margin: 0;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  box-shadow: 0 3px 8px #13323c04;
+  background: #f1f6f6;
+  color: var(--ink);
+  font-size: 14px;
+}
+.ds-page #stock-desk { display: flex; flex-direction: column }
+.ds-page #management:focus { outline: none }
+.ds-page :is(#stock-desk,#management) :is(h2,h3,p) { margin: 0 }
+.ds-page :is(#stock-desk,#management) button { display: inline-flex; align-items: center; cursor: pointer }
+.ds-page :is(#stock-desk,#management) button:disabled { cursor: default }
+.ds-page :is(#stock-desk,#management) .small {
+  padding: 8px 13px;
+  border-radius: 9px;
+  background: white;
+  border: 1px solid #ccdcdc;
+  font-weight: 600;
+  font-size: 14px;
+  color: #24494c;
+}
+.ds-page :is(#stock-desk,#management) .small:not(:disabled):hover { background: #edf6f4 }
+.ds-page :is(#stock-desk,#management) .small.accent { color: white; background: var(--sea); border-color: var(--sea) }
+.ds-page :is(#stock-desk,#management) .small.accent:not(:disabled):hover { background: #07584d }
+.ds-page :is(#stock-desk,#management) .small.danger { color: #a12542; border-color: #ecccd5 }
+.ds-page :is(#stock-desk,#management) :is(input,select):focus-visible { outline-color: var(--sea) }
+.ds-page #stock-desk :is(.st-link,.st-tab[aria-current],.st-tab:hover,.st-matrix-cell) { color: var(--sea) }
+.ds-page #stock-desk .st-stat.focus, .ds-page #manage-mode { color: #086558; background: #def4ed }
+.ds-page #stock-desk .st-head { padding-block: 12px 6px }
+.ds-page #stock-desk .st-head:has(+[hidden]) { padding-bottom: 12px }
+.ds-page #management .manage-panel > * + *, .ds-page #manage-body > * + * { margin-top: 14px }
+.ds-page #management .check { display: flex; align-items: center; gap: 8px }
+.ds-page #management .check input { flex: none; width: 16px; height: 16px; accent-color: var(--sea) }
+.ds-page #management summary { cursor: pointer }
+.ds-page #management .manage-panel, .ds-page #management .manage-row > * { min-width: 0 }
+@media(max-width: 990px){
+  .ds-page #stock-desk, .ds-page #management { height: calc(100dvh - 94px) }
+}
+@media(max-width: 720px){
+  .ds-page #stock-desk, .ds-page #management { height: calc(100dvh - 88px); border-radius: 12px }
+  .ds-page #stock-desk { --st-pad: 10px }
+  .ds-page #stock-desk .st-tab[aria-current] { background: #def4ed }
+  .ds-page :is(#stock-desk,#management) .small { font-size: 13px; padding: 8px 10px }
+  .ds-page #manage-actions { max-height: 32dvh; overflow: auto }
+  .ds-page #manage-actions .footer-balance { flex: 1 1 100% }
+}

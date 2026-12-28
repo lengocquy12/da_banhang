@@ -2,24 +2,12 @@ import {$,button,node,input,field} from './ui.js';
 import {money} from './rules.js';
 import {stockDesk} from './stock-desk.js';
 
-let send, activeOrder;
-const pending=new Map();
-async function write(op,data) {
-  const signature=JSON.stringify([op,data]);
-  const id=pending.get(signature)??crypto.randomUUID();
-  pending.set(signature,id);
-  try {
-    const result=await send('write',{action:{id,op,data}});
-    pending.delete(signature);
-    return result;
-  } catch(e) {
-    if(e.code && !['DB','OFFLINE'].includes(e.code)) pending.delete(signature);
-    throw e;
-  }
-}
-export function attachStock(socket,update) {
+let activeOrder,write;
+// Cùng giao thức và mã chống lặp cho kho ở quản lý và trong phiên LIVE.
+export function stockChannel(socket) {
   let token;
-  send=async(op,fields={})=>{
+  const pending=new Map();
+  async function send(op,fields={}) {
     const session=token;
     if(!token||!socket.connected)throw Error('Đang mất kết nối. Chờ nối lại để kiểm tra.');
     let reply;
@@ -28,38 +16,65 @@ export function attachStock(socket,update) {
     if(!session||session!==token)throw Error('Quyền quản lý kho đã thay đổi.');
     if(!reply?.ok) throw Object.assign(Error(reply?.message||'Không thể đọc kho.'),{code:reply?.code});
     return reply.result;
-  };
-  const desk=stockDesk({read:()=>send('read'),write,check:()=>send('check'),history:sku=>send('history',{sku}),
-    preview:data=>send('preview',{data})});
+  }
+  async function save(op,data) {
+    const signature=JSON.stringify([op,data]);
+    const id=pending.get(signature)??crypto.randomUUID();
+    pending.set(signature,id);
+    try {
+      const result=await send('write',{action:{id,op,data}});
+      pending.delete(signature);
+      return result;
+    } catch(e) {
+      if(e.code && !['DB','OFFLINE'].includes(e.code)) pending.delete(signature);
+      throw e;
+    }
+  }
+  socket.on('manager:access',data=>{
+    token=data.inventory?data.token:null;
+    if(token)write=save;
+  });
+  socket.on('disconnect',()=>{token=null;});
+  socket.on('stock:change',({updates,refresh,orderId})=>{
+    if(token && activeOrder?.element.isConnected)activeOrder.refresh(updates,refresh,orderId);
+  });
+  return {send,read:()=>send('read'),write:save,check:()=>send('check'),history:sku=>send('history',{sku}),
+    preview:data=>send('preview',{data}),enabled:()=>!!token,
+    clear(){
+      if(write===save)write=null;
+      token=activeOrder=null;
+      pending.clear();
+    }};
+}
+export function attachStock(socket,update) {
+  const channel=stockChannel(socket);
+  const desk=stockDesk(channel);
   const open=button('Kho hàng',()=>desk.open(),'small');
   open.id='stock-open';
   open.setAttribute('aria-haspopup','dialog');
   $('#manage-open').before(open);
   const trial=button('Thử quản lý kho',async()=>{
     trial.disabled=true;
-    try {location.search='?phien='+(await send('trial')).roomId;}
+    try {location.search='?phien='+(await channel.send('trial')).roomId;}
     catch(e){alert(e.message);trial.disabled=false;}
   });
   trial.id='try-stock';
   $('#try-manage').before(trial);
   function clear() {
     open.hidden=trial.hidden=true;
-    token=activeOrder=null;
-    pending.clear();
+    channel.clear();
     desk.clear();
   }
   clear();
   socket.on('manager:access',data=>{
-    if(!data.token||!data.inventory)return clear();
-    token=data.token;
+    if(!channel.enabled())return clear();
     open.hidden=false;
     trial.hidden=!data.practice;
   });
-  socket.on('stock:change',({updates,refresh,orderId})=>{
-    if(!token) return;
+  socket.on('stock:change',({updates})=>{
+    if(!channel.enabled()) return;
     desk.changed();
     if(updates.length)update(updates);
-    if(activeOrder?.element.isConnected)activeOrder.refresh(updates,refresh,orderId);
   });
   socket.on('disconnect',clear);
   window.addEventListener('pagehide',clear);

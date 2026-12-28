@@ -185,9 +185,10 @@ export function detailView(api,o,source) {
   if (o.due && !carrier) foot.append(button('Ghi nhận tiền đã nhận',()=>api.page('receive'),'small accent'));
   if (o.refund && o.payments.some(p=>p.direction==='in' && p.remaining>0))
     foot.append(button('Ghi nhận hoàn tiền',()=>api.page('refund'),'small accent'));
-  if(location.pathname==='/live' && o.id) {
+  if((api.go || location.pathname==='/live') && o.id) {
     const room=new URL(document.querySelector('.desk-return')?.href||location.href).searchParams.get('phien');
     const go=(view,tab='')=>{
+      if(api.go)return api.go(view,{id:o.id,orderId:o.id,...(tab?{tab}:{})});
       if(!api.dirty()||confirm('Bỏ phần liên hệ chưa lưu?'))
         location.href='/'+(room?'?phien='+encodeURIComponent(room):'')+'#'+view+'?id='+o.id+'&orderId='+o.id+(tab?'&tab='+tab:'');
     };

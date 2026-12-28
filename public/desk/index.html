@@ -13,6 +13,10 @@
   <link rel="stylesheet" href="/report/style.css">
   <link rel="stylesheet" href="/pay/style.css">
   <link rel="stylesheet" href="/web/style.css">
+  <link rel="stylesheet" href="/management.css">
+  <link rel="stylesheet" href="/groups.css">
+  <link rel="stylesheet" href="/print.css">
+  <link rel="stylesheet" href="/desk/tools.css">
   <script type="module" src="/desk/app.js"></script>
 </head>
 <body>
@@ -24,7 +28,7 @@
   <div id="workspace" hidden>
     <button type="button" aria-label="Đóng trình đơn" id="veil"></button>
     <aside id="side">
-      <a href="/" class="ds-brand"><img src="/desk/logo.svg" width="40" height="40" alt="">Góc Shop</a>
+      <a href="/" class="ds-brand"><img src="/desk/logo.svg" width="40" height="40" alt="">Tiem Sua Kid</a>
       <nav id="menu" aria-label="Quản lý shop"></nav>
       <div id="identity"></div>
     </aside>
@@ -38,4 +42,17 @@
       <section id="desk-content" aria-label="Nội dung quản lý"></section>
     </main>
   </div>
+  <template id="order-tools">
+    <dialog id="management" aria-labelledby="page-title">
+      <div class="manage-head">
+        <button type="button" id="manage-back" hidden>‹ Danh sách</button>
+        <span id="manage-mode"></span>
+        <button type="button" id="manage-close" aria-label="Đóng quản lý đơn">×</button>
+      </div>
+      <div id="manage-alert" role="status" hidden></div>
+      <div id="manage-body"></div>
+      <div id="manage-actions" hidden></div>
+    </dialog>
+  </template>
+  <div id="print-sheet"></div>
 </body></html>

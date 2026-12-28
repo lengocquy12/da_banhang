@@ -6,7 +6,7 @@ import {chromium} from 'playwright-core';
 import {executablePath,testSource} from '../fixture.js';
 import {testDatabase} from '../engine.js';
 import {createStore,postgresDatabase} from '../../lib/orders/database.js';
-import {localOwner} from '../../lib/operations/accounts.js';
+import {accounts,localOwner} from '../../lib/operations/accounts.js';
 import {createPhaseServer} from '../../lib/phase3/server.js';
 import {context} from '../../lib/phase3/context.js';
 import {orders} from '../../lib/phase3/orders.js';
@@ -347,4 +347,171 @@ test('GD4 QR • Chrome 375 px, tra đơn và QR riêng đang mở cùng cập n
   assert.equal(await desk.locator('form[data-form=resolve]').count(),0);
   await desk.getByText(/Đã kiểm tra .*Đã nhận biên nhận/).waitFor();
   assert.deepEqual(await state(),before);
+});
+
+test('Menu quản lý • Kho, máy in và xử lý đơn nằm trong trang, chỉ vào LIVE khi chọn TikTok LIVE',
+  {timeout:90000,skip:!executablePath&&'Cần Chrome hoặc Edge'},async t=>{
+  const a=await setup(2,true),password=uuid();
+  await localOwner(a.raw,a.channel,'owner',password);
+  const {orderId}=await a.webOrder();
+  const {connections,createConnection}=testSource();
+  const server=createPhaseServer({db:a.raw,shop:a.channel,createConnection,printOptions:{printer:a.printer},
+    diagnostics:async()=>({shop:a.channel,items:[]})});
+  const {url}=await server.listen(0,0);
+  const browser=await chromium.launch({executablePath,headless:true});
+  const errors=[];
+  t.after(async()=>{await browser.close();await server.close();assert.deepEqual(errors,[]);});
+  const p=await browser.newPage({locale:'vi-VN',viewport:{width:1366,height:850}});
+  p.setDefaultTimeout(8000);
+  p.on('pageerror',e=>errors.push(e.message));
+  await p.goto(url+'/#orders');
+  await p.fill('[name=username]','owner');
+  await p.fill('[name=password]',password);
+  await p.getByRole('button',{name:'Đăng nhập'}).click();
+  await p.waitForSelector('.ds-open');
+  const menu=async name=>{
+    if(await p.isVisible('#hamburger'))await p.click('#hamburger');
+    await p.click('#menu [data-view='+name+']');
+  };
+  const check=async view=>{
+    assert.equal(new URL(p.url()).pathname,'/');
+    assert.equal(await p.locator('#menu button.active').getAttribute('data-view'),view);
+    assert.equal(await p.locator(':modal').count(),0);
+    assert.ok(await p.isVisible(p.viewportSize().width>990?'#side':'#hamburger'));
+    assert.ok(await p.evaluate(()=>[document.documentElement,...document.querySelectorAll('#manage-body,#stock-body')].every(e=>e.scrollWidth<=e.clientWidth+1)));
+    if(process.env.DESK_SHOTS==='1'){
+      await mkdir('test-results/desk',{recursive:true});
+      await p.screenshot({path:'test-results/desk/'+view+'-'+p.viewportSize().width+'.png'});
+    }
+  };
+  for(const width of [1366,375]){
+    await p.setViewportSize({width,height:width===375?812:850});
+    await menu('stock');
+    await p.locator('#stock-search').waitFor();
+    await check('stock');
+    await p.locator('#stock-new-sku').click();
+    await p.locator('#stock-body input[name=sku]').fill('TEST-123');
+    p.once('dialog',d=>d.dismiss());
+    await menu('printer');
+    await p.waitForURL('**/#stock');
+    assert.equal(await p.inputValue('#stock-body input[name=sku]'),'TEST-123');
+    p.once('dialog',d=>d.accept());
+    await menu('printer');
+    await p.locator('#printer-device').waitFor();
+    await check('printer');
+    await p.reload();
+    await p.locator('#printer-device').waitFor();
+    await check('printer');
+    await menu('orders');
+    await p.locator('.ds-open').first().click();
+    await p.click('[data-live]');
+    await p.locator('#management .order-intro').waitFor();
+    await check('orders');
+    await p.click('#printer-open');
+    await p.locator('#printer-device').waitFor();
+    await check('printer');
+    await p.goBack();
+    await p.locator('#management .order-intro').waitFor();
+    await p.click('#manage-close');
+    await p.locator('[data-live]').waitFor();
+    assert.equal(new URL(p.url()).hash,'#order?id='+orderId);
+  }
+  await menu('operations');
+  await p.getByRole('button',{name:'Kiểm tra máy in',exact:true}).click();
+  await p.locator('#printer-device').waitFor();
+  await check('printer');
+  await menu('shift');
+  await p.click('[data-filter=low]');
+  await p.click('[data-target=stock]');
+  await p.locator('#stock-search').waitFor();
+  await check('stock');
+  assert.equal(await p.locator('.ds-brand').innerText(),'Tiem Sua Kid');
+  assert.match(await p.title(),/Tiem Sua Kid/);
+  assert.equal(connections.length,0);
+  await menu('live');
+  await p.waitForSelector('#stock-open');
+  assert.equal(new URL(p.url()).pathname,'/live');
+  await p.click('#stock-open');
+  await p.locator('#stock-desk:modal #stock-search').waitFor();
+  await p.click('#stock-close');
+  await p.click('#manage-open');
+  await p.locator('#management:modal #printer-open').click();
+  await p.locator('#printer-device').waitFor();
+  await p.click('#manage-close');
+  await p.locator('.desk-return').click();
+  await p.locator('.ds-open').waitFor();
+  assert.equal(connections.length,0);
+  assert.equal(a.printer.calls.length,1);
+  assert.equal((await a.jobs()).length,0);
+  assert.equal((await a.detail(orderId)).status,'draft');
+});
+
+test('Menu quản lý • kho chưa khởi tạo, nhập đầu kỳ trong trang, lưu nháp và mở lại, chặn nhân viên',
+  {timeout:60000,skip:!executablePath&&'Cần Chrome hoặc Edge'},async t=>{
+  const raw={target:'acceptance',transaction:db.transaction.bind(db)},channel='ds_'+uuid().slice(0,8);
+  const password=uuid();
+  await localOwner(raw,channel,'owner',password);
+  const {connections,createConnection}=testSource();
+  const printer=createSimulator();
+  const server=createPhaseServer({db:raw,shop:channel,createConnection,printOptions:{printer}});
+  const {url}=await server.listen(0,0);
+  const browser=await chromium.launch({executablePath,headless:true});
+  const errors=[];
+  t.after(async()=>{await browser.close();await server.close();assert.deepEqual(errors,[]);});
+  const p=await browser.newPage({locale:'vi-VN',viewport:{width:1280,height:850}});
+  p.on('pageerror',e=>errors.push(e.message));
+  p.setDefaultTimeout(9000);
+  await p.goto(url+'/#stock');
+  await p.locator('.ac-brand').filter({hasText:'Tiem Sua Kid'}).waitFor();
+  await p.fill('[name=username]','owner');
+  await p.fill('[name=password]',password);
+  await p.getByRole('button',{name:'Đăng nhập'}).click();
+  await p.locator('[data-page=opening][aria-current=page]').waitFor();
+  assert.equal(await p.locator('#stock-status').innerText(),'Chưa khởi tạo kho');
+  assert.ok(await p.isVisible('#menu [data-view=stock].active'));
+  if(process.env.DESK_SHOTS==='1'){
+    await mkdir('test-results/desk',{recursive:true});
+    await p.screenshot({path:'test-results/desk/opening.png'});
+  }
+  await p.click('[data-page=inventory]');
+  await p.click('#stock-new-sku');
+  for(const [name,value] of Object.entries({code:'A01',sku:'A01-H-90',name:'Bộ Gấu',color:'Hồng',size:'90',price:'120000'})){
+    await p.fill('#stock-body input[name='+name+']',value);
+  }
+  await p.click('#stock-post');
+  await p.locator('#stock-search').waitFor();
+  await p.click('[data-page=opening]');
+  const qty=p.locator('.st-opening-line [name=good]');
+  await qty.fill('7');
+  await p.fill('.st-opening-line [name=cost]','60000');
+  p.once('dialog',d=>d.dismiss());
+  await p.click('#menu [data-view=orders]');
+  await p.waitForURL('**/#stock');
+  assert.equal(await qty.inputValue(),'7');
+  await p.click('#stock-save-draft');
+  await p.locator('#stock-alert').getByText(/Đã lưu nháp/).waitFor();
+  await p.click('#menu [data-view=orders]');
+  await p.waitForSelector('.ds-order-table');
+  await p.goBack();
+  await qty.waitFor();
+  assert.equal(await qty.inputValue(),'7');
+  assert.equal((await server.store.stockView(channel)).enabled,false);
+  assert.equal(connections.length,0);
+  assert.equal(printer.calls.length,0);
+  await p.click('#leave-device');
+  await p.waitForSelector('.ac-login');
+  const auth=accounts(raw,channel),staffPassword=uuid();
+  const owner=await auth.resolve(await auth.login({username:'owner',password}));
+  await auth.manage(owner,'add',{username:'staff',name:'Nhân viên thử',kind:'staff',current:password,password:staffPassword});
+  await auth.manage(owner,'logout');
+  await p.goto(url+'/#printer');
+  await p.fill('[name=username]','staff');
+  await p.fill('[name=password]',staffPassword);
+  await p.getByRole('button',{name:'Đăng nhập'}).click();
+  await p.locator('.shift-work').waitFor();
+  for(const view of ['printer','stock','manage']){
+    await p.goto(url+'/#'+view);
+    await p.locator('.shift-work').waitFor();
+    assert.equal(await p.locator('#menu [data-view='+view+'], #stock-desk, #management').count(),0);
+  }
 });

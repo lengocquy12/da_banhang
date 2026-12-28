@@ -3,10 +3,13 @@ import {render as renderOrders} from './orders.js';
 import {esc,icon,btn,notice} from './ui.js';
 
 const $=s=>document.querySelector(s);
+const brand=$('.ds-brand').textContent.trim();
+const tools=['stock','printer','manage'];
+let activeTool,currentHash;
 const page=new URL(location.href);
 let room=page.searchParams.get('phien')||'101';
 const labels={report:'Tổng quan',orders:'Đơn hàng',order:'Chi tiết đơn',stock:'Kho hàng',finance:'Tài chính',
-  pay:'Thanh toán',live:'TikTok LIVE',web:'Cửa hàng',zalo:'Tạo đơn Zalo',printer:'Máy in bill',demo:'Thực hành',
+  pay:'Thanh toán',live:'TikTok LIVE',web:'Cửa hàng',zalo:'Tạo đơn Zalo',printer:'Máy in bill',demo:'Thực hành',manage:'Quản lý đơn',
   shift:'Đầu ca',accounts:'Tài khoản',operations:'Vận hành'};
 let token=localStorage.getItem('shop.device');
 if(!/^[a-f0-9]{64}$/.test(token||'')) {
@@ -39,15 +42,14 @@ function address(view,params={}) {
   const args=new URLSearchParams(Object.entries(params).filter(([,v])=>v!=null));
   return '#'+view+(args.size?'?'+args:'');
 }
-function live(show='',params={}) {
-  const query=new URLSearchParams({...(session.practice?{phien:room}:{}),show,...params});
-  location.assign('/live?'+query);
-}
 function go(view,params={}) {
-  if(view==='stock'||view==='printer'||view==='live')return live(view);
+  if(view==='live'){
+    const query=new URLSearchParams({...(session.practice?{phien:room}:{}),show:'live'});
+    return location.assign('/live?'+query);
+  }
   if(view==='zalo')return go('web',{tab:'zalo'});
   const next=address(view,params);
-  if(location.hash===next)display();
+  if(location.hash===next){if(!activeTool)display();}
   else location.hash=next;
 }
 function menu() {
@@ -71,13 +73,15 @@ function menu() {
     $('#leave-device').innerHTML=icon('exit')+' Đăng xuất';
   }
   $('#leave-device').onclick=async()=>{
+    if(activeTool && !activeTool.leave())return;
     if(!session.practice) {
-      try {await post('accounts',{op:'logout'});location.replace('/');}
+      try {await post('accounts',{op:'logout'});activeTool?.dispose();location.replace('/');}
       catch(e){notice($('#identity'),e.message);}
       return;
     }
     if(confirm('Ngắt quyền quản lý trên trình duyệt này? Bạn cần cấp lại quyền để đăng nhập.')) {
       await post('session',{disconnect:true});
+      activeTool?.dispose();
       localStorage.removeItem('shop.device');
       location.reload();
     }
@@ -100,27 +104,43 @@ function toggle(show) {
   $('#hamburger').setAttribute('aria-expanded',String(show));
 }
 async function display() {
+  if(activeTool){
+    if(location.hash===currentHash)return;
+    if(!activeTool.leave()){
+      history.replaceState(null,'',currentHash);
+      return;
+    }
+    activeTool.dispose();
+    activeTool=null;
+  }
+  currentHash=location.hash;
   const [key,args]=location.hash.slice(1).split('?');
   const params=Object.fromEntries(new URLSearchParams(args));
   for(const k of ['id','orderId','number','step'])if(params[k])params[k]=Number(params[k]);
-  const choices=session.role==='staff'?['orders','order','web']:['report','orders','order','finance','pay','web'];
+  const choices=session.role==='staff'?['orders','order','web']:['report','orders','order','finance','pay','web',...tools];
   if(!session.practice) {
     choices.unshift('shift');
     choices.push('accounts');
     if(session.role==='owner')choices.push('operations');
   } else if(session.role==='owner')choices.push('demo');
   const view=choices.includes(key)?key:choices[0];
-  const selected=view==='order'?'orders':view==='web'&&(params.tab==='zalo'||session.role==='staff')?'zalo':view;
+  const selected=['order','manage'].includes(view)?'orders':view==='web'&&(params.tab==='zalo'||session.role==='staff')?'zalo':view;
   document.querySelectorAll('#menu button').forEach(el=>el.classList.toggle('active',el.dataset.view===selected));
   $('#page-title').textContent=labels[selected==='zalo'?'zalo':view];
-  document.title=$('#page-title').textContent+' · Góc Shop';
+  document.title=$('#page-title').textContent+' · '+brand;
   const root=document.createElement('div');
   root.className='ds-page';
   root.innerHTML='<p class="ds-muted">Đang đọc dữ liệu…</p>';
   $('#desk-content').replaceChildren(root);
   window.scrollTo(0,0);
-  const api={...session,go,money,call,live,params,view,refresh:display,account:(op,data)=>post('accounts',{op,data})};
+  const api={...session,go,money,call,params,view,refresh:display,account:(op,data)=>post('accounts',{op,data})};
   try {
+    if(tools.includes(view)){
+      const {mount}=await import('./tools.js');
+      const order=view==='manage'?await call('orders','detail',params):null;
+      if(root.isConnected)activeTool=mount(root,api,order);
+      return;
+    }
     const render=view==='accounts'?accounts:view==='operations'?diagnose:
       ['demo','shift'].includes(view)?(await import('./'+view+'.js')).render:['orders','order'].includes(view)?renderOrders:
       (await import('/'+view+'/index.js')).render;
@@ -137,7 +157,7 @@ async function init() {
     if(session.practice===false) {
       room='101';
       session.room=session.shop;
-      if(!session.role)return login($('#connect'),session,post);
+      if(!session.role)return login($('#connect'),session,post,brand);
       let checking=false;
       const verify=async()=>{
         if(checking)return;

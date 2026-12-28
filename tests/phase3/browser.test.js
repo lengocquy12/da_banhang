@@ -112,8 +112,11 @@ test('GĐ3 • Chrome 375 và 1366 px, hai cổng, sáu bước qua quản lý, 
     await snap('order');
     await p.locator('[data-live]').click();
     await p.locator('#management[open] .order-intro').waitFor();
+    assert.equal(new URL(p.url()).pathname,'/');
+    assert.equal(new URL(p.url()).searchParams.get('phien'),roomId);
+    assert.equal(await p.locator(':modal').count(),0);
     assert.match(await p.locator('#management').innerText(),/Website/);
-    await snap('live');
+    await snap('manage');
     await p.getByRole('button',{name:'Đối soát COD',exact:true}).click();
     await p.locator('.py-batch input[name=pick]:checked').waitFor();
     await p.goto(shopUrl+'/shop/?trial='+roomId);

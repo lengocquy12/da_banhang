@@ -334,15 +334,15 @@ function renderPage(api) {
   }
 }
 
-export function stockDesk({read,write,history,check,preview}) {
+export function stockDesk({read,write,history,check,preview},host) {
   if (!document.querySelector('link[href="/stock-desk.css"]')) {
     const style = document.createElement('link');
     Object.assign(style,{rel:'stylesheet',href:'/stock-desk.css'});
     document.head.append(style);
   }
-  const dialog = node('dialog');
+  const dialog = node(host?'section':'dialog');
   dialog.id = 'stock-desk';
-  dialog.setAttribute('aria-labelledby','stock-heading');
+  dialog.setAttribute('aria-labelledby',host?'page-title':'stock-heading');
   const heading = node('h2','Kho hàng');
   heading.id = 'stock-heading';
   const status = chip('');
@@ -354,6 +354,7 @@ export function stockDesk({read,write,history,check,preview}) {
   close.id = 'stock-close';
   close.setAttribute('aria-label','Đóng kho hàng');
   const top = box('st-head',back,heading,status,reload,close);
+  if(host){heading.remove();close.remove();}
   const nav = node('nav','','st-nav');
   nav.setAttribute('aria-label','Quản lý kho');
   for (const [key,label] of pages) {
@@ -373,7 +374,7 @@ export function stockDesk({read,write,history,check,preview}) {
   const actions = box('st-row');
   actions.id = 'stock-actions';
   dialog.append(top,nav,alert,conflict,body,actions);
-  document.body.append(dialog);
+  (host||document.body).append(dialog);
 
   let data,watch,resume,busy=false,loading=false,queued=false,dirty=false,session=0,readId=0;
   let trail = [];
@@ -388,7 +389,7 @@ export function stockDesk({read,write,history,check,preview}) {
     // Vô hiệu hóa cả phản hồi đọc/ghi cũ có thể đến sau khi đổi quyền hoặc đổi shop.
     session++;
     readId++;
-    if (dialog.open) dialog.close();
+    if (!host && dialog.open) dialog.close();
     data = watch = resume = null;
     trail = [];
     busy = loading = queued = dirty = false;
@@ -525,7 +526,7 @@ export function stockDesk({read,write,history,check,preview}) {
     }
   }
   function changed() {
-    if (!dialog.open) return;
+    if (host?!dialog.isConnected:!dialog.open) return;
     if (busy || loading) queued = true;
     else return fetchData();
   }
@@ -578,11 +579,11 @@ export function stockDesk({read,write,history,check,preview}) {
     return el;
   }
   function open() {
-    if (dialog.open) return changed();
+    if (dialog.open || (host && data)) return changed();
     clear();
     body.append(hint('Đang tải kho hàng…'));
-    dialog.showModal();
+    if(!host)dialog.showModal();
     return changed();
   }
-  return {open,clear,changed};
+  return {open,clear,changed,leave,unsaved:()=>busy||dirty};
 }
