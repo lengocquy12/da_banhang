@@ -2,6 +2,8 @@
 
 ## UX-01 · Bản nghiệm thu tại máy
 
+**Tra cọc payOS** · Khi cùng một mã có nhiều giao dịch, chủ shop đối chiếu từng khoản với sao kê ngay tại đơn. Giao dịch đã ghi tay có thể nối lại biên nhận. Không nhập thêm khoản tổng. [Hướng dẫn nhận tiền](docs/GD4_TIEN.md#nhận-tiền) · [Kiểm thử nhiều giao dịch](docs/PAYOS_NHIEU_KHOAN_KIEM_THU.md)
+
 Bấm đúp [Thu-Goc-Shop.cmd](Thu-Goc-Shop.cmd) trong thư mục UX-01 đã chuẩn bị. Có thể chạy `npm.cmd run shop:trial` với PostgreSQL thử đang bật. Mở [Quản lý](http://127.0.0.2:3122/) và [Cửa hàng](http://localhost:3123/shop/). Đây là hai cổng riêng của máy nghiệm thu UX-01. Máy mới xem địa chỉ in ra lúc khởi động. Kiểm tra nhãn **Nghiệm thu · Dữ liệu giả**. Tài khoản thử `chushop` có mật khẩu ngẫu nhiên trong tệp riêng `.runtime/gd4/dang-nhap-thu.txt`. Sau khi đổi mật khẩu ở **Cài đặt → Tài khoản**, bỏ tệp tạm. Không chuyển tiền hay gửi liên kết cho khách.
 
 [Hướng dẫn bán hàng một trang](docs/UX_01_BAN_HANG_NHANH.md) · [Bản PDF A4](docs/UX_01_BAN_HANG_NHANH.pdf) · [Thử hai đơn trong 5 phút](docs/UX_01_KIEM_THU.md) · [FIX-02 · Cọc, báo có và COD sau hạn](docs/UX_01_FIX_02_KIEM_THU.md) · [FIX-01](docs/UX_01_FIX_01_KIEM_THU.md) · [Quy tắc cọc](lib/pay/README.md)

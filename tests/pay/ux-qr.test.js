@@ -1,9 +1,21 @@
 import test,{before,after} from 'node:test';
 import {randomUUID as uuid} from 'node:crypto';
 import {PayOS} from '@payos/node';
+import express from 'express';
+import {mkdir} from 'node:fs/promises';
+import {chromium} from 'playwright-core';
+import {executablePath,testSource} from '../fixture.js';
+import {localOwner,accounts} from '../../lib/operations/accounts.js';
+import {createPhaseServer} from '../../lib/phase3/server.js';
+import {setTimeout as delay} from 'node:timers/promises';
+import {createSimulator} from '../../lib/print/simulator.js';
+import {installWebhook} from '../../lib/pay/qr.js';
+import {digest} from '../../lib/stock/ledger.js';
 import {testDatabase} from '../engine.js';
 import {createStore,postgresDatabase} from '../../lib/orders/database.js';
 import {orders} from '../../lib/phase3/orders.js';
+import {context as orderContext} from '../../lib/phase3/context.js';
+import {web as adminWeb, checkout as webOrder, status as guestStatus} from '../../lib/web/service.js';
 import {pay,processQueue,syncPayments,guestPayment,paymentForOrder} from '../../lib/pay/service.js';
 import assert from 'node:assert/strict';
 import jsQR from 'jsqr';
@@ -65,7 +77,7 @@ const cmd=(op,data)=>({id:uuid(),op,data});
 const now=()=>new Date().toISOString();
 const demoAccount='Ngân hàng mô phỏng';
 
-async function shop(mode='practice',acceptance=false) {
+async function shop(mode='practice',acceptance=false,printer) {
   const channel='q'+uuid().slice(0,8),room={channel,roomId:'203'};
   // Chỉ đổi nhãn của bộ điều hợp. Mọi lệnh vẫn dùng cơ sở dữ liệu thử.
   const practice=mode==='practice' && !acceptance;
@@ -77,7 +89,7 @@ async function shop(mode='practice',acceptance=false) {
   const env=mode==='payos'?{PAYOS_ENABLED:'1',PAYOS_CHANNEL:channel,PAYOS_CLIENT_ID:uuid(),PAYOS_API_KEY:uuid(),
     PAYOS_CHECKSUM_KEY:uuid(),PAYOS_ACCOUNT:'Quỹ thử',PAYOS_ACCOUNT_NUMBER:'DEMO',PAYOS_PUBLIC_URL:'https://test.invalid'}:{};
   const shopUrl=mode==='payos'?env.PAYOS_PUBLIC_URL+'/shop/':'http://localhost:3023/shop/';
-  const store=createStore(db,{payments:{env,shopUrl}});
+  const store=createStore(printer?{...db,target:'acceptance'}:db,{payments:{env,shopUrl},printer,operations:!!printer});
   const ctx={db,store,env,channel,shopUrl,practice,acceptance,role:'owner',actor:'Thử nghiệm'};
   const run=(op,data={},requestId=uuid())=>pay({...ctx,requestId},op,data);
   const save=(data={},requestId=uuid())=>orders({...ctx,requestId},'savePolicy',
@@ -249,8 +261,8 @@ test('UX-01 • VietQR tại máy, ảnh giải mã đúng BIN, tài khoản, đ
 });
 
 // SDK thực kiểm tra chữ ký, còn toàn bộ I/O với cổng dùng phản hồi cục bộ.
-async function gateway(t) {
-  const s=await shop('payos'),{env}=s.ctx;
+async function gateway(t,printer) {
+  const s=await shop('payos',false,printer),{env}=s.ctx;
   const sdk=new PayOS({clientId:env.PAYOS_CLIENT_ID,apiKey:env.PAYOS_API_KEY,checksumKey:env.PAYOS_CHECKSUM_KEY,
     fetch:async()=>{throw Error('Chỉ ký cục bộ.');},logger:null});
   const state={created:new Map(),get:[],cancel:[],status:'PENDING',duringTransaction:false};
@@ -279,7 +291,7 @@ async function gateway(t) {
     const signature=state.badSignature?'invalid':await sdk.crypto.createSignatureFromObj(data,sdk.checksumKey);
     return Response.json({code:'00',desc:'ok',data,signature});
   });
-  return {...s,state};
+  return {...s,state,sdk};
 }
 
 test('UX-01 • tra cứu có chữ ký tự nhận cọc hoặc nối biên nhận tay khi đã dừng cấp mới',async t=>{
@@ -591,4 +603,494 @@ test('UX-01 FIX-02 • VietQR local đơn bình luận', async()=>{
  await s.ctx.store.stockSweep(s.ctx.channel);
  await s.run('additional',{orderId:d.id,version:d.version,stockVersion:d.stock.version,account:'SHOP THU',reference:'C2',amount:190000,verified:true,occurredAt:now()});
  assert.equal((await o.detail()).due,0)
+});
+
+test('Một lần tra có hai giao dịch, cần giữ đủ hai dòng trước khi xác minh', async t => {
+  const {ctx,run,state,queue}=await gateway(t)
+  const guest=orderContext(ctx.db,ctx.channel,{...ctx,role:'guest'})
+  const policy={contact:'Liên hệ mẫu',privacy:'Dữ liệu giả',delivery:'Hàng thử',returns:'Hàng thử'}
+  await adminWeb({...ctx,requestId:uuid()},'save',{
+    name:'Shop thử',version:0,enabled:true,policy,
+    products:[{code:'A1',variants:[{sku:'A01',enabled:true,price:null}]}]
+  })
+  const {orderId:id}=await webOrder(guest,'web',{
+    requestId:uuid(),lines:[{sku:'A01',quantity:2,price:120000}],
+    contact:{recipient:'Khách mẫu',phone:'0900000011',address:'Địa chỉ thử',note:''},
+    policyRevision:1
+  })
+  const detail=()=>orders({...ctx,requestId:uuid()},'detail',{id})
+  await queue()
+  const requestId=(await detail()).deposit.requestId
+  state.status='PAID'
+  state.mutate=d=>{
+    const base=d.transactions[0]
+    d.transactions=[{...base,reference:'GD-A',amount:20000},
+                    {...base,reference:'GD-B',amount:30000}]
+  }
+  await run('reconcile',{requestId})
+  await run('reconcile',{requestId})
+  const o=await detail()
+  assert.equal(o.net,0)
+  assert.equal(o.deposit.review,true)
+  assert.deepEqual(o.signals.map(x=>[x.reference,Number(x.amount)]).sort(),
+    [['GD-A',20000],['GD-B',30000]])
+})
+
+// Dùng SDK ký cục bộ. Chỉ mở HTTP trên loopback cho webhook thử.
+async function splitLookup(t){
+  const loopback=globalThis.fetch,printer=createSimulator();
+  const s=await gateway(t,printer),{ctx,state,run,queue,sql,sdk}=s;
+  const {channel,store}=ctx;
+  t.after(()=>store.printing.stop());
+  const {version}=await store.stockView(channel);
+  await store.stockWrite(channel,cmd('policy',{minutes:1,version}));
+  const target={deviceId:'simulator',paper:58};
+  const testPrint=await store.printing.request({channel},{op:'printerTest',action:{...target,id:uuid()}});
+  await store.printing.tick([channel]);
+  await store.printing.request({channel},{op:'printerSave',action:{...target,testId:testPrint.id,enabled:true,verified:true,revision:0}});
+  const guest=orderContext(ctx.db,channel,{...ctx,role:'guest'});
+  await adminWeb({...ctx,requestId:uuid()},'save',{name:'Shop thử',enabled:true,version:0,
+    policy:{contact:'Liên hệ mẫu',privacy:'Dữ liệu giả',delivery:'Hàng thử',returns:'Hàng thử'},
+    products:[{code:'A1',variants:[{sku:'A01',enabled:true,price:null}]}]});
+  const {orderId:id,token}=await webOrder(guest,'web',{requestId:uuid(),lines:[{sku:'A01',quantity:2,price:120000}],
+    contact:{recipient:'Khách mẫu',phone:'0900000011',address:'Địa chỉ thử',note:''},policyRevision:1});
+  const detail=(role='owner')=>orders({...ctx,role,requestId:uuid()},'detail',{id});
+  const jobs=()=>sql("SELECT state FROM print_jobs WHERE channel=$1 AND order_id=$2 AND origin='auto'",id);
+  const status=async()=>(await guestStatus(guest,{token})).payment;
+  await queue();
+  const requestId=(await detail()).deposit.requestId;
+  const [link]=state.created.values();
+  const at=link.createdAt;
+  const items=[{reference:'GD-A',amount:20000},{reference:'GD-B',amount:30000}].map(x=>({...x,transactionDateTime:at,accountNumber:'DEMO'}));
+  state.status='PAID';
+  const response=(mutate=()=>{})=>{state.mutate=d=>{d.transactions=structuredClone(items);mutate(d);};};
+  response();
+  const lookup=()=>run('reconcile',{requestId});
+  const until=async when=>{
+    await sql('UPDATE stock_orders SET expires_at=$3 WHERE channel=$1 AND order_id=$2',id,when);
+    await store.stockSweep(channel);
+  };
+  const evidence=async(ref,extra={})=>{
+    const o=await detail();
+    const signal=o.signals.find(x=>x.reference.toUpperCase().replaceAll(' ','')===ref);
+    assert.ok(signal,ref);
+    return {orderId:id,version:o.version,stockVersion:o.stock.version,amount:Number(signal.amount),account:o.deposit.account,
+      verified:true,reference:ref,eventId:signal.id,occurredAt:signal.occurredAt,reason:'Đã so sao kê và hàng giữ',...extra};
+  };
+  const confirm=async(ref,extra)=>run((await detail()).deposit.expiredHold?'continueOrder':'reviewReceipt',await evidence(ref,extra));
+  const manual=async(reference,amount)=>run('manual',{orderId:id,version:(await detail()).version,amount,reference,
+    account:'Quỹ thử',verified:true,occurredAt:at});
+  const write=async(op,action)=>{
+    const {version,draftVersion}=await detail();
+    return orders({...ctx,requestId:uuid()},'write',{id,op,action,version,draftVersion});
+  };
+  let server;
+  const notify=async(index,changes={},bad=false)=>{
+    if(!server){
+      const app=express();
+      installWebhook(app,()=>ctx);
+      server=app.listen(0,'127.0.0.1');
+      await new Promise(resolve=>server.once('listening',resolve));
+      t.after(()=>server.close());
+    }
+    const data={...items[index],paymentLinkId:link.id,orderCode:link.orderCode,code:'00',currency:'VND',description:'Mẫu',desc:'Thử',...changes};
+    const signature=bad?'invalid':await sdk.crypto.createSignatureFromObj(data,sdk.checksumKey);
+    const r=await loopback('http://127.0.0.1:'+server.address().port+'/payos/webhook',{method:'POST',
+      headers:{'content-type':'application/json'},body:JSON.stringify({code:'00',success:true,data,signature})});
+    assert.equal(r.status,bad?400:200);
+  };
+  return {...s,printer,link,requestId,at,items,id,token,lookup,notify,detail,write,status,jobs,manual,evidence,confirm,until,response};
+}
+
+async function checkPaid(a){
+  const o=await a.detail(),guest=await a.status();
+  assert.deepEqual([o.net,o.due,o.deposit.cod,o.payments.length,o.signals.length,o.stock.state,o.deposit.temporary,
+    o.deposit.review,(await a.jobs()).length],[50000,190000,190000,2,0,'held',false,false,1]);
+  assert.deepEqual([guest.image,guest.deposit.received,guest.deposit.cod],[null,50000,190000]);
+  assert.equal((await a.sql('SELECT request_id FROM pay_qr WHERE channel=$1 AND order_id=$2',a.id)).length,1);
+}
+
+test('payOS nhiều khoản • tra nền, đảo dòng, trước và sau hạn, không cấp QR hay in sớm',{timeout:120000},async t=>{
+  const a=await splitLookup(t);
+  const before=await a.detail();
+  assert.equal((await a.checkNow()).applied,0);
+  a.response(d=>{d.transactions.reverse();d.transactions[1].reference=' gd- a ';});
+  await Promise.all([a.lookup(),a.lookup()]);
+  const o=await a.detail();
+  assert.deepEqual(o.signals.map(x=>x.reference).sort(),['GD-A','GD-B']);
+  assert(o.signals.every(x=>x.requestId===a.requestId && x.occurredAt===a.at));
+  await assert.rejects(a.manual(String(a.link.orderCode),50000),{code:'REVIEW'});
+  await a.confirm('GD-A');
+  await a.queue();
+  const interim=await a.detail();
+  assert.deepEqual([interim.net,interim.deposit.review,interim.signals.length,interim.deposit.temporary,(await a.jobs()).length],[20000,true,1,true,0]);
+  assert.deepEqual(interim.stock.holds,before.stock.holds);
+  await assert.rejects(a.write('stage',{stage:'ready'}));
+  const guest=await a.status();
+  assert.deepEqual([guest.state,guest.image,guest.checkout],['review',null,null]);
+  assert.doesNotMatch(JSON.stringify(guest),/GD-A|GD-B|DEMO|Quỹ thử/);
+  if(process.env.PAYOS_WAIT==='1'){
+    // PostgreSQL trả Date. Date.parse(Date) bỏ phần mili giây khi đổi qua chuỗi.
+    const end=new Date(before.stock.expiresAt).getTime();
+    assert(Date.now()<end);
+    await delay(end-Date.now()+500);
+    await a.ctx.store.stockSweep(a.ctx.channel);
+    const past=await a.detail();
+    assert.equal(past.stock.overdue,true);
+    assert.equal(past.deposit.expiredHold,true);
+  }else await a.until(now());
+  await a.lookup();
+  assert.equal((await a.confirm('GD-B')).timing,'onTime');
+  await a.lookup();
+  await checkPaid(a);
+});
+
+test('payOS nhiều khoản • hai tab, giờ về trước hạn, thứ tự ngược và webhook ký đến muộn',async t=>{
+  const a=await splitLookup(t);
+  await a.lookup();
+  await a.until(now());
+  const command=await a.evidence('GD-B');
+  for(const role of ['staff','guest']){
+    await assert.rejects(pay({...a.ctx,role,requestId:uuid()},'continueOrder',command),{code:'DENIED'});
+    await assert.rejects(pay({...a.ctx,role,requestId:uuid()},'reconcile',{requestId:a.requestId}),{code:'DENIED'});
+  }
+  const results=await Promise.allSettled([a.run('continueOrder',command),a.run('continueOrder',command)]);
+  assert.equal(results.filter(x=>x.status==='fulfilled').length,1);
+  await a.notify(1,{reference:' gd-b '});
+  await a.notify(0);
+  await a.lookup();
+  assert.deepEqual((await a.detail()).signals.map(x=>x.reference),['GD-A']);
+  assert.equal((await a.confirm('GD-A')).timing,'onTime');
+  await a.notify(0,{description:'Gửi lại'});
+  await a.checkNow();
+  await checkPaid(a);
+  assert.deepEqual((await a.detail()).decisions.map(x=>x.timing),['onTime','onTime']);
+});
+
+test('payOS nhiều khoản • đã nhả trước lúc nhận thông tin thì không mở lại đơn',async t=>{
+  const a=await splitLookup(t);
+  await a.until(a.at);
+  await a.lookup();
+  await assert.rejects(a.confirm('GD-A'),{code:'HOLD'});
+  const o=await a.detail();
+  assert.deepEqual([o.stock.state,o.net,(await a.jobs()).length],['released',0,0]);
+});
+
+test('payOS nhiều khoản • tiền muộn cần xác nhận riêng, ghi chú và sửa giờ không thay thế xác nhận',async t=>{
+  const a=await splitLookup(t);
+  await delay(25);
+  a.items[1].transactionDateTime=now();
+  await a.lookup();
+  await a.until(a.at);
+  await a.confirm('GD-A');
+  const b=await a.evidence('GD-B');
+  await a.run('resolve',{eventId:b.eventId,reason:'Đang kiểm tra'});
+  await assert.rejects(a.confirm('GD-B',{occurredAt:a.at}),{code:'LATE'});
+  await assert.rejects(a.confirm('GD-B'),{code:'LATE'});
+  assert.equal((await a.detail()).net,20000);
+  assert.equal((await a.confirm('GD-B',{acceptLate:true})).timing,'late');
+  await checkPaid(a);
+});
+
+test('payOS nhiều khoản • GD-A đã ghi tay, có webhook trước khi tra, nối biên nhận cũ và chỉ thu thêm GD-B',async t=>{
+  const a=await splitLookup(t);
+  await a.manual('gd- a',20000);
+  const prior=(await a.detail()).payments[0];
+  await a.notify(0,{},true);
+  await a.notify(0);
+  await a.lookup();
+  assert.equal((await a.detail()).signals.length,2);
+  const r=await a.confirm('GD-A');
+  assert.equal(r.linked,true);
+  assert.equal(r.paymentId,prior.id);
+  await a.lookup();
+  await a.confirm('GD-B');
+  await a.notify(1);
+  await checkPaid(a);
+});
+
+test('payOS nhiều khoản • cảnh báo tổng cũ chỉ được thay đúng yêu cầu sau khi đủ bằng chứng',async t=>{
+  const a=await splitLookup(t);
+  const reason='Đã báo có nhưng cần đối chiếu liên kết và từng dòng giao dịch với ngân hàng.';
+  const code=a.link.orderCode;
+  const old=uuid(),other=uuid();
+  for(const [id,key] of [[old,code],[other,code+1]]){
+    await a.sql(`INSERT INTO pay_events(channel,request_id,source,fingerprint,reference,order_id,amount,reason,state,detail)
+      VALUES($1,$2,'payos',$3,$4,$5,50000,$6,'review',$7)`,id,digest([id,reason,{}]),String(key),a.id,reason,JSON.stringify({orderCode:key}));
+  }
+  a.state.badSignature=true;
+  await a.lookup();
+  assert((await a.detail()).signals.some(x=>x.id===old));
+  a.state.badSignature=false;
+  await a.lookup();
+  const o=await a.detail();
+  assert.deepEqual(o.signals.map(v=>v.reference).sort(),[String(code+1),'GD-A','GD-B'].sort());
+  assert(o.signals.some(x=>x.id===other));
+  const history=(await a.run('snapshot')).reviews.find(x=>x.id===old);
+  assert.equal(history.state,'resolved');
+  assert(history.decision && history.actor && history.resolvedAt);
+  assert.equal(o.net,0);
+});
+
+test('payOS nhiều khoản • từ chối dữ liệu thiếu hoặc sai, không dùng tổng để ghi thay',async t=>{
+  const a=await splitLookup(t);
+  for(const [why,mutate] of [
+    [/trùng/i,d=>d.transactions[1].reference=' gd- a '],
+    [/mã giao dịch/i,d=>delete d.transactions[1].reference],
+    [/tài khoản/i,d=>d.transactions[1].accountNumber='OTHER'],
+    [/tổng/i,d=>d.transactions[1].amount++],
+    [/tổng/i,d=>d.amountPaid++],
+    [/thời/i,d=>d.transactions[1].transactionDateTime='2020-01-01 10:30:00'],
+    [/tiền/i,d=>d.transactions[1].amount=-1],
+    [/VND/,d=>d.transactions[1].currency='USD'],
+    [/liên kết/i,d=>d.transactions[1].paymentLinkId=uuid()],
+    [/trạng thái/i,d=>d.status='PENDING']
+  ]){
+    a.response(mutate);
+    const result=await a.lookup();
+    assert.match(result.reason,why);
+    const o=await a.detail();
+    assert.equal(o.net,0);
+    assert(o.signals.every(x=>!x.requestId && !x.missing));
+    await assert.rejects(a.manual(String(a.link.orderCode),50000));
+  }
+  const o=await a.detail();
+  await assert.rejects(a.run('resolve',{eventId:o.signals[0].id,verified:true,decision:'unrelated',orderId:a.id,
+    version:o.version,reason:'Không được bỏ qua lỗi dữ liệu'}),{code:'REVIEW'});
+  assert.equal((await a.jobs()).length,0);
+  a.response();
+  await a.lookup();
+  assert.deepEqual((await a.detail()).signals.map(x=>x.reference).sort(),['GD-A','GD-B']);
+});
+
+test('payOS nhiều khoản • không thuộc đơn cần lý do và xác minh, không thu tổng',async t=>{
+  const a=await splitLookup(t);
+  await a.lookup();
+  const b=await a.evidence('GD-B');
+  for(const extra of [{verified:false},{reason:''}])
+    await assert.rejects(a.run('resolve',{...b,decision:'unrelated',...extra}));
+  await a.run('resolve',{...b,decision:'unrelated',reason:'Đã so với biên nhận của đơn khác'});
+  await a.confirm('GD-A');
+  await a.lookup();
+  await a.notify(1);
+  const d=await a.detail();
+  assert.deepEqual([d.net,d.signals.length,d.deposit.missing,d.payments.length,(await a.jobs()).length],[20000,0,30000,1,0]);
+});
+
+test('payOS nhiều khoản • vận đơn đã lưu bị chặn trong và sau đối chiếu đến khi sửa COD',async t=>{
+  const a=await splitLookup(t);
+  await a.manual('THU-RIENG',50000);
+  await a.write('stage',{stage:'ready'});
+  const bill={orderId:a.id,orderVersion:(await a.detail()).version,amount:190000,tracking:'VD-A',carrier:'Hãng thử'};
+  await a.run('shipment',bill);
+  const move={version:(await a.detail()).stock.version,shipmentVersion:1,verified:true,source:bill.tracking};
+  await a.lookup();
+  await assert.rejects(a.write('ship',move),{code:'DEPOSIT'});
+  await a.confirm('GD-B');
+  await assert.rejects(a.write('ship',move),{code:'DEPOSIT'});
+  await a.confirm('GD-A');
+  const d=await a.detail();
+  assert.deepEqual([d.net,d.deposit.cod,d.payments.length,(await a.jobs()).length],[100000,140000,3,1]);
+  await assert.rejects(a.write('ship',move),{code:'COD'});
+  await a.run('shipment',{...bill,version:1,amount:140000,orderVersion:d.version});
+  await a.write('ship',{...move,shipmentVersion:2});
+  assert.equal((await a.detail()).stock.state,'shipped');
+});
+
+test('payOS nhiều khoản • vượt nợ giữ cảnh báo và không tự hoàn',async t=>{
+  const a=await splitLookup(t);
+  await a.manual('BIEN-NHAN-CU',230000);
+  await a.lookup();
+  const o=await a.detail();
+  assert.equal(o.signals.length,2);
+  assert(o.signals.every(v=>v.excess>0));
+  await assert.rejects(a.confirm('GD-A'));
+  const d=await a.detail();
+  assert.deepEqual([d.net,d.due,d.payments.length,d.deposit.review,(await a.jobs()).length],[230000,10000,1,true,1]);
+});
+
+for(const width of [375,1366])test('payOS nhiều khoản • Chrome chủ shop, nhân viên và khách '+width,
+  {timeout:100000,skip:!executablePath&&'Cần Chrome hoặc Edge'},async t=>{
+  const a=await splitLookup(t);
+  const {channel}=a.ctx,db={...a.ctx.db,target:'acceptance'};
+  const password=uuid(),staffPassword=uuid();
+  await localOwner(db,channel,'owner',password);
+  const auth=accounts(db,channel);
+  const owner=await auth.resolve(await auth.login({username:'owner',password}));
+  await auth.manage(owner,'add',{username:'staff',name:'Nhân viên thử',kind:'staff',current:password,password:staffPassword});
+  await auth.manage(owner,'logout');
+  // Cổng thử đã ký sẵn. Máy chủ nghiệm thu dùng cùng shop giả để chốt và in mô phỏng.
+  a.response(d=>{d.transactions[0].accountNumber='OTHER';});
+  await a.lookup();
+  const server=createPhaseServer({db,shop:channel,printOptions:{printer:a.printer},createConnection:testSource().createConnection});
+  t.after(()=>server.close());
+  const {url,shopUrl}=await server.listen(0,0);
+  const browser=await chromium.launch({executablePath,headless:true});
+  const errors=[];
+  t.after(async()=>{await browser.close();assert.deepEqual(errors,[]);});
+  const page=async()=>{
+    const p=await browser.newPage({locale:'vi-VN',viewport:{width,height:width===375?812:880},isMobile:width===375,hasTouch:width===375});
+    p.setDefaultTimeout(16000);
+    p.on('pageerror',e=>errors.push(e.message));
+    return p;
+  };
+  const login=async role=>{
+    const p=await page();
+    await p.goto(url);
+    await p.fill('[name=username]',role);
+    await p.fill('[name=password]',role==='owner'?password:staffPassword);
+    await p.getByRole('button',{name:'Đăng nhập',exact:true}).click();
+    await p.locator('.shift-work h2').waitFor();
+    await p.goto(url+'/#order?id='+a.id);
+    await p.locator('.ds-current [data-deposit]').waitFor();
+    return p;
+  };
+  const capture=async(node,name)=>{
+    await node.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+    assert(await node.evaluate(el=>el.scrollWidth<=el.clientWidth+1 && document.documentElement.scrollWidth<=innerWidth+1));
+    if(process.env.UX_SHOTS==='1'){
+      await mkdir('test-results/payos',{recursive:true});
+      await node.screenshot({path:'test-results/payos/'+name+'-'+width+'.png',animations:'disabled',
+        maskColor:'#d7e5ef',mask:[node.locator('[name=account]')]});
+    }
+  };
+  const desk=await login('owner'),staff=await login('staff'),guest=await page();
+  const panel=desk.locator('.ds-current'),box=guest.locator('.payment-box');
+  await guest.goto(shopUrl+'/shop/#'+a.token);
+  await box.getByText(/Shop đang kiểm tra/).waitFor();
+  assert.equal(await panel.locator('[data-command^=resolve],[data-command^=reviewReceipt]').count(),0);
+  assert.equal(await panel.locator('[data-command=lookup]').count(),1);
+  a.response();
+  await a.checkNow();
+  await panel.getByText(/2 khoản payOS/).waitFor();
+  assert.equal(await panel.locator('[data-command^=reviewReceipt]').count(),2);
+  assert.equal(await staff.locator('[data-command=lookup],[data-command^=reviewReceipt],[data-stage]').count(),0);
+  assert.doesNotMatch(await staff.locator('.ds-current').innerText(),/GD-A|GD-B|Quỹ thử/);
+  assert.doesNotMatch(await box.innerText(),/GD-A|GD-B|Quỹ thử/);
+  await panel.getByText('Xác minh khoản chuyển này',{exact:true}).first().click();
+  const submit=async(op,ref,amount)=>{
+    const f=panel.locator('[data-command="'+op+'"]');
+    assert.equal(await f.locator('[name=reference]').inputValue(),ref);
+    assert.equal(await f.locator('[name=amount]').inputValue(),String(amount));
+    assert.ok(await f.locator('[name=at]').inputValue());
+    await f.locator('[name=reason]').fill('Đã kiểm tra từng khoản trên sao kê');
+    await f.locator('[name=verified]').check();
+    if(ref==='GD-A')await capture(f,'doi-chieu');
+    await f.locator('button').click();
+  };
+  await submit('reviewReceipt-0','GD-A',20000);
+  await panel.locator('[data-command=reviewReceipt]').waitFor({state:'attached'});
+  assert.equal((await a.jobs()).length,0);
+  assert.equal(await panel.locator('[data-qr],[data-stage],[data-command=ship]').count(),0);
+  assert.equal(await box.locator('img,button,a').count(),0);
+  await a.until(now());
+  await panel.getByText('Tiếp tục đơn',{exact:true}).click();
+  await submit('continueOrder','GD-B',30000);
+  await panel.locator('[data-stage]').waitFor();
+  await staff.locator('.ds-current [data-stage]').waitFor();
+  await box.getByText(/Đã nhận cọc 50.000đ · Trả 190.000đ/).waitFor();
+  assert.equal(await box.locator('img,button,a').count(),0);
+  await capture(box,'khach');
+  await capture(staff.locator('.ds-current [data-deposit]'),'nhan-vien');
+  await checkPaid(a);
+});
+
+test('payOS nhiều khoản • cùng mã đổi tiền giữa các lần tra không được ghi đè hay tách thành khoản mới',async t=>{
+  const a=await splitLookup(t);
+  await a.lookup();
+  const original=(await a.detail()).signals.map(v=>v.id);
+  const before=await a.evidence('GD-A');
+  a.response(d=>{d.transactions[0].amount++;d.transactions[1].amount--;});
+  const conflict=await a.lookup();
+  assert.match(conflict.reason,/thay đổi|khác|khớp/i);
+  const d=await a.detail();
+  assert.deepEqual(d.signals.filter(x=>x.requestId).map(v=>v.id),original);
+  assert.equal(d.signals.filter(x=>x.lookupIssue).length,1);
+  await assert.rejects(a.run('reviewReceipt',before),{code:'REVIEW'});
+  assert.equal(d.net,0);
+  a.response();
+  await a.lookup();
+  assert.deepEqual((await a.detail()).signals.map(v=>v.id),original);
+  await a.confirm('GD-A');
+  await a.confirm('GD-B');
+  await checkPaid(a);
+});
+
+test('payOS nhiều khoản • ba dòng hợp lệ, tra lại cùng lệnh sau khi liên kết biên nhận',async t=>{
+  const a=await splitLookup(t);
+  a.items[1].amount=18000;
+  a.items.push({...a.items[0],reference:'GD-C',amount:12000});
+  await a.lookup();
+  await a.confirm('GD-C');
+  await a.confirm('GD-B');
+  const data=await a.evidence('GD-A'),key=uuid();
+  const first=await a.run('reviewReceipt',data,key);
+  assert.deepEqual(await a.run('reviewReceipt',data,key),first);
+  await a.lookup();
+  const o=await a.detail();
+  assert.deepEqual([o.net,o.payments.length,o.deposit.cod,o.signals.length,(await a.jobs()).length],[50000,3,190000,0,1]);
+});
+
+test('payOS nhiều khoản • tra nền sai chữ ký dừng QR ngay và chỉ mở từng khoản sau lần tra hợp lệ',async t=>{
+  const a=await splitLookup(t);
+  a.state.badSignature=true;
+  await a.checkNow();
+  const o=await a.detail();
+  assert.equal(o.deposit.review,true);
+  assert.equal(o.net,0);
+  assert.match(o.signals[0].reason,/chữ ký/i);
+  assert.equal((await a.status()).image,null);
+  a.state.badSignature=false;
+  await a.lookup();
+  assert.deepEqual((await a.detail()).signals.map(x=>x.reference).sort(),['GD-A','GD-B']);
+  await a.confirm('GD-A');
+  await a.confirm('GD-B');
+  await checkPaid(a);
+});
+
+test('payOS nhiều khoản • lỗi lặp sau lần tra đúng phải chặn lại và giữ lịch sử lần trước',async t=>{
+  const a=await splitLookup(t);
+  await a.lookup();
+  const before=await a.evidence('GD-A');
+  const ids=new Set();
+  for(const bad of ['account','account','signature','signature']){
+    a.state.badSignature=bad==='signature';
+    if(!a.state.badSignature)a.response(d=>{d.transactions[1].accountNumber='OTHER';});
+    await a.lookup();
+    await a.lookup();
+    const issues=(await a.detail()).signals.filter(x=>x.lookupIssue || x.issuance);
+    assert.equal(issues.length,1);
+    assert(!ids.has(issues[0].id));
+    ids.add(issues[0].id);
+    await assert.rejects(a.run('reviewReceipt',before),{code:'REVIEW'});
+    a.state.badSignature=false;
+    a.response();
+    await a.lookup();
+    assert.equal((await a.detail()).signals.length,2);
+  }
+  const history=(await a.run('snapshot')).reviews.filter(v=>ids.has(v.id));
+  assert.equal(history.length,4);
+  assert(history.every(v=>v.state==='resolved' && v.decision && v.actor && v.resolvedAt));
+  await a.confirm('GD-A');
+  await a.confirm('GD-B');
+  await checkPaid(a);
+});
+
+test('payOS nhiều khoản • webhook có trước, không được thay mã đã có trong bảng kê đầy đủ',async t=>{
+  const a=await splitLookup(t);
+  await a.notify(0);
+  await a.lookup();
+  const before=await a.evidence('GD-A');
+  a.response(d=>{d.transactions[0].reference='GD-C';});
+  await a.lookup();
+  const d=await a.detail();
+  assert.deepEqual(d.signals.filter(x=>x.requestId).map(x=>x.reference).sort(),['GD-A','GD-B']);
+  assert.equal(d.signals.filter(x=>x.lookupIssue).length,1);
+  await assert.rejects(a.run('reviewReceipt',before),{code:'REVIEW'});
+  a.response();
+  await a.lookup();
+  assert((await a.detail()).signals.every(x=>x.batch));
+  await a.confirm('GD-B');
+  await a.confirm('GD-A');
+  await checkPaid(a);
 });

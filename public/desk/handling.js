@@ -64,8 +64,9 @@ function transferForm(o,op,label,signal,index){
 function reconcilePanel(o){
   const d=o.deposit,signals=o.signals??[];
   const canMatch=v=>!v.excess&&!v.issuance&&v.amount>0&&v.reference!=='Chưa rõ'&&(v.requestId||v.missing);
-  const blocked=signals.some(s=>s.source==='payos'&&s.issuance);
+  const blocked=signals.some(s=>s.lookupIssue||s.source==='payos'&&s.issuance);
   const cards=signals.map((v,i)=>{
+    if(v.lookupIssue)return `<p class="ds-warn">${esc(v.reason)} Tra lại mã payOS. Không ghi theo tổng.</p>`;
     const issue=v.issuance&&v.source==='payos';
     const excess=v.excess?'<p class="ds-warn">Vượt nợ '+money(Number(v.excess))+'. Chưa ghi tiền hay tự hoàn.</p>':'';
     const warning=`<p><b>${esc(v.reference)} · ${v.amount?money(v.amount):'Cần xác minh số tiền'}</b><br>${esc(v.reason)}</p>`;
@@ -79,6 +80,8 @@ function reconcilePanel(o){
   });
   const [v]=signals;
   const remaining=signals.filter(canMatch).length;
+  const batch=signals.filter(s=>s.batch).length;
+  if(batch>1)cards.unshift(`<p><b>${batch} khoản payOS</b> · So từng mã với sao kê. Không ghi thêm khoản tổng.</p>`);
   if(d.ready&&!d.waived&&remaining)cards.unshift(`<p>Đã đủ cọc. Còn ${remaining} khoản cần đối chiếu trước khi soạn hoặc giao.</p>`);
   if(d.mode==='payos'&&d.requestId)cards.push(form('lookup','','Tra lại mã cũ trên payOS'));
   if(held(o)&&!o.refund&&(signals.length===1&&canMatch(v)||!signals.length&&d.expiredHold&&d.received)){
