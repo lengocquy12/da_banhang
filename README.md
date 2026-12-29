@@ -4,7 +4,7 @@
 
 Bấm đúp [Thu-Goc-Shop.cmd](Thu-Goc-Shop.cmd) trong thư mục UX-01 đã chuẩn bị. Có thể chạy `npm.cmd run shop:trial` với PostgreSQL thử đang bật. Mở [Quản lý](http://127.0.0.2:3122/) và [Cửa hàng](http://localhost:3123/shop/). Đây là hai cổng riêng của máy nghiệm thu UX-01. Máy mới xem địa chỉ in ra lúc khởi động. Kiểm tra nhãn **Nghiệm thu · Dữ liệu giả**. Tài khoản thử `chushop` có mật khẩu ngẫu nhiên trong tệp riêng `.runtime/gd4/dang-nhap-thu.txt`. Sau khi đổi mật khẩu ở **Cài đặt → Tài khoản**, bỏ tệp tạm. Không chuyển tiền hay gửi liên kết cho khách.
 
-[Hướng dẫn bán hàng một trang](docs/UX_01_BAN_HANG_NHANH.md) · [Bản PDF A4](docs/UX_01_BAN_HANG_NHANH.pdf) · [Thử hai đơn trong 5 phút](docs/UX_01_KIEM_THU.md) · [Kiểm thử UX-01 FIX-01 và ảnh](docs/UX_01_FIX_01_KIEM_THU.md) · [Quy tắc cọc](lib/pay/README.md)
+[Hướng dẫn bán hàng một trang](docs/UX_01_BAN_HANG_NHANH.md) · [Bản PDF A4](docs/UX_01_BAN_HANG_NHANH.pdf) · [Thử hai đơn trong 5 phút](docs/UX_01_KIEM_THU.md) · [FIX-02 · Cọc, báo có và COD sau hạn](docs/UX_01_FIX_02_KIEM_THU.md) · [FIX-01](docs/UX_01_FIX_01_KIEM_THU.md) · [Quy tắc cọc](lib/pay/README.md)
 
 Từ migration [013](migrations/013_deposits.sql), chính sách cọc áp dụng khi giữ hàng. **Cài đặt → Cọc và thanh toán** dành cho chủ shop. Bản nghiệm thu khởi tạo 50.000đ mô phỏng. Máy bán cần cấu hình riêng trước khi chốt. Giữ chứng từ cũ theo chính sách cũ. Tự in khi chốt đơn chat hoặc khi web đủ cọc và hết vướng đối chiếu. Đối soát phí và tiền về theo đợt.
 

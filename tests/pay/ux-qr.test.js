@@ -581,3 +581,14 @@ test('UX-01 FIX-01 • VietQR tại shop ghi theo giao dịch, không phát ản
     assert.equal((await o.requests()).length,1);
   }
 });
+
+test('UX-01 FIX-02 • VietQR local đơn bình luận', async()=>{
+ const s=await shop('local');
+ await s.ctx.store.stockWrite(s.ctx.channel,cmd('policy',{minutes:15,version:(await s.ctx.store.stockView(s.ctx.channel)).version}));
+ const o=await s.order(); await s.queue(); await o.manual('C1',50000,'SHOP THU');
+ const d=await o.detail();
+ if(d.stock.expiresAt)await s.sql("UPDATE stock_orders SET expires_at=clock_timestamp()-interval '1 second' WHERE channel=$1 AND order_id=$2",d.id);
+ await s.ctx.store.stockSweep(s.ctx.channel);
+ await s.run('additional',{orderId:d.id,version:d.version,stockVersion:d.stock.version,account:'SHOP THU',reference:'C2',amount:190000,verified:true,occurredAt:now()});
+ assert.equal((await o.detail()).due,0)
+});

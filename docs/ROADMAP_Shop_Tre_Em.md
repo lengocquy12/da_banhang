@@ -1,10 +1,10 @@
 # Lộ trình phát triển hệ thống bán hàng và quản lý shop trẻ em
 
-**Mốc hiện tại · UX-01 FIX-01 · Đạt kiểm thử kỹ thuật, chờ kiểm chứng thực tế**
+**Mốc hiện tại · UX-01 FIX-02 · Đối chiếu từng báo có và chống thu trùng COD**
 
-[Kiểm thử FIX-01 và ảnh](UX_01_FIX_01_KIEM_THU.md) · [Bán hàng nhanh](UX_01_BAN_HANG_NHANH.md) · [PDF một trang](UX_01_BAN_HANG_NHANH.pdf) · [Nhật ký FIX-01](#ux-01-fix-01)
+[Kiểm thử FIX-02 và ảnh](UX_01_FIX_02_KIEM_THU.md) · [Bán hàng nhanh](UX_01_BAN_HANG_NHANH.md) · [PDF một trang](UX_01_BAN_HANG_NHANH.pdf) · [Nhật ký FIX-02](#ux-01-fix-02)
 
-Bản sửa ở worktree `ux/UX-01`, từ `8bc64aa`. Kiểm thử trên dữ liệu giả với cọc mẫu 50.000đ, máy in và cổng thu mô phỏng. Giữ nguyên phiên nghiệm thu UX-01 trước đó trên cổng 3122 và 3123. Chưa triển khai FIX-01 hoặc gộp vào `main`. [Bài thử UX-01 ban đầu](UX_01_KIEM_THU.md) · [Mốc GD4](KIEM_THU_GIAI_DOAN_4.md) · [FIX-01 QR](KIEM_THU_GD4_FIX_01_QR.md)
+Bản sửa ở worktree `ux/UX-01` trên nền `6a3e91b`. Đã đủ cọc và vẫn giữ đủ hàng thì chủ shop ghi được lần chuyển mới sau mốc cũ. Nếu còn báo có chưa rõ, phải đối chiếu hết mới được soạn hoặc giao. Khi đổi COD, cần sửa ở hãng và lưu lại vận đơn. Giữ nguyên phiên nghiệm thu cũ trên cổng 3122 và 3123. Chưa gộp vào `main` hoặc triển khai. [FIX-01](UX_01_FIX_01_KIEM_THU.md) · [Bài thử UX-01 ban đầu](UX_01_KIEM_THU.md) · [Mốc GD4](KIEM_THU_GIAI_DOAN_4.md) · [FIX-01 QR](KIEM_THU_GD4_FIX_01_QR.md)
 
 **Mốc trước · PAY-01 FIX-01 · Đối soát COD theo từng lần giao**
 
@@ -53,6 +53,7 @@ Mỗi mã tương ứng với một phần có thể giao và nghiệm thu độ
 | 4 | D · Tiền và dữ liệu | payOS, đối soát COD, kiểm kê vốn, chốt ngày, sao lưu và phục hồi | A, B, C, FIN-01, PAY-01 | Chờ kiểm chứng thực tế · [FIX-01 QR](#gd4-fix-01-qr) đã đối chiếu trên dữ liệu giả, cần kiểm kê và xác minh giao dịch được phép |
 | UX | UX-01 | Việc hôm nay, chốt đa kênh, cọc cố định, tự cấp QR, một bill, COD và sổ theo nguồn | GĐ4 FIX-01 QR | Chờ kiểm chứng thực tế · [Nghiệm thu cô lập](UX_01_KIEM_THU.md) |
 | UX | UX-01 FIX-01 | Biên nhận theo giao dịch, đối chiếu khi quá hạn, kiểm COD và bill | UX-01 | Đạt kỹ thuật · [Ca trước và sau sửa](UX_01_FIX_01_KIEM_THU.md) |
+| UX | UX-01 FIX-02 | Nhận thêm sau hạn cũ, nhiều báo có, chặn bàn giao sai COD | UX-01 FIX-01 | Đạt kỹ thuật, chờ gộp · [Kiểm thử và ảnh](UX_01_FIX_02_KIEM_THU.md) |
 
 Dùng các trạng thái **Chưa triển khai**, **Đang làm**, **Chờ kiểm chứng thực tế**, **Bị chặn** hoặc **Đã nghiệm thu**. Nếu đã chạy test cục bộ nhưng thiếu phiên LIVE thật, ghi **Chờ kiểm chứng thực tế** và giữ nguyên kết quả đã đạt.
 
@@ -394,3 +395,12 @@ Cập nhật hàng tương ứng trong bảng tiến độ và thêm một mục
 - Sửa thêm trường hợp tra payOS làm mất số thực nhận, hạ giá để vượt đối chiếu, báo cáo cuối ca thiếu đơn cọc dở và tab khách ngừng cập nhật khi đủ cọc hoặc hết hạn. Thử giữ tiếp ngay trên trang tra đơn, QR cũ vẫn vô hiệu. Kiểm tra đơn 240.000đ trả trước 50.000đ và 80.000đ, sau phí 20.000đ cả hai đều tăng tiền trong sổ đúng 220.000đ.
 - Hồi quy mặc định **384/384** và PostgreSQL 17.9 **303/303**, mỗi bộ có 30 bài FIX-01. Nghiệm thu **1/1**, phục hồi **1/1** khớp 51 bảng. HTTPS nguyên bản **2/2** cả trước và sau sửa, chưa tái hiện `ERR_EMPTY_RESPONSE`. Không lỗi, hủy hoặc bỏ qua ở lượt cuối. [Kết quả, lệnh và ảnh 375/1366 px](UX_01_FIX_01_KIEM_THU.md) · [Hướng dẫn nhanh một trang](UX_01_BAN_HANG_NHANH.pdf)
 - Giữ nguyên migration 013. Không đổi `.env`, DB bán hoặc phiên nghiệm thu cũ. Bản sửa trong worktree riêng, chưa commit, đẩy, gộp vào `main` hoặc triển khai. Chờ kiểm chứng thực tế với máy in, ngân hàng, payOS, kênh bán và hãng giao hàng.
+
+<a id="ux-01-fix-02"></a>
+
+### 29/12/2026 · UX-01 FIX-02 · Giữ đúng tiền và COD sau khi hết hạn giữ hàng
+
+- Từ [6a3e91b](https://github.com/lengocquy12/da_banhang/commit/6a3e91bb7876e111bf328a5526afae15249ad41e) trên `ux/UX-01`, tái hiện đủ 4 lỗi `DEPOSIT` trong [prompt](Prompt_Tiem_Sua_Kid_UX-01_FIX-02.md) trên cả PGlite và PostgreSQL 17.9. Thử diff đi kèm đạt 9/10 ca mở rộng, còn sót báo có thiếu webhook. Kiểm tra thêm đơn miễn phần cọc còn lại, hoàn một phần, hạn gốc khi báo có đến sau và tab chủ shop không thấy khoản thứ hai.
+- Đơn Zalo, nhập tay và bình luận đã nộp đủ cọc, còn giữ đủ hàng, không còn đối chiếu thì nhận được khoản trả thêm sau mốc cũ. Bảo toàn dữ liệu cũ, chỉ xử lý hạn trong giao dịch có khóa. Đơn 240.000đ đã cọc 50.000đ nhận thêm 30.000đ còn COD 160.000đ. Nhận nốt 190.000đ thì sổ thu 240.000đ, hai biên nhận, một bill. Vận đơn cũ bị chặn đến khi lưu lại 0đ.
+- Web vẫn giữ hàng và khóa soạn, giao, nhắc chuyển và tự in khi còn chứng từ chờ đối chiếu. Dùng giờ tiền về để xác minh từng khoản, kể cả thứ tự ngược. Hai khoản 50.001đ thì COD 139.998đ. Nếu xác minh một khoản không thuộc đơn, COD 189.999đ. Thử hai tab, báo lặp, nhả hàng đúng một lần và ba tình huống chờ hết một phút trên cả hai hệ.
+- Đối chiếu [báo cáo và sáu ảnh](UX_01_FIX_02_KIEM_THU.md) của chủ shop, nhân viên và khách tại 375 px và 1366 px. Cập nhật [hướng dẫn tại quầy](UX_01_BAN_HANG_NHANH.pdf). Ba schema thử ở migration 013, HTTPS gốc 2/2, hồi quy mặc định **399/399**, PostgreSQL **318/318**, nghiệm thu 1/1, phục hồi 1/1 khớp 51 bảng. Không có ca lỗi, hủy hoặc bỏ qua ở lượt cuối. Đạt điều kiện kỹ thuật để đề nghị gộp. Chưa gộp, chưa triển khai. Giữ nguyên cấu hình và DB bán.

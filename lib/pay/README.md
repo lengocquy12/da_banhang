@@ -20,11 +20,17 @@ Chủ shop mở **Cài đặt → Cọc và thanh toán**, nhập mức cọc ng
 
 ## Tạm dừng, đối chiếu và khởi động lại
 
-UX-01 FIX-01 giữ schema 013. Các lệnh dưới đây dùng chung khóa shop và khóa yêu cầu của `pay_actions`. Mọi dòng thu vẫn đi qua `makeReceipt` vào `managed_payments`. Cảnh báo và quyết định không phải dòng tiền.
+UX-01 FIX-02 giữ schema 013. Các lệnh dưới đây dùng chung khóa shop và khóa yêu cầu của `pay_actions`. Mọi dòng thu vẫn đi qua `makeReceipt` vào `managed_payments`. Cảnh báo và quyết định không phải dòng tiền.
 
 - `manual` gợi ý cọc còn thiếu. Chủ shop xác minh và ghi đúng một giao dịch đến số còn nợ. Sau đủ cọc dùng `additional` trước khi giao. Số vượt nợ vào `pay_events` với số chênh, không cộng sổ.
 - `reviewReceipt` xác minh đúng cảnh báo, số tiền và tham chiếu. Kết quả lưu ở `detail.outcome` và `detail.receipt` trong cùng giao dịch. `resolve` với `decision=unrelated` cần xác minh, phiên bản đơn và lý do. Chỉ gửi ghi chú về báo có thì vẫn giữ cảnh báo.
 - `continueOrder` cần phiên bản đơn, phiên bản kho, lý do và xác minh. Giờ nhận sau hạn cần `acceptLate`. Chọn `renew` khi chưa nhận nốt chỉ đổi hạn trên lượt giữ sẵn có, lấy số phút theo kho, tối đa 15 phút. Chỉ cấp một yêu cầu cho phần thiếu nếu mã cũ đã dừng. Nhật ký giữ thời điểm ghi tách biệt với lúc tiền về.
+
+### Mốc giữ hàng và báo có
+
+- `ready` cho biết đã đáp ứng chính sách cọc. `review` còn bật khi bất kỳ báo có nào chưa xác minh, kể cả thiếu webhook. Khi đã qua hạn và còn cảnh báo, dùng `continueOrder` với từng `eventId`, kể cả khi `missing=0`. Khi còn hạn, dùng `reviewReceipt`. Tab chủ shop theo dõi `pendingCount` để nhận biết báo có mới khi phiên bản đơn chưa đổi.
+- Trong giao dịch có khóa, `finishDeposit` gỡ hạn cho đơn đã xác nhận, còn giữ hàng, đã thực nộp đủ cọc và hết đối chiếu. Đơn web tạm chỉ chuyển sang đã xác nhận và xếp in một lần. Hạn kho đang lưu được ưu tiên. Nếu đã gỡ hạn và có cảnh báo đến sau, so giờ nhận với `pay_qr.snapshot.holdEnd` của yêu cầu cọc gần nhất. Hạn QR chỉ giới hạn thời gian dùng mã.
+- Đơn cũ còn hạn quá khứ chỉ được ghi thêm khi đã đủ cọc từ trước lệnh, đơn còn giữ đủ từng SKU và không vướng chứng từ hoàn, giao hay đối chiếu. Miễn cọc không chứng minh đã nộp đủ. Đọc báo cáo và xem đơn giữ nguyên dữ liệu. Sau khi đổi số nợ, kiểm tra cả phiên bản lẫn số thu hộ trên vận đơn trước khi giao. [Ca kiểm thử và bằng chứng](../../docs/UX_01_FIX_02_KIEM_THU.md)
 
 - Để dừng cấp mới, tắt **Tự động tạo yêu cầu cọc cho đơn mới** rồi lưu chính sách. Giữ kết nối đối chiếu cho các mã đã phát. Nếu đổi ngân hàng hoặc kênh, kiểm tra toàn bộ mã tồn trước khi chuyển. Không dùng một kênh khác để thu khi yêu cầu đầu còn chưa rõ.
 - Hệ thống ghi yêu cầu `deposit` trong `pay_qr` cùng giao dịch giữ hàng. Tiến trình cấp mã chạy sau khi lưu. Mỗi yêu cầu gắn với số đã nhận, số cọc, chính sách, đơn, lượt giữ, tài khoản và hạn gốc. Mở lại trang không phát mã. QR hết hạn sau tối đa 15 phút và không vượt hạn giữ. Sửa liên hệ đơn thuần vẫn giữ mã nếu các điều kiện thu còn khớp.

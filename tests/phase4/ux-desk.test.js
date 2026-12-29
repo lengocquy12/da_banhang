@@ -5,7 +5,8 @@ import {mkdir} from 'node:fs/promises';
 import {chromium} from 'playwright-core';
 import {io} from 'socket.io-client';
 import {executablePath,testSource} from '../fixture.js';
-import {fixture,contact} from './ux-fixture.js';
+import {fixture,contact,act} from './ux-fixture.js';
+import {pay} from '../../lib/pay/service.js';
 import {localOwner,accounts} from '../../lib/operations/accounts.js';
 import {createPhaseServer} from '../../lib/phase3/server.js';
 import {finance} from '../../lib/finance/service.js';
@@ -21,6 +22,16 @@ async function openOrderId(page){
   return id;
 }
 
+async function ownerSocket(p){
+  const origin=new URL(p.url()).origin;
+  const auth=await p.evaluate(async()=> {
+    const response=await fetch('/desk-api/session',{method:'POST',headers:{'content-type':'application/json'},body:'{}'});
+    return {csrf:(await response.json()).csrf};
+  });
+  const cookie=(await p.context().cookies(origin)).map(c=>c.name+'='+c.value).join('; ');
+  return io(origin,{auth,extraHeaders:{Origin:origin,Cookie:cookie},transports:['websocket'],forceNew:true,reconnection:false});
+}
+
 async function setup(t,width,policy=true) {
   const a=await fixture(t,{acceptance:true,policy});
   const password=randomUUID(),staffPassword=randomUUID();
@@ -31,7 +42,7 @@ async function setup(t,width,policy=true) {
   await auth.manage(owner,'logout');
   const {connections,createConnection}=testSource();
   const server=createPhaseServer({db:a.db,shop:a.channel,printOptions:{printer:a.printer},createConnection});
-  const {url}=await server.listen(0,0);
+  const {url,shopUrl}=await server.listen(0,0);
   const browser=await chromium.launch({executablePath,headless:true});
   const errors=[];
   t.after(async()=>{await browser.close();await server.close();assert.deepEqual(errors,[]);});
@@ -68,7 +79,7 @@ async function setup(t,width,policy=true) {
     if(await p.isVisible('#hamburger'))await p.click('#hamburger');
     await click(p,name);
   };
-  return {...a,url,login,shot,menu,connections};
+  return {...a,url,shopUrl,login,shot,menu,connections};
 }
 
 test('UX-01 · 1366 px · chốt hai món, QR tự cập nhật, vận đơn, phí COD và sổ quỹ',options,async t=>{
@@ -100,13 +111,7 @@ test('UX-01 · 1366 px · chốt hai món, QR tự cập nhật, vận đơn, ph
   assert.equal(order.source,'zalo');
   assert.equal((await a.jobs()).length,1);
   // Cùng phiên chủ shop, cố bỏ qua nút bị ẩn từ cả hai cửa sổ LIVE.
-  const origin=new URL(p.url()).origin;
-  const auth=await p.evaluate(async()=> {
-    const response=await fetch('/desk-api/session',{method:'POST',headers:{'content-type':'application/json'},body:'{}'});
-    return {csrf:(await response.json()).csrf};
-  });
-  const cookie=(await p.context().cookies(origin)).map(c=>c.name+'='+c.value).join('; ');
-  const socket=io(origin,{auth,extraHeaders:{Origin:origin,Cookie:cookie},transports:['websocket'],forceNew:true,reconnection:false});
+  const socket=await ownerSocket(p);
   try {
     const {token}=await socket.timeout(10000).emitWithAck('manager:request',{op:'access'});
     assert.ok(token);
@@ -357,4 +362,119 @@ for(const width of [375,1366])test('UX-01 FIX-01 · '+width+' px · khoản chuy
   await staff.goto(a.url+'/#order?id='+web);
   await staff.locator('[data-stage]').waitFor();
   assert.equal(await staff.locator('[data-command=additional],[data-command=continueOrder],[data-command=reviewReceipt]').count(),0);
+});
+
+for(const width of [375,1366])test('UX-01 FIX-02 • so từng báo có, đổi COD sau khi in, chủ shop, nhân viên và khách '+width,options,async t=>{
+  const a=await setup(t,width);
+  const {version}=await a.store.stockView(a.channel);
+  await a.store.stockWrite(a.channel,act('policy',{minutes:1,version}));
+  const p=await a.login(),staff=await a.login('staff');
+  const guest=await p.context().browser().newPage({locale:'vi-VN',viewport:p.viewportSize(),isMobile:width===375,hasTouch:width===375});
+  guest.setDefaultTimeout(15000);
+  const open=async(tab,id)=>{
+    await tab.goto(a.url+'/#order?id='+id);
+    await tab.locator('.ds-current [data-deposit]').waitFor();
+  };
+  const past=async id=>{
+    await a.sql("UPDATE stock_orders SET expires_at=clock_timestamp()-interval '5 seconds' WHERE channel=$1 AND order_id=$2",[id]);
+    await a.store.stockSweep(a.channel);
+  };
+  const capture=async(node,name)=>{
+    await node.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+    assert.ok(await node.evaluate(el=>el.scrollWidth<=el.clientWidth+1 && document.documentElement.scrollWidth<=innerWidth+1));
+    if(process.env.UX_SHOTS==='1'){
+      await mkdir('test-results/ux01',{recursive:true});
+      await node.screenshot({path:'test-results/ux01/fix02-'+name+'-'+width+'.png',animations:'disabled',
+        maskColor:'#d7e5ef',mask:[node.locator('[name=account],[name=reference]')]});
+    }
+  };
+  const blocked=async(id,code)=>{
+    const o=await a.detail(id);
+    const socket=await ownerSocket(p);
+    try{
+      const {token}=await socket.timeout(10000).emitWithAck('manager:request',{op:'access'});
+      const result=await socket.timeout(10000).emitWithAck('stock:request',{op:'write',token,
+        action:act('delivery',{action:'ship',orderId:id,orderVersion:o.version,version:o.stock.version,
+          source:'MA-FIX02',shipmentVersion:o.shipment?.version,verified:true})});
+      assert.equal(result.code,code);
+      assert.equal((await a.detail(id)).stock.state,'held');
+    }finally{socket.close();}
+  };
+  const {orderId:web,token}=await a.place();
+  await a.run();
+  await a.send(web,'amount','W1');
+  await past(web);
+  await open(p,web);
+  await p.locator('[data-command=continueOrder]').waitFor({state:'attached'});
+  await open(staff,web);
+  await guest.goto(a.shopUrl+'/shop/#'+token);
+  const box=guest.locator('.payment-box');
+  await box.getByText(/Shop đang kiểm tra/).waitFor();
+  // Báo có mới đến khi tab vẫn đang mở, chưa có thay đổi phiên bản đơn.
+  await a.send(web,'amount','W2');
+  const current=p.locator('.ds-current');
+  await current.getByText('Xác minh khoản chuyển này',{exact:true}).nth(1).click();
+  for(const [op,ref] of [['continueOrder-1','W2'],['continueOrder','W1']]){
+    const f=current.locator('[data-command="'+op+'"]');
+    await f.waitFor();
+    assert.equal(await f.locator('[name=reference]').inputValue(),ref);
+    assert.equal(await f.locator('[name=amount]').inputValue(),'50001');
+    assert.ok(await f.locator('[name=at]').inputValue());
+    assert.equal(await f.locator('[name=acceptLate]').isChecked(),false);
+    assert.equal(await f.locator('[name=acceptLate]').isVisible(),true);
+    await f.locator('[name=reason]').fill('Đã so sao kê và kiểm đủ hàng');
+    await f.locator('[name=acceptLate]').check();
+    await f.locator('[name=verified]').check();
+    if(ref==='W1')await capture(f,'doi-chieu');
+    await f.locator('button').click();
+    if(ref==='W2'){
+      await current.getByText(/Đã đủ cọc.*còn 1 khoản/i).waitFor();
+      assert.equal((await a.jobs()).length,0);
+      assert.equal((await a.detail(web)).signals.length,1);
+      await blocked(web,'DEPOSIT');
+      assert.equal(await current.locator('[data-copy-deposit],[data-qr],[data-stage],[data-command=ship]').count(),0);
+      assert.equal(await staff.locator('[data-stage],[data-command^=continueOrder],[data-command^=reviewReceipt]').count(),0);
+      assert.match(await box.innerText(),/không chuyển thêm/);
+      assert.equal(await box.locator('img,button,a').count(),0);
+      await current.getByText('Tiếp tục đơn',{exact:true}).click();
+    }
+  }
+  await current.locator('[data-stage]').waitFor();
+  await box.getByText(/Đã nhận trước 100.002đ · Trả 139.998đ/).waitFor();
+  assert.equal(await box.locator('img,button,a').count(),0);
+  await capture(box,'khach');
+  assert.equal((await a.detail(web)).payments.length,2);
+  assert.equal((await a.jobs()).length,1);
+
+  const {orderId:id}=await a.chat();
+  await a.run();
+  const d=await a.detail(id);
+  await pay(a.ctx(),'manual',{orderId:id,version:d.version,account:d.deposit.account,amount:50000,
+    verified:true,reference:'Z1',occurredAt:new Date().toISOString()});
+  await a.store.printing.tick([a.channel]);
+  await a.write(id,'stage',{stage:'ready'},'staff');
+  await pay(a.ctx(),'shipment',{orderId:id,orderVersion:(await a.detail(id)).version,carrier:'Hãng thử',tracking:'MA-FIX02',amount:190000});
+  await past(id);
+  await open(p,id);
+  await open(staff,id);
+  await current.getByText('Khác',{exact:true}).click();
+  await current.getByText('Ghi khoản khách chuyển thêm',{exact:true}).click();
+  const f=current.locator('[data-command=additional]');
+  await f.locator('[name=amount]').fill('190000');
+  await f.locator('[name=reference]').fill('Z2');
+  await f.locator('[name=at]').fill(stamp());
+  await f.locator('[name=verified]').check();
+  assert.match(await f.locator('output').innerText(),/COD mới 0đ/);
+  await f.locator('button').click();
+  await current.getByText('Đã thanh toán đủ',{exact:true}).waitFor();
+  await current.getByText(/Số thu hộ đã đổi thành 0đ/).waitFor();
+  assert.equal(await current.locator('[data-command=ship]').count(),0);
+  await blocked(id,'COD');
+  await staff.locator('.ds-current [data-bill-change]').waitFor();
+  assert.equal(await staff.locator('[data-command=additional],[data-command=ship]').count(),0);
+  await capture(current.locator('[data-command=shipment]').locator('..'),'van-don');
+  await current.locator('[data-command=shipment] button').click();
+  await current.locator('[data-command=ship]').waitFor();
+  assert.equal(Number((await a.detail(id)).shipment.amount),0);
+  assert.equal((await a.jobs()).length,2);
 });

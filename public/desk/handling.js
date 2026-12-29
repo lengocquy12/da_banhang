@@ -35,7 +35,7 @@ export function command(api,o,op,data){
 const field=(label,name,value='',attrs='')=>`<label>${label}<input name="${name}" value="${esc(value)}" required ${attrs}></label>`;
 const check=label=>`<label class="ds-check"><input type="checkbox" name="verified" required>${label}</label>`;
 const reason=title=>field(title,'reason','','maxlength="240"');
-const moment=title=>field(title+' · Giờ Việt Nam','at','','type="datetime-local" step="1"');
+const moment=(title,at='')=>field(title+' · Giờ Việt Nam','at',at,'type="datetime-local" step="1"');
 const sum=(label,n,max)=>field(label,'amount',n,`type="number" min="1" step="1" max="${max}" inputmode="numeric"`);
 const ref=()=>field('Mã giao dịch','reference','','maxlength="100" autocomplete="off"');
 const carrierKey=api=>'desk.carrier.'+JSON.stringify([api.shop,api.room,api.actor]);
@@ -47,13 +47,16 @@ function transferForm(o,op,label,signal,index){
   const d=o.deposit;
   const resume=op==='continueOrder',review=op==='reviewReceipt';
   const n=signal?.amount??(d.missing||'');
+  // Gợi ý giờ trên báo có để chủ shop so với sao kê. Không dùng giờ mở đơn.
+  const at=signal&&!signal.missing?Date.parse(signal.occurredAt):NaN;
+  const local=Number.isFinite(at)?new Date(at+7*3600000).toISOString().slice(0,19):'';
   const cash=sum('Số tiền thực nhận (đ)',n,Number.MAX_SAFE_INTEGER);
   const late=resume?`<label hidden class="ds-check ds-full" data-late><input name="acceptLate" type="checkbox">
     Tiền về sau hạn. Tôi đồng ý tiếp tục đơn với khoản chuyển muộn này.</label>`:'';
   const key=index==null?op:op+'-'+index;
   return form(key,cash+field('Tài khoản nhận','account',d.account,'readonly')+
     field('Mã giao dịch','reference',signal?.reference,'maxlength="100" autocomplete="off"')+
-    moment('Lúc thực nhận')+'<output class="ds-full" data-transfer-preview></output>'+
+    moment('Lúc thực nhận',local)+'<output class="ds-full" data-transfer-preview></output>'+
     (resume||review?reason('Lý do xác nhận'):'')+late+
     check(resume?'Đã kiểm hàng giữ và đối chiếu báo có':'Đã đối chiếu báo có, tài khoản và số thực nhận'),label);
 }
@@ -75,6 +78,8 @@ function reconcilePanel(o){
           'Đã kiểm tra mã cũ và sao kê':'Đã xác minh khoản này không thuộc đơn'),unrelated)));
   });
   const [v]=signals;
+  const remaining=signals.filter(canMatch).length;
+  if(d.ready&&!d.waived&&remaining)cards.unshift(`<p>Đã đủ cọc. Còn ${remaining} khoản cần đối chiếu trước khi soạn hoặc giao.</p>`);
   if(d.mode==='payos'&&d.requestId)cards.push(form('lookup','','Tra lại mã cũ trên payOS'));
   if(held(o)&&!o.refund&&(signals.length===1&&canMatch(v)||!signals.length&&d.expiredHold&&d.received)){
     if(d.expiredHold){
@@ -82,7 +87,7 @@ function reconcilePanel(o){
         !signals.length?more('Chưa nhận nốt · Giữ hàng thêm',form('renew',
         reason('Lý do giữ tiếp')+check('Đã kiểm hàng, sao kê và xác minh mã trước đã dừng'),
         'Giữ tiếp và tạo mã '+money(d.missing))):'';
-      cards.push(more('Tiếp tục đơn','<p>Đã nhận nốt thì ghi theo giờ tiền về. Không dùng giờ nhập sổ.</p>'+
+      cards.push(more('Tiếp tục đơn','<p>Đối chiếu theo giờ tiền về trên sao kê. Không dùng giờ nhập sổ.</p>'+
         transferForm(o,'continueOrder','Xác nhận và tiếp tục đơn',v)+renew));
     }else{
       cards.push(more('Xác minh khoản chuyển thuộc đơn',
@@ -175,7 +180,8 @@ function returns(o) {
 export function other(o,api){
   const d=o.deposit;
   const actions=[];
-  if(d?.ready&&held(o)&&!needsReview(o)&&o.due>0)actions.push(more('Ghi khoản khách chuyển thêm',
+  if(d?.ready&&!d.temporary&&held(o)&&!needsReview(o)&&o.due>0&&!(o.stock.overdue&&d.waived)&&
+    !o.payments.some(p=>p.direction==='out'))actions.push(more('Ghi khoản khách chuyển thêm',
     transferForm(o,'additional','Ghi khoản chuyển thêm')));
   if(d?.missing&&held(o)&&!d.expiredHold&&!needsReview(o))actions.push(more('Miễn cọc',
     `<p>Không ghi tiền. Hãng sẽ thu ${money(o.due)}. Kiểm tra mã cũ trước khi miễn.</p>`+
