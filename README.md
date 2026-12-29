@@ -4,9 +4,11 @@
 
 Bấm đúp [Thu-Goc-Shop.cmd](Thu-Goc-Shop.cmd) trong thư mục UX-01 đã chuẩn bị. Có thể chạy `npm.cmd run shop:trial` với PostgreSQL thử đang bật. Mở [Quản lý](http://127.0.0.2:3122/) và [Cửa hàng](http://localhost:3123/shop/). Đây là hai cổng riêng của máy nghiệm thu UX-01. Máy mới xem địa chỉ in ra lúc khởi động. Kiểm tra nhãn **Nghiệm thu · Dữ liệu giả**. Tài khoản thử `chushop` có mật khẩu ngẫu nhiên trong tệp riêng `.runtime/gd4/dang-nhap-thu.txt`. Sau khi đổi mật khẩu ở **Cài đặt → Tài khoản**, bỏ tệp tạm. Không chuyển tiền hay gửi liên kết cho khách.
 
-[Hướng dẫn bán hàng một trang](docs/UX_01_BAN_HANG_NHANH.md) · [Bản PDF A4](docs/UX_01_BAN_HANG_NHANH.pdf) · [Thử hai đơn trong 5 phút, kết quả và ảnh](docs/UX_01_KIEM_THU.md) · [Quy tắc cọc](lib/pay/README.md)
+[Hướng dẫn bán hàng một trang](docs/UX_01_BAN_HANG_NHANH.md) · [Bản PDF A4](docs/UX_01_BAN_HANG_NHANH.pdf) · [Thử hai đơn trong 5 phút](docs/UX_01_KIEM_THU.md) · [Kiểm thử UX-01 FIX-01 và ảnh](docs/UX_01_FIX_01_KIEM_THU.md) · [Quy tắc cọc](lib/pay/README.md)
 
-Từ migration [013](migrations/013_deposits.sql), chính sách cọc áp dụng khi giữ hàng. **Cài đặt → Cọc và thanh toán** dành cho chủ shop. Bản nghiệm thu khởi tạo 50.000đ mô phỏng. Máy bán cần cấu hình riêng trước khi chốt. Giữ chứng từ cũ theo chính sách cũ. Tự in khi chốt đơn chat hoặc khi web đủ cọc. Chỉ nhận số còn lại qua vận đơn. Đối soát phí và tiền về theo đợt.
+Từ migration [013](migrations/013_deposits.sql), chính sách cọc áp dụng khi giữ hàng. **Cài đặt → Cọc và thanh toán** dành cho chủ shop. Bản nghiệm thu khởi tạo 50.000đ mô phỏng. Máy bán cần cấu hình riêng trước khi chốt. Giữ chứng từ cũ theo chính sách cũ. Tự in khi chốt đơn chat hoặc khi web đủ cọc và hết vướng đối chiếu. Đối soát phí và tiền về theo đợt.
+
+Trên nhánh `ux/UX-01` có FIX-01, chủ shop ghi đúng số tiền trên từng báo có. Nếu đã đủ cọc và khách còn chuyển thêm trước giao, vào **Đơn hàng → Khác → Ghi khoản khách chuyển thêm**. Nếu hết hạn khi mới nhận một phần, mở **Cần đối chiếu → Tiếp tục đơn**. Hãng chỉ thu số còn nợ. Khách vẫn chỉ thấy QR cho phần thiếu của mức cọc.
 
 [Thử đơn, cài đặt, sao lưu và quay lại phiên bản cũ](docs/GD4_VAN_HANH.md) · [Đơn và bill](docs/GD4_DON_IN.md) · [Website và HTTPS](docs/GD4_WEB.md) · [Thanh toán và chốt ngày](docs/GD4_TIEN.md) · [Kết quả và ảnh](docs/KIEM_THU_GIAI_DOAN_4.md) · [ROADMAP](docs/ROADMAP_Shop_Tre_Em.md)
 

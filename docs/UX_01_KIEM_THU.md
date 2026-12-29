@@ -1,5 +1,7 @@
 # UX-01 · Nghiệm thu Tiem Sua Kid
 
+> **Cập nhật 29/12/2026** · [UX-01 FIX-01 · Ghi đúng tiền thực nhận và xử lý cọc dở khi hết hạn](UX_01_FIX_01_KIEM_THU.md) có hướng dẫn thử, ảnh và kết quả mới. Các số liệu bên dưới ghi nhận lần nghiệm thu UX-01 ban đầu. Bản sửa đang ở worktree riêng, chưa nạp vào phiên nghiệm thu đang mở.
+
 **29/12/2026 · Chờ chủ shop kiểm tra thực tế** · Nhánh `ux/UX-01`, nền [cb2ea5dbeb3f0d9560884e9975b7d3e9b04157cf](https://github.com/lengocquy12/da_banhang/commit/cb2ea5dbeb3f0d9560884e9975b7d3e9b04157cf). Thay đổi trong worktree riêng. Chưa commit, đẩy, gộp nhánh hoặc triển khai bán. [Hướng dẫn tại quầy](UX_01_BAN_HANG_NHANH.md) · [Bản in một trang](UX_01_BAN_HANG_NHANH.pdf) · [Yêu cầu UX-01](Prompt_Tiem_Sua_Kid_UX-01.md).
 
 ## Thử hai đơn trong 5 phút

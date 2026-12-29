@@ -207,6 +207,7 @@ export async function render(root,api) {
       if(d.source)display({...r.filter,source:d.source,roomId:null});
       if(d.review!=null) {
         const item=r.review[Number(d.review)];
+        if(item.view==='order')return api.go('order',{id:item.orderId});
         api.go(item.view,item.view==='pay'?{tab:'review',orderId:item.orderId}:{tab:'ledger',key:item.key});
       }
     };

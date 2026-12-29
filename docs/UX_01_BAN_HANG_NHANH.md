@@ -15,8 +15,9 @@ Với đơn chat hoặc nhập tay, kiểm tra tên, điện thoại, địa ch�
 ## 2. Kiểm tra cọc
 
 - **Chờ cọc** · Với đơn chat, chủ shop bấm **Sao chép tin cọc** khi mã sẵn sàng. Gửi riêng cho đúng khách. Cọc tính một lần mỗi đơn, tối đa bằng tiền hàng.
-- **Đã nhận cọc** · Chuyển sang soạn. Đơn 240.000đ đã cọc 50.000đ thì hãng thu **190.000đ**. Đã thanh toán đủ thì hãng thu **0đ**.
-- **Cần đối chiếu** · Dừng giao và nhờ chủ shop kiểm tra báo có. Không yêu cầu khách chuyển thêm. Không ghi lại khoản đã có biên nhận.
+- **Đã nhận cọc** · Đơn 240.000đ đã cọc 50.000đ thì hãng thu **190.000đ**. Đã thanh toán đủ thì hãng thu **0đ**.
+- **Khách trả thêm** · Chủ shop so báo có. Nếu khách chuyển một lần 80.000đ, ghi đúng 80.000đ ở **Ghi tay** với một mã, hãng thu **160.000đ**. Nếu chuyển lần nữa sau khi đủ cọc, vào **Khác → Ghi khoản khách chuyển thêm**.
+- **Cần đối chiếu** · Dừng giao, không nhắc khách chuyển nữa. Chủ shop kiểm tra sao kê và biên nhận. Hết hạn khi mới cọc một phần, mở **Tiếp tục đơn**. Ghi nốt theo giờ tiền về hoặc chọn **Giữ hàng thêm** khi mã cũ đã dừng. Hủy thì hoàn theo chứng từ gốc khi đã thực trả.
 
 ## 3. Soạn và giao
 

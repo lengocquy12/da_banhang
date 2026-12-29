@@ -54,6 +54,7 @@ export async function render(root,api) {
     </div>${connection}</div>
     <div data-setup hidden></div>
     <div class="shift-grid"><p class="ds-muted">Đang tải công việc…</p></div>
+    <div class="ds-card" data-expired hidden></div>
     <div class="shift-main">
       <div class="ds-stack"><section class="ds-card shift-work"></section>
         <div class="shift-more"></div></div>
@@ -91,6 +92,11 @@ export async function render(root,api) {
   }
   function draw(data) {
     const {counts,connections:c,print,low,policy}=data;
+    const expired=find('[data-expired]');
+    expired.hidden=!data.expired?.length;
+    if(!expired.hidden)expired.innerHTML='<h2>Cần đối chiếu · Hết hạn giữ</h2>'+data.expired.slice(0,3).map(r=>
+      `<button class="shift-row" data-order="${r.id}"><span><b>${code(r.id)} · Đã nhận ${api.money(r.received)} · Thiếu ${api.money(r.missing)}</b>
+       <small>Hết hạn ${date(r.holdEnd)} · Vẫn giữ ${r.items} sản phẩm</small></span>${icon('arrow')}</button>`).join('');
     const setup=find('[data-setup]');
     setup.hidden=(!policy.required&&!policy.configured)||policy.ready;
     if(!setup.hidden){

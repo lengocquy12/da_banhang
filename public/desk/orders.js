@@ -156,7 +156,7 @@ function restore(f,values){
   });
   for(let parent=f.closest('details');parent;parent=parent.parentNode.closest('details'))parent.open=true;
   f.oninput?.();
-  if(f.dataset.command==='manual')f.elements.amount.oninput();
+  if(f.querySelector('[data-transfer-preview]'))f.elements.amount.oninput();
 }
 
 async function detail(root,api,key){
@@ -191,7 +191,7 @@ async function detail(root,api,key){
       ${o.contact.note?`<p class="ds-muted">${esc(o.contact.note)}</p>`:''}
       ${editable?inputs:''}
       ${lines}
-      ${owner&&editable?`<details class="ds-more"><summary>Sửa hàng hoặc mua thêm</summary>
+      ${owner&&editable&&!d?.expiredHold&&!d?.review?`<details class="ds-more"><summary>Sửa hàng hoặc mua thêm</summary>
         <form class="ds-edit-lines ds-form" autocomplete="off"><div class="ds-full" data-rows></div>
           <button type="button" class="ds-btn" data-add-line>Thêm món</button>
           <label>Lý do điều chỉnh<input name="reason" maxlength="240" required></label>
@@ -206,6 +206,7 @@ async function detail(root,api,key){
       ${paymentPanel(o,owner)}
       ${owner?receiving(o):''}
       <p class="ds-order-print" role="status">${esc(printStatus(o.printer,draft))}</p>
+      <p class="ds-warn" data-bill-change ${o.printer?.job?.moneyChanged&&held(o)?'':'hidden'}>Tiền đã đổi sau khi gửi bill. Đối chiếu lại số thu hộ trước khi giao. Hệ thống không in thêm.</p>
       ${draft&&o.id?'<small>Đã lưu nháp. Chưa giữ hàng, chưa ghi sổ.</small>':''}
       ${o.stale?'<p class="ds-error">Nháp đã thay đổi. Chủ shop cần đối chiếu trước khi xác nhận.</p>':''}
       ${block?`<p class="ds-warn">${esc(policy.reason)} ${owner?'<a href="#policy">Thiết lập mức cọc</a>':'Liên hệ chủ shop.'}</p>`:''}
@@ -243,10 +244,10 @@ async function detail(root,api,key){
     const controls=[...root.querySelectorAll('button:not([disabled])')];
     for(const control of controls)control.disabled=true;
     try {
-      await fn();
+      const result=await fn();
       changed.delete(f?formKey(f):'');
       if(!changed.size)drafts.delete(scope);
-      flash={scope,note};
+      flash={scope,note:result?.state==='review'&&result.reason?result.reason:note};
       if(root.isConnected)await api.refresh();
     }catch(error){
       notice(root,error.message);
@@ -304,6 +305,7 @@ async function detail(root,api,key){
     if(!root.isConnected||busy)return;
     o.printer=check.printer;
     el('.ds-order-print').textContent=printStatus(o.printer,draft);
+    el('[data-bill-change]').hidden=!o.printer?.job?.moneyChanged||!held(o);
     const modified=check.version!==o.version||check.draftVersion!==o.draftVersion||
       JSON.stringify(check.deposit??null)!==checkDeposit()||
       owner&&(check.stockVersion!==o.stock?.version||check.shipmentVersion!==o.shipment?.version);

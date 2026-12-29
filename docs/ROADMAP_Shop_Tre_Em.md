@@ -1,10 +1,10 @@
 # Lộ trình phát triển hệ thống bán hàng và quản lý shop trẻ em
 
-**Mốc hiện tại · UX-01 · Chờ kiểm chứng thực tế**
+**Mốc hiện tại · UX-01 FIX-01 · Đạt kiểm thử kỹ thuật, chờ kiểm chứng thực tế**
 
-[Quản lý thử](http://127.0.0.2:3122/) · [Cửa hàng thử](http://localhost:3123/shop/) · [Bán hàng nhanh](UX_01_BAN_HANG_NHANH.md) · [Ảnh, số liệu và bài thử 5 phút](UX_01_KIEM_THU.md) · [Nhật ký](#ux-01)
+[Kiểm thử FIX-01 và ảnh](UX_01_FIX_01_KIEM_THU.md) · [Bán hàng nhanh](UX_01_BAN_HANG_NHANH.md) · [PDF một trang](UX_01_BAN_HANG_NHANH.pdf) · [Nhật ký FIX-01](#ux-01-fix-01)
 
-Mở [Thu-Goc-Shop.cmd](../Thu-Goc-Shop.cmd) trong thư mục của nhánh `ux/UX-01`. Đơn thử dùng mức cọc 50.000đ. Máy in, cổng thu và LIVE đều mô phỏng. Chưa triển khai lên môi trường bán. [Mốc GD4](KIEM_THU_GIAI_DOAN_4.md) và [FIX-01 QR](KIEM_THU_GD4_FIX_01_QR.md) được lưu để đối chiếu.
+Bản sửa ở worktree `ux/UX-01`, từ `8bc64aa`. Kiểm thử trên dữ liệu giả với cọc mẫu 50.000đ, máy in và cổng thu mô phỏng. Giữ nguyên phiên nghiệm thu UX-01 trước đó trên cổng 3122 và 3123. Chưa triển khai FIX-01 hoặc gộp vào `main`. [Bài thử UX-01 ban đầu](UX_01_KIEM_THU.md) · [Mốc GD4](KIEM_THU_GIAI_DOAN_4.md) · [FIX-01 QR](KIEM_THU_GD4_FIX_01_QR.md)
 
 **Mốc trước · PAY-01 FIX-01 · Đối soát COD theo từng lần giao**
 
@@ -52,6 +52,7 @@ Mỗi mã tương ứng với một phần có thể giao và nghiệm thu độ
 | 4 | C · Website | Giỏ nhiều món, ảnh, tra đơn và thanh toán riêng, proxy HTTPS | A, B, WEB-01 | Chờ kiểm chứng thực tế · Đã thử HTTPS tại máy, cần URL, chính sách và mạng ngoài |
 | 4 | D · Tiền và dữ liệu | payOS, đối soát COD, kiểm kê vốn, chốt ngày, sao lưu và phục hồi | A, B, C, FIN-01, PAY-01 | Chờ kiểm chứng thực tế · [FIX-01 QR](#gd4-fix-01-qr) đã đối chiếu trên dữ liệu giả, cần kiểm kê và xác minh giao dịch được phép |
 | UX | UX-01 | Việc hôm nay, chốt đa kênh, cọc cố định, tự cấp QR, một bill, COD và sổ theo nguồn | GĐ4 FIX-01 QR | Chờ kiểm chứng thực tế · [Nghiệm thu cô lập](UX_01_KIEM_THU.md) |
+| UX | UX-01 FIX-01 | Biên nhận theo giao dịch, đối chiếu khi quá hạn, kiểm COD và bill | UX-01 | Đạt kỹ thuật · [Ca trước và sau sửa](UX_01_FIX_01_KIEM_THU.md) |
 
 Dùng các trạng thái **Chưa triển khai**, **Đang làm**, **Chờ kiểm chứng thực tế**, **Bị chặn** hoặc **Đã nghiệm thu**. Nếu đã chạy test cục bộ nhưng thiếu phiên LIVE thật, ghi **Chờ kiểm chứng thực tế** và giữ nguyên kết quả đã đạt.
 
@@ -382,3 +383,14 @@ Cập nhật hàng tương ứng trong bảng tiến độ và thêm một mục
 - Bài 240.000đ nhận cọc 50.000đ, thu hộ 190.000đ, phí 20.000đ, thực về 170.000đ, tiền tăng 220.000đ. Đối chiếu kho mẫu 10 bộ, vốn 620.000đ, bình quân 62.000đ, nợ nhà cung cấp 140.000đ. Đã sửa kiểm tra quyền sát commit, QR khuất trên điện thoại, nhả tồn khi hết giữ, kiểm tra hóa đơn trước in và thời điểm đọc mã đơn trên trình duyệt.
 - Hồi quy **354/354** mặc định và **273/273** PostgreSQL, gồm 33 bài UX-01 mỗi bộ. Nghiệm thu GD4 cũ **1/1**, phục hồi **1/1** đối chiếu 51 bảng. Xác minh riêng bản sao nghiệm thu UX-01. Đã thử Chrome 375 và 1366 px với chủ, nhân viên và khách. Bản thử không chứng minh hiệu lực trên máy in vật lý, FLive, kênh TikTok thật, ngân hàng, payOS thật, hãng vận chuyển hay HTTPS công khai.
 - [Hướng dẫn tại quầy](UX_01_BAN_HANG_NHANH.md) · [PDF A4](UX_01_BAN_HANG_NHANH.pdf) · [Bài thử 5 phút, số liệu và ảnh](UX_01_KIEM_THU.md). Dừng ở bản nghiệm thu UX-01.
+
+<a id="ux-01-fix-01"></a>
+
+### 29/12/2026 · UX-01 FIX-01 · Ghi tiền thực nhận và tiếp tục đơn hết hạn
+
+- Từ [ux/UX-01 tại 8bc64aa](https://github.com/lengocquy12/da_banhang/commit/8bc64aa28eb38f8f1894585af62c37fa48879f06), thực hiện [yêu cầu FIX-01](Prompt_Tiem_Sua_Kid_UX-01_FIX-01.md). Đợt đầu tái hiện 6 lỗi trong 8 ca dịch vụ và lỗi nhập số tiền trên cả hai khổ màn hình. Số cọc thiếu từng giới hạn cả số thực nhận. Đơn đã nhận một phần vẫn giữ hàng khi hết hạn nhưng thiếu trạng thái đối chiếu và thao tác tiếp tục.
+- Chủ shop ghi một biên nhận theo mỗi báo có hợp lệ, có thể ghi thêm trong **Khác** trước giao. Giao dịch lệch 1đ phải đối chiếu. Chỉ ghi lý do chưa đóng cảnh báo. Tiền vượt số còn nợ được lưu để kiểm tra riêng. Hãng chỉ thu số còn lại. Sau khi đã in, tiền đổi có cảnh báo, chặn giao với vận đơn sai kể cả khi cần đổi về 0đ.
+- **Cần đối chiếu** nêu số nhận, số thiếu, hạn và hàng đang giữ. **Tiếp tục đơn** kiểm tra tồn, yêu cầu cũ và giờ nhận tiền. Chủ shop phải xác nhận riêng nếu tiền về muộn. Khi chưa nhận nốt, chỉ giữ thêm có thời hạn và phát một mã cho phần thiếu nếu mã cũ đã dừng an toàn. Hủy thì ghi nghĩa vụ hoàn theo chứng từ gốc. Khách không phải chọn phương thức mới, quy trình chốt và in thường ngày giữ nguyên.
+- Sửa thêm trường hợp tra payOS làm mất số thực nhận, hạ giá để vượt đối chiếu, báo cáo cuối ca thiếu đơn cọc dở và tab khách ngừng cập nhật khi đủ cọc hoặc hết hạn. Thử giữ tiếp ngay trên trang tra đơn, QR cũ vẫn vô hiệu. Kiểm tra đơn 240.000đ trả trước 50.000đ và 80.000đ, sau phí 20.000đ cả hai đều tăng tiền trong sổ đúng 220.000đ.
+- Hồi quy mặc định **384/384** và PostgreSQL 17.9 **303/303**, mỗi bộ có 30 bài FIX-01. Nghiệm thu **1/1**, phục hồi **1/1** khớp 51 bảng. HTTPS nguyên bản **2/2** cả trước và sau sửa, chưa tái hiện `ERR_EMPTY_RESPONSE`. Không lỗi, hủy hoặc bỏ qua ở lượt cuối. [Kết quả, lệnh và ảnh 375/1366 px](UX_01_FIX_01_KIEM_THU.md) · [Hướng dẫn nhanh một trang](UX_01_BAN_HANG_NHANH.pdf)
+- Giữ nguyên migration 013. Không đổi `.env`, DB bán hoặc phiên nghiệm thu cũ. Bản sửa trong worktree riêng, chưa commit, đẩy, gộp vào `main` hoặc triển khai. Chờ kiểm chứng thực tế với máy in, ngân hàng, payOS, kênh bán và hãng giao hàng.

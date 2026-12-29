@@ -16,7 +16,7 @@ export function depositLabel(o) {
   if(stateOf(o)==='shipped')return o.due?'Còn đối soát '+money(o.due):'Đã thu đủ';
   if(d.state==='invalid')return 'Mã không còn hiệu lực';
   if(d.waived)return 'Đã miễn cọc';
-  if(d.ready)return !o.due?'Đã thanh toán đủ':'Đã nhận cọc '+money(d.received);
+  if(d.ready)return !o.due?'Đã thanh toán đủ':(d.received>d.target?'Đã nhận trước ':'Đã nhận cọc ')+money(d.received);
   if(d.missing)return (d.temporary?'Web chờ cọc ':'Chờ cọc ')+money(d.missing);
   return 'Chờ xác minh';
 }
@@ -53,7 +53,10 @@ export function paymentPanel(o,owner){
   return `<div class="ds-deposit ${review?'ds-problem':''}" data-deposit>
     <div class="ds-row ds-between"><strong>${esc(depositLabel(o))}</strong>
       ${!review?`<span>${d.ready?'Hãng thu hộ':'COD dự kiến'} <b>${money(d.cod)}</b></span>`:''}</div>
-    <small>${d.waived?'Miễn cọc · '+esc([d.waivedBy,d.waiverReason].filter(Boolean).join(' · ')):`Mức cọc ${money(d.target)} · Đã nhận ${money(d.received)} · Còn thiếu ${money(d.missing)}`}</small>
+    <small>${d.waived?'Miễn cọc · '+esc([d.waivedBy,d.waiverReason].filter(Boolean).join(' · ')):
+      d.received>d.target?`Cọc ${money(d.target)} · Trả trước thêm ${money(d.received-d.target)}`:
+      `Mức cọc ${money(d.target)} · Đã nhận ${money(d.received)} · Còn thiếu ${money(d.missing)}`}</small>
+    ${d.expiredHold&&review?`<p>Hết hạn ${date(d.holdEnd)} · Vẫn giữ ${o.items} sản phẩm</p>`:''}
     ${review?'<p>Đối chiếu chứng từ trước khi xử lý. Không yêu cầu khách chuyển thêm.</p>':
       d.ready?'':!owner?'<p>Chủ shop kiểm tra và chia sẻ thông tin chuyển khoản riêng.</p>':
       '<div data-qr role="status">Đang kiểm tra yêu cầu cọc…</div>'}

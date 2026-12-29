@@ -14,6 +14,7 @@
 - **Chốt** · Kiểm tra người nhận, điện thoại, địa chỉ, từng màu, size, số lượng và giá. Bấm **Xác nhận đơn** để lưu liên hệ, giữ hàng, chuẩn bị QR và xếp một bill nếu bật tự in. Nếu giá hoặc mức cọc đổi, so lại trước khi gửi. Không giữ một phần khi thiếu hàng. Chủ shop dùng **Sao chép tin cọc** rồi gửi đúng người. Tìm lại đơn theo mã, tên, điện thoại, SKU hoặc vận đơn.
 - **Soạn và giao** · Đủ cọc mới soạn. Sau kiểm hàng bấm **Đã soạn đủ**, điền hãng và quét mã ngay tại đơn, đối chiếu số phải thu. Dùng **Ghi bàn giao** lúc giao thật, **Ghi giao thành công** khi có bằng chứng khách nhận. Với giao một phần hoặc trả hàng, thao tác từng dòng. Giữ riêng lúc nhận kiện, kiểm tốt hoặc lỗi, duyệt số tiền và hoàn từ chứng từ gốc. Chỉ đối soát COD khi đã thực nhận từ hãng.
 - **Bill** · Vào **Cài đặt → Máy in bill**. Tiền cọc đến khi lệnh còn chờ có thể cập nhật đúng lệnh đó. Khi đã gửi, chưa rõ kết quả hoặc có thay đổi khác, kiểm tra thủ công. Bill trước cọc có nhãn **Chờ cọc**. Số tiền trên vận đơn đã kiểm tra tại thời điểm giao mới là số cần thu.
+- **Tiền đổi sau khi gửi bill** · Người soạn xem cảnh báo tại đơn, so với biên nhận và sửa thu hộ ở hãng. Chủ shop lưu lại vận đơn đúng số, kể cả 0đ, trước khi bàn giao. Ghi thêm tiền hoặc tiếp tục đơn cọc dở không tạo bill thứ hai.
 
 ## Máy in và sự cố
 

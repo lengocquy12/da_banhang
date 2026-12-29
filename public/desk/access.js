@@ -93,6 +93,7 @@ export async function accounts(root,api){
       'owner.reset':'Phục hồi chủ shop','account.access':'Cập nhật quyền','account.password':'Đổi mật khẩu','account.reset':'Đặt lại mật khẩu',
       'account.add':'Thêm người dùng','orders.write':'Cập nhật đơn','orders.staff':'Nhân viên xử lý đơn','web.zalo':'Đơn Zalo','web.save':'Cập nhật cửa hàng',
       'pay.settle':'Nhận COD','pay.manual':'Chuyển khoản','pay.shipment':'Vận đơn','pay.qr':'Cấp QR','pay.reconcile':'Tra cứu thanh toán',
+      'pay.additional':'Chuyển thêm','pay.reviewReceipt':'Xác minh khoản chuyển','pay.continueOrder':'Tiếp tục đơn','pay.resolve':'Kiểm tra giao dịch',
       'finance.open':'Kiểm kê vốn','finance.count':'Chốt ngày','finance.entry':'Ghi sổ','manager.confirm':'Xác nhận đơn','live.save':'Chốt nháp'};
     log.insertAdjacentHTML('beforeend',history.map(h=>`<div class="ac-row"><div>${esc(labels[h.action]??h.action)} · ${esc(h.actor)}<small>${date(h.at)} · ${esc(h.object)}</small></div>
       <span>${h.outcome==='ok'?'Đã ghi':'Từ chối'}</span></div>`).join(''));

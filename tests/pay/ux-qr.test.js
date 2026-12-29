@@ -119,6 +119,17 @@ async function shop(mode='practice',acceptance=false) {
   return {ctx,run,order,sql,queue,checkNow,save,active:()=>active};
 }
 
+test('UX-01 FIX-01 • đơn từ bình luận dùng VietQR nhận 80.000đ một lần, không tạo QR thu COD',async()=>{
+  const {order,queue}=await shop('local'),o=await order();
+  await queue();
+  await o.manual('VIET-80',80000,'SHOP THU');
+  const after=await o.detail(),guest=await o.guest();
+  assert.deepEqual([after.net,after.due,after.payments.length],[80000,160000,1]);
+  assert.deepEqual([guest.state,guest.image,guest.deposit.cod],['paid',null,160000]);
+  assert.equal((await queue()).issued,0);
+  assert.equal((await o.requests()).length,1);
+});
+
 test('UX-01 • một yêu cầu từ giữ hàng, đọc không cấp mã, hai worker và hai thiết bị chỉ thu 50.000đ',async()=>{
   const {ctx,order,run,queue}=await shop(),o=await order();
   assert.deepEqual([o.row.state,o.row.purpose,Number(o.row.amount),o.row.snapshot.received],['creating','deposit',50000,0]);
@@ -502,4 +513,71 @@ test('UX-01 • liên kết khách ngừng nhắc COD khi giao xong kể cả kh
   assert.deepEqual([delivered.shipped,delivered.delivered,delivered.deposit.cod,delivered.image],[true,true,0,null]);
   assert.equal((await run('snapshot')).orders[0].cod,190000);
   assert.equal((await o.detail()).payments.length,1);
+});
+
+test('UX-01 FIX-01 • tra lại payOS lệch 1đ giữ số thực tế đến khi chủ shop xác minh',async t=>{
+  const {order,state,queue,run}=await gateway(t),o=await order();
+  await queue();
+  state.status='PAID';
+  state.ref='LECH-GET';
+  state.mutate=data=>{data.transactions[0].amount++;data.amountPaid++;};
+  const check=()=>run('reconcile',{requestId:o.requestId});
+  const r=await check();
+  assert.equal(r.state,'review');
+  assert.equal((await o.detail()).net,0);
+  const [v]=(await run('snapshot')).reviews;
+  assert.deepEqual([v.reference,Number(v.amount)],['LECH-GET',50001]);
+  const data={orderId:o.orderId,version:(await o.detail()).version,reference:'lech-get',account:'Quỹ thử',
+    occurredAt:now(),verified:true,eventId:v.id,reason:'Đã so với báo có ngân hàng',amount:50001};
+  await run('reviewReceipt',data);
+  await check();
+  const d=await o.detail();
+  assert.deepEqual([d.net,d.due,d.payments.length,d.deposit.review],[50001,189999,1,false]);
+  assert.equal((await o.guest()).image,null);
+});
+
+test('UX-01 FIX-01 • mất kết nối khi còn mã payOS, không gia hạn hay ghi nốt trước khi tra',async t=>{
+  const {order,queue,state,run,sql}=await gateway(t),o=await order();
+  await queue();
+  await o.manual('NH1',20000,'Quỹ thử');
+  await sql("UPDATE stock_orders SET expires_at=clock_timestamp()-interval '1 second' WHERE channel=$1");
+  const d=await o.detail(),base={orderId:d.id,version:d.version,stockVersion:d.stock.version,verified:true,reason:'Đã đếm hàng'};
+  assert.equal(d.deposit.review,true);
+  await assert.rejects(run('continueOrder',{...base,renew:true}),{code:'REVIEW'});
+  await assert.rejects(run('continueOrder',{...base,reference:'NH2',amount:30000,account:'Quỹ thử',
+    occurredAt:now(),acceptLate:true}),{code:'REVIEW'});
+  state.offline=true;
+  const check=()=>run('reconcile',{requestId:o.requestId});
+  await check();
+  const [v]=(await run('snapshot')).reviews;
+  await assert.rejects(run('resolve',{eventId:v.id,reason:base.reason}));
+  assert.equal((await o.detail()).net,20000);
+  state.offline=false;
+  await check();
+  await run('continueOrder',{...base,renew:true});
+  assert.equal((await queue()).issued,1);
+  assert.deepEqual((await o.requests()).map(r=>Number(r.amount)),[30000,50000]);
+  assert.equal((await o.guest()).image,null);
+});
+
+test('UX-01 FIX-01 • VietQR tại shop ghi theo giao dịch, không phát ảnh khác cho cùng lượt giữ',async()=>{
+  const {order,queue,run}=await shop('local');
+  for(const values of [[50000],[240000],[50000,190000],[20000,30000]]){
+    const o=await order();
+    await queue();
+    for(const n of values){
+      const detail=await o.detail();
+      if(detail.deposit.review){
+        const issue=(await run('snapshot')).reviews.find(r=>r.orderId===o.orderId&&r.state==='review');
+        assert.equal(issue.detail.issuance,true);
+        await run('resolve',{eventId:issue.id,reason:'Đã so ảnh cũ với sao kê, không nhắc chuyển lại'});
+      }
+      await run(detail.deposit.missing?'manual':'additional',{orderId:o.orderId,version:detail.version,
+        reference:uuid(),verified:true,amount:n,account:'SHOP THU',occurredAt:now()});
+    }
+    const d=await o.detail(),sum=values.reduce((a,b)=>a+b);
+    assert.deepEqual([d.net,d.due,d.payments.length,d.deposit.review],[sum,240000-sum,values.length,false]);
+    assert.equal((await o.guest()).image,null);
+    assert.equal((await o.requests()).length,1);
+  }
 });

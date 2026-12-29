@@ -43,13 +43,62 @@ const form=(name,fields,label,primary=false)=>`<form autocomplete="off" class="d
   ${fields}<button class="ds-btn${primary?' ds-primary':''}">${label}</button></form>`;
 const more=(title,content,open=false)=>`<details class="ds-more" ${open?'open':''}><summary>${title}</summary>${content}</details>`;
 
+function transferForm(o,op,label,signal,index){
+  const d=o.deposit;
+  const resume=op==='continueOrder',review=op==='reviewReceipt';
+  const n=signal?.amount??(d.missing||'');
+  const cash=sum('Số tiền thực nhận (đ)',n,Number.MAX_SAFE_INTEGER);
+  const late=resume?`<label hidden class="ds-check ds-full" data-late><input name="acceptLate" type="checkbox">
+    Tiền về sau hạn. Tôi đồng ý tiếp tục đơn với khoản chuyển muộn này.</label>`:'';
+  const key=index==null?op:op+'-'+index;
+  return form(key,cash+field('Tài khoản nhận','account',d.account,'readonly')+
+    field('Mã giao dịch','reference',signal?.reference,'maxlength="100" autocomplete="off"')+
+    moment('Lúc thực nhận')+'<output class="ds-full" data-transfer-preview></output>'+
+    (resume||review?reason('Lý do xác nhận'):'')+late+
+    check(resume?'Đã kiểm hàng giữ và đối chiếu báo có':'Đã đối chiếu báo có, tài khoản và số thực nhận'),label);
+}
+
+function reconcilePanel(o){
+  const d=o.deposit,signals=o.signals??[];
+  const canMatch=v=>!v.excess&&!v.issuance&&v.amount>0&&v.reference!=='Chưa rõ'&&(v.requestId||v.missing);
+  const blocked=signals.some(s=>s.source==='payos'&&s.issuance);
+  const cards=signals.map((v,i)=>{
+    const issue=v.issuance&&v.source==='payos';
+    const excess=v.excess?'<p class="ds-warn">Vượt nợ '+money(Number(v.excess))+'. Chưa ghi tiền hay tự hoàn.</p>':'';
+    const warning=`<p><b>${esc(v.reference)} · ${v.amount?money(v.amount):'Cần xác minh số tiền'}</b><br>${esc(v.reason)}</p>`;
+    const unrelated=v.issuance?'Đã kiểm tra mã cũ':'Khoản này không thuộc đơn';
+    const match=signals.length>1&&held(o)&&!o.refund&&!blocked&&canMatch(v)?
+      more('Xác minh khoản chuyển này',transferForm(o,d.expiredHold?'continueOrder':'reviewReceipt','Xác nhận khoản thuộc đơn',v,i)):'';
+    return warning+excess+match+(v.note?'<small>'+esc(v.note)+'</small>':'')+
+      (issue?'<p>Tra lại yêu cầu tại cổng trước khi tiếp tục.</p>':
+        more(unrelated,form('resolve-'+i,reason('Lý do và chứng từ')+check(v.issuance?
+          'Đã kiểm tra mã cũ và sao kê':'Đã xác minh khoản này không thuộc đơn'),unrelated)));
+  });
+  const [v]=signals;
+  if(d.mode==='payos'&&d.requestId)cards.push(form('lookup','','Tra lại mã cũ trên payOS'));
+  if(held(o)&&!o.refund&&(signals.length===1&&canMatch(v)||!signals.length&&d.expiredHold&&d.received)){
+    if(d.expiredHold){
+      const renew=d.mode==='local'?'<small>Ảnh VietQR đã lưu vẫn có thể chuyển tiền. Kiểm tra sao kê trước khi ghi nhận. Không cấp thêm ảnh.</small>':
+        !signals.length?more('Chưa nhận nốt · Giữ hàng thêm',form('renew',
+        reason('Lý do giữ tiếp')+check('Đã kiểm hàng, sao kê và xác minh mã trước đã dừng'),
+        'Giữ tiếp và tạo mã '+money(d.missing))):'';
+      cards.push(more('Tiếp tục đơn','<p>Đã nhận nốt thì ghi theo giờ tiền về. Không dùng giờ nhập sổ.</p>'+
+        transferForm(o,'continueOrder','Xác nhận và tiếp tục đơn',v)+renew));
+    }else{
+      cards.push(more('Xác minh khoản chuyển thuộc đơn',
+        '<p>Đối chiếu sao kê. Nếu đã có biên nhận khớp, hệ thống chỉ liên kết chứng từ.</p>'+
+        transferForm(o,'reviewReceipt','Xác nhận khoản thuộc đơn',v)));
+    }
+  }
+  return cards.join('');
+}
+
 export function receiving(o){
   const d=o.deposit;
-  if(!held(o)||!d?.missing||d.waived||o.refund>0)return '';
-  const manual=form('manual',sum('Số tiền thực nhận (đ)',d.missing,d.missing)+
-    field('Tài khoản nhận','account',d.account,'readonly')+ref()+moment('Lúc thực nhận')+
-    '<output class="ds-full"></output>'+check('Đã đối chiếu báo có, tài khoản và số thực nhận'),'Ghi nhận chuyển khoản');
-  return more('Đã nhận chuyển khoản · Ghi tay',manual+
+  if(!d)return '';
+  if(d.review)return reconcilePanel(o);
+  if(!held(o)||!d.missing||d.waived||o.refund>0||d.expiredHold)return '';
+  return more('Đã nhận chuyển khoản · Ghi tay',transferForm(o,'manual','Ghi nhận chuyển khoản')+
     '<small>Kiểm tra sao kê trên tài khoản của shop. Ảnh chụp từ khách chưa đủ để ghi tiền.</small>');
 }
 
@@ -126,7 +175,9 @@ function returns(o) {
 export function other(o,api){
   const d=o.deposit;
   const actions=[];
-  if(d?.missing&&held(o)&&!needsReview(o))actions.push(more('Miễn cọc',
+  if(d?.ready&&held(o)&&!needsReview(o)&&o.due>0)actions.push(more('Ghi khoản khách chuyển thêm',
+    transferForm(o,'additional','Ghi khoản chuyển thêm')));
+  if(d?.missing&&held(o)&&!d.expiredHold&&!needsReview(o))actions.push(more('Miễn cọc',
     `<p>Không ghi tiền. Hãng sẽ thu ${money(o.due)}. Kiểm tra mã cũ trước khi miễn.</p>`+
     form('waive',reason('Lý do miễn cọc'),'Xác nhận miễn cọc')));
   if((!d&&o.status==='confirmed')||needsReview(o))actions.push(`<button class="ds-btn" data-pay>${d?'Cần đối chiếu':'Vận đơn, QR và COD'}</button>`);
@@ -142,7 +193,14 @@ export function logistics(o,api){
   const events=[
     ...o.payments.map(p=>[p.direction==='in'?'Đã nhận':'Đã hoàn',p]),
     ...o.allocations.map(p=>['Đợt COD',p]),...o.refunds.map(p=>['Hoàn COD',p])];
+  const decisions=(o.decisions??[]).map(v=>{
+    const title=v.outcome==='unrelated'?'Không thuộc đơn':v.state==='renewed'?'Giữ hàng thêm':
+      v.timing==='late'?'Đã nhận sau hạn':v.timing==='onTime'?'Tiền về trong hạn':
+      v.state==='review'?'Đang đối chiếu':v.op==='resolve'?'Đã kiểm tra':'Đã xác minh khoản chuyển';
+    return `<p><b>${title}</b> · ${esc(v.actor)} · ${date(v.at)}<br>${esc(v.reason)}</p>`;
+  });
   return shipment(o,api)+returns(o)+`<section class="ds-card">
+    ${decisions.length?more('Nhật ký đối chiếu',decisions.join('')):''}
     ${more('Chứng từ thanh toán',events.map(([label,p])=>`<div class="ds-line"><span>${label} · ${esc(p.reference)}
       <small>${date(p.occurredAt||p.occurred_at)}${p.fee?' · Phí '+money(p.fee):''} ${esc(p.reason)}</small></span>
       <b>${money(p.amount)}</b></div>`).join('')||'<p>Chưa có giao dịch.</p>')}
@@ -156,15 +214,36 @@ export function logistics(o,api){
 export function bindHandling(root,api,o,save){
   for(const f of root.querySelectorAll('[data-command]')){
     const op=f.dataset.command;
+    const [transfer,index='0']=op.split('-');
+    const signal=o.signals?.[Number(index)];
     const controls=f.elements;
-    if(op==='manual'){
+    if(f.querySelector('[data-transfer-preview]')){
       const preview=()=>{
         const amount=controls.amount.valueAsNumber;
-        f.querySelector('output').textContent=controls.amount.checkValidity()?
-          `Cọc còn thiếu ${money(Math.max(0,o.deposit.missing-amount))} · Còn thu ${money(o.due-amount)}`:'Kiểm tra số tiền thực nhận.';
+        const output=f.querySelector('output'),d=o.deposit;
+        const already=o.payments.some(p=>p.direction==='in'&&p.amount===amount&&
+          p.reference.normalize('NFKC').replaceAll(/\s/g,'').toUpperCase()===controls.reference.value.normalize('NFKC').replaceAll(/\s/g,'').toUpperCase());
+        const delta=already?0:amount;
+        const cod=Math.max(0,o.due-Math.max(delta,d.missing));
+        const over=delta>o.due;
+        output.textContent=!controls.amount.validity.valid?'Nhập số tiền thực nhận.':
+          `Đã nhận ${money(d.received)} · Lần này ${money(amount)} · `+
+          (over?'Vượt nợ '+money(delta-o.due)+'. Chỉ đưa vào đối chiếu.':
+            (already?'Trùng biên nhận, cần kiểm tra · ':'')+(delta<d.missing?'COD dự kiến ':'COD mới ')+money(cod));
+        if(op==='manual'||op==='additional')f.querySelector('button').textContent=over?'Đưa vào đối chiếu':
+          op==='manual'?'Ghi nhận chuyển khoản':'Ghi khoản chuyển thêm';
+        const late=f.querySelector('[data-late]');
+        if(late){
+          const reported=signal?.occurredAt;
+          const after=Date.parse(controls.at.value+'+07:00')>Date.parse(d.holdEnd) ||
+            Boolean(reported&&/(?:Z|\+07:00)$/.test(reported)&&Date.parse(reported)>Date.parse(d.holdEnd));
+          late.hidden=!after;
+          controls.acceptLate.required=after;
+          if(!after)controls.acceptLate.checked=false;
+        }
       };
       preview();
-      controls.amount.oninput=preview;
+      controls.amount.oninput=controls.at.oninput=controls.reference.oninput=preview;
     }
     if(op==='refund')controls.origin.onchange=()=>{
       const max=Math.min(o.refund,controls.origin.selectedOptions[0].dataset.limit);
@@ -178,7 +257,19 @@ export function bindHandling(root,api,o,save){
       const run=(fn,note)=>save(f,fn,note);
       const post=(group,op,data)=>send(api,group,op,data);
       const change=(op,data)=>command(api,o,op,data);
-      if(op==='manual')return run(()=>post('pay',op,{...proof,orderId:o.id,version:o.version}),'Đã ghi biên nhận và cập nhật sổ quỹ.');
+      const order={orderId:o.id,version:o.version,stockVersion:o.stock?.version};
+      if(op==='manual'||op==='additional')return run(()=>post('pay',op,{...order,...proof}),'Đã ghi biên nhận và cập nhật sổ quỹ.');
+      if(op==='lookup')return run(()=>post('pay','reconcile',{requestId:o.deposit.requestId}),'Đã tra lại yêu cầu. Kiểm tra trạng thái đơn.');
+      if(transfer==='reviewReceipt'||transfer==='continueOrder')return run(()=>post('pay',transfer,
+        {...order,...proof,reason,eventId:signal?.id,acceptLate:!!controls.acceptLate?.checked}),
+        'Đã xác minh biên nhận. Kiểm tra số còn thu trên đơn.');
+      if(op==='renew')return run(()=>post('pay','continueOrder',{...order,renew:true,reason,verified:true}),
+        'Đã giữ tiếp. Chỉ chuyển phần cọc còn thiếu theo mã mới.');
+      if(op.startsWith('resolve-')){
+        const entry=o.signals[Number(op.slice(8))];
+        return run(()=>post('pay','resolve',{...order,eventId:entry.id,reason,verified:true,
+          decision:entry.issuance?undefined:'unrelated'}),'Đã lưu kết quả đối chiếu. Không ghi thêm tiền.');
+      }
       if(op==='shipment')return run(async()=>{
         await post('pay',op,{carrier,tracking,amount:o.due,orderId:o.id,version:o.shipment?.version??0,orderVersion:o.version});
         sessionStorage.setItem(carrierKey(api),carrier);

@@ -44,8 +44,8 @@ function paymentBox(container,payment,refresh) {
   if (d?.waived && d.ready) return add('b','Shop đã miễn cọc · Trả '+money(d.cod)+' khi nhận hàng');
   if (state==='creating') return add('b','Đang chuẩn bị mã. Vui lòng không gửi lại đơn.');
   if (state==='paid') return add('b',!d?'Shop đã nhận tiền. Cảm ơn bạn!':d.cod?
-    'Đã nhận cọc '+money(d.received)+' · Trả '+money(d.cod)+' khi nhận hàng':'Đã thanh toán đủ · '+money(d.received));
-  if (state==='review') return add('b','Shop đang đối chiếu khoản thanh toán. Không chuyển thêm tiền.');
+    (d.received>d.target?'Đã nhận trước ':'Đã nhận cọc ')+money(d.received)+' · Trả '+money(d.cod)+' khi nhận hàng':'Đã thanh toán đủ · '+money(d.received));
+  if (state==='review') return add('b','Shop đang kiểm tra khoản chuyển. Vui lòng không chuyển thêm.');
   if (state!=='pending' || !(Date.parse(expiresAt)>Date.now())) {
     return add('b','Yêu cầu thanh toán hết hiệu lực. Nếu đã chuyển tiền, đừng chuyển lại. Bấm “Xem trạng thái” hoặc liên hệ shop.');
   }
@@ -150,13 +150,18 @@ export function bindGuest(shop,openSheet,memory) {
         if (!paymentOnly) result.className='success-line';
         const current=JSON.stringify(response);
         const remaining=Date.parse(payment?.expiresAt)-Date.now();
-        if(previous!==current || remaining<=0)paymentBox(box,payment,refresh);
+        const state=payment?.state,d=payment?.deposit;
+        if(previous!==current || state==='pending' && remaining<=0)paymentBox(box,payment,refresh);
+        // Hết hạn QR không kết thúc đối chiếu. Theo dõi tiếp khi chủ shop giữ thêm
+        // hoặc ghi khoản trả trước mới. Liên kết QR chỉ tra đúng mã gốc.
+        const follow=d && (state==='review' || state==='paid' && d.cod>0 || state==='pending' ||
+          !paymentOnly && state==='invalid' && d.received>0 && d.missing>0);
+        const waiting=state==='creating' || remaining>0 && ['pending','review','invalid'].includes(state);
+        if(previous && previous!==current && follow)until=Date.now()+16*60000;
         previous=current;
-        // Nhập tay có thể khóa QR trước khi webhook đến. Tiếp tục đọc trạng thái
-        // đến hạn gốc, kể cả khi mã đã ẩn. Chỉ thao tác của khách mới mở payOS.
-        if ((remaining>0||payment?.state==='creating') && ['creating','pending','review','invalid'].includes(payment?.state)
-          && !payment?.deposit?.waived && !payment?.shipped && Date.now()<until) {
-          const delay=Math.min(payment.deposit?(attempts++<10?1500:5000):15000,Math.max(750,remaining||1000));
+        if ((waiting||follow) && !d?.waived && !payment?.shipped && Date.now()<until) {
+          const delay=follow && (state!=='pending'||remaining<=0)?5000:
+            Math.min(d?(attempts++<10?1500:5000):15000,Math.max(750,remaining||1000));
           timer=setTimeout(()=>refresh(null,true),delay);
         }
       } catch (error) {

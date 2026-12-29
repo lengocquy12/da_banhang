@@ -107,10 +107,10 @@ export function daily({model,show,api,read,guard,message,track,cache,discardDraf
       text('Tình trạng hiện tại, kể cả nghiệp vụ sau ngày đang xem'),
       pair('COD chưa nhận',amount(data.codNow)),pair('Hàng đang giao',amount(data.transitNow)),
       detail('Đơn chưa xong · '+data.orders.length,...data.orders.map(o=>button(orderCode(o.id)+' · '+
-        (o.temporary?'Web chờ cọc':channels[o.source]+(o.status==='draft'?' · Nháp':'')),
+        (o.temporary?data.payments.some(v=>v.orderId===o.id)?'Cần đối chiếu':'Web chờ cọc':channels[o.source]+(o.status==='draft'?' · Nháp':'')),
         ()=>api.go('order',{id:o.id}),'fn-sub'))),
       detail('Cần đối chiếu · '+(data.payments.length+data.review.length),...data.payments.map(p=>button(p.reason,
-        ()=>api.go('pay',{tab:'review',orderId:p.orderId}),'fn-sub')),...data.review.map(r=>button(r.message,
+        ()=>p.view==='order'?api.go('order',{id:p.orderId}):api.go('pay',{tab:'review',orderId:p.orderId}),'fn-sub')),...data.review.map(r=>button(r.message,
         ()=>show('debts',{key:r.key}),'fn-sub'))),...data.missing.map(text));
     const historyPanel=card(title('Nhật ký kiểm đếm'),
       history.length?null:text('Chưa có lần kiểm đếm nào.'),

@@ -32,7 +32,7 @@ function details(o,m) {
 function shipping(data,row,m) {
   if(!row)return empty('Chưa có đơn xác nhận');
   if(row.deposit)return `<article class="py-card">${selector(data.orders,row)}<h2>Giao hàng</h2>
-    <p>${row.deposit.ready?'Kiểm tra vận đơn và tiền thu hộ ngay trong chi tiết đơn.':'Kiểm tra tình trạng cọc trước khi giao.'}</p>
+    <p>${row.deposit.ready&&!row.deposit.review?'Kiểm tra vận đơn và tiền thu hộ ngay trong chi tiết đơn.':'Kiểm tra tình trạng cọc trước khi giao.'}</p>
     ${button('Mở '+row.code,'order',row.orderId,'py-primary')}</article>`;
   const editable=row.held || row.stock==='shipped'&&!row.tracking;
   return `<div class="py-grid"><div class="py-card">
@@ -103,7 +103,7 @@ function qrArea(data,row,m) {
   const current=requests.find(r=>r.state==='pending');
   return `<div class="py-grid"><article class="py-card">
     ${selector(data.orders,row)}
-    ${row.deposit?`<h2>Yêu cầu cọc</h2><p>${e(row.deposit.ready?'Đã đủ điều kiện cọc':'Theo dõi và ghi nhận chuyển khoản tại đơn.')}</p>
+    ${row.deposit?`<h2>Yêu cầu cọc</h2><p>${e(row.deposit.ready&&!row.deposit.review?'Đã đủ điều kiện cọc':'Theo dõi và ghi nhận chuyển khoản tại đơn.')}</p>
       ${button('Mở '+row.code,'order',row.orderId)}`:`<h2>Chuyển khoản thủ công</h2>
     ${row.due>0 && (!row.tracking||row.stock==='held')?
       `<form data-form="manual"><div class="py-fields">${cash('Số tiền', 'amount',row.due)}${bank()}</div>
@@ -167,7 +167,9 @@ function reviews(data,m) {
       <p>${e(v.reason)}</p>
       ${v.orderId?button('Mở '+paycode(v.orderId),'order',v.orderId):''}
       ${v.detail.items?.map(i=>`<div>${button(paycode(i.orderId),'order',i.orderId)} · ${m(i.amount)} · Phí ${m(i.fee)}</div>`).join('')||''}
-      ${v.state==='review'?`<form data-form="resolve" data-id="${e(v.id)}">${field('Kết quả đối chiếu và chứng từ liên quan','reason','','maxlength="240"')}
+      ${v.state==='review'&&v.source!=='cod'&&data.orders.some(o=>o.orderId===v.orderId&&o.deposit)?
+        '<p>Mở đơn để đối chiếu báo có. Chỉ ghi tiền khi khớp chứng từ.</p>':
+        v.state==='review'?`<form data-form="resolve" data-id="${e(v.id)}">${field('Kết quả đối chiếu và chứng từ liên quan','reason','','maxlength="240"')}
         <button>Đánh dấu đã kiểm tra</button></form>`:`<p>Đã kiểm tra · ${e(v.actor)} · ${e(v.decision)}</p>`}
     </section>`).join('')||'<p>Chưa có giao dịch cần kiểm tra.</p>'}</article>`;
 }

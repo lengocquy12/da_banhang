@@ -291,3 +291,70 @@ test('UX-01 · thêm món sau cọc, giao, nhận hàng trả, kiểm, duyệt v
   assert.equal(result.payments.length,2);
   assert.equal(result.payments[1].receiptId,result.payments[0].id);
 });
+
+for(const width of [375,1366])test('UX-01 FIX-01 · '+width+' px · khoản chuyển thêm và tiếp tục đơn ngay tại chỗ',options,async t=>{
+  const a=await setup(t,width),p=await a.login();
+  const open=async id=>{
+    await p.goto(a.url+'/#order?id='+id);
+    await p.locator('.ds-current [data-deposit]').waitFor();
+  };
+  const capture=async(form,name)=>{
+    await form.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    if(process.env.UX_SHOTS==='1'){
+      await mkdir('test-results/ux01',{recursive:true});
+      await p.screenshot({path:'test-results/ux01/'+name+'-'+width+'.png',animations:'disabled',
+        maskColor:'#d7e5ef',mask:[p.locator('.ds-current .ds-card>p:first-of-type:visible, [name=reference]:visible, [name=account]:visible, .ds-qr, .ds-master tbody, .ds-current h2, .ds-current .ds-kicker')]});
+    }
+  };
+  const fill=async(f,n,ref)=>{
+    await f.locator('[name=amount]').fill(String(n));
+    await f.locator('[name=at]').fill(stamp());
+    await f.locator('[name=reference]').fill(ref);
+    await f.locator('[name=verified]').check();
+  };
+  const {orderId:id}=await a.chat();
+  await a.run();
+  await open(id);
+  await p.getByText('Đã nhận chuyển khoản · Ghi tay',{exact:true}).click();
+  const manual=p.locator('[data-command=manual]');
+  await fill(manual,80000,'NH-1');
+  assert.match(await manual.locator('output').textContent(),/160.000đ/);
+  await click(p,'Ghi nhận chuyển khoản');
+  await p.locator('[data-stage]').waitFor();
+  await p.getByText('Khác',{exact:true}).click();
+  await p.getByText('Ghi khoản khách chuyển thêm',{exact:true}).click();
+  const extra=p.locator('[data-command=additional]');
+  await fill(extra,160000,'NH-2');
+  assert.match(await extra.locator('output').textContent(),/COD mới 0đ/);
+  await capture(extra,'fix01-chuyen-them');
+  await extra.locator('button').click();
+  await p.getByText('Đã thanh toán đủ',{exact:true}).first().waitFor();
+  assert.equal((await a.detail(id)).due,0);
+  const {orderId:web}=await a.place();
+  await a.run();
+  const o=await a.detail(web);
+  await (await import('../../lib/pay/service.js')).pay(a.ctx(),'manual',{orderId:web,version:o.version,amount:20000,
+    account:o.deposit.account,reference:'NH-3',verified:true,occurredAt:new Date().toISOString()});
+  await a.run();
+  for(const table of ['stock_orders','pay_qr'])
+    await a.sql("UPDATE "+table+" SET expires_at=clock_timestamp()-interval '5 seconds' WHERE channel=$1 AND order_id=$2",[web]);
+  await a.store.stockSweep(a.channel);
+  await open(web);
+  await p.locator('.ds-current .ds-problem').waitFor();
+  assert.equal(await p.locator('[data-copy-deposit],[data-stage],[data-qr],[data-command=manual]').count(),0);
+  await p.getByText('Tiếp tục đơn',{exact:true}).click();
+  const resume=p.locator('[data-command=continueOrder]');
+  await fill(resume,30000,'NH-4');
+  await resume.locator('[name=reason]').fill('Đã so lại hàng và sao kê');
+  await resume.locator('[name=acceptLate]').check();
+  await capture(resume,'fix01-het-han');
+  await resume.locator('button').click();
+  await p.locator('[data-stage]').waitFor();
+  assert.equal((await a.detail(web)).due,190000);
+  assert.equal((await a.jobs()).length,2);
+  const staff=await a.login('staff');
+  await staff.goto(a.url+'/#order?id='+web);
+  await staff.locator('[data-stage]').waitFor();
+  assert.equal(await staff.locator('[data-command=additional],[data-command=continueOrder],[data-command=reviewReceipt]').count(),0);
+});

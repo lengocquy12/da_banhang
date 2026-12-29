@@ -82,3 +82,63 @@ test('UX-01 • Khách 375 và 1366 px, một lần gửi, tự hiện QR, mở 
     assert.deepEqual(errors,[]);
   }finally{await browser.close();await server.close();}
 });
+
+test('UX-01 FIX-01 • khách dừng chuyển khi cọc dở quá hạn, chỉ thấy mã mới từ trang đơn', {timeout:90000},async t=>{
+  const a=await fixture(t,{acceptance:true});
+  const server=createPhaseServer({db:a.db,shop:a.channel,createConnection:testSource().createConnection});
+  const browser=await chromium.launch({headless:true,executablePath});
+  t.after(async()=>{await browser.close();await server.close();});
+  const {shopUrl}=await server.listen(0,0);
+  const {orderId:id,token}=await a.place();
+  await a.run();
+  const first=await a.detail(id);
+  await pay(a.ctx(),'manual',{orderId:id,amount:20000,reference:'TK-A',occurredAt:new Date().toISOString(),
+    account:first.deposit.account,version:first.version,verified:true});
+  await a.run();
+  const o=await a.detail(id);
+  const qr=await pay(server.ownerContext(),'qrView',{requestId:o.deposit.requestId});
+  const p=await browser.newPage({viewport:{width:375,height:812},isMobile:true,hasTouch:true});
+  const other=await browser.newPage({viewport:{width:1366,height:880}});
+  const box=page=>page.locator('.payment-box');
+  await p.goto(shopUrl+'/shop/#'+token);
+  await other.goto(qr.shareUrl);
+  for(const tab of [p,other]){
+    await box(tab).locator('img').waitFor();
+    assert.match(await box(tab).innerText(),/30.000đ/);
+  }
+  for(const table of ['stock_orders','pay_qr'])
+    await a.sql("UPDATE "+table+" SET expires_at=clock_timestamp()-interval '1 second' WHERE channel=$1 AND order_id=$2",[id]);
+  await a.store.stockSweep(a.channel);
+  for(const tab of [p,other]){
+    await tab.getByText('Shop đang kiểm tra khoản chuyển. Vui lòng không chuyển thêm.',{exact:true}).waitFor({timeout:15000});
+    assert.equal(await box(tab).locator('img,button').count(),0);
+    assert(!tab.url().includes('#'));
+    if(process.env.UX_SHOTS==='1'){
+      await mkdir('test-results/ux01',{recursive:true});
+      await tab.screenshot({path:'test-results/ux01/fix01-khach-'+tab.viewportSize().width+'.png',
+        maskColor:'#d7e5ef',mask:[tab.locator('#receipt-link,#order-token,.success-line,.payment-box img, [name=address], [name=phone]')]});
+    }
+  }
+  await pay(a.ctx(),'continueOrder',{orderId:id,version:o.version,stockVersion:o.stock.version,
+    reason:'Đã kiểm tra giữ tiếp',verified:true,renew:true});
+  await a.run();
+  // Không dùng F5 để che việc tab dừng theo dõi ở mốc hết hạn.
+  await box(p).locator('img').waitFor({timeout:15000});
+  assert.match(await box(p).innerText(),/30.000đ/);
+  await box(other).getByText(/hết hiệu lực/).waitFor({timeout:15000});
+  assert.equal(await box(other).locator('img').count(),0);
+  await p.reload();
+  await other.reload();
+  await box(p).locator('img').waitFor();
+  assert.match(await box(p).innerText(),/30.000đ/);
+  await box(other).getByText(/hết hiệu lực/).waitFor();
+  assert.equal(await box(other).locator('img').count(),0);
+  await a.send(id);
+  await box(p).getByText(/Đã nhận cọc 50.000đ · Trả 190.000đ/).waitFor({timeout:15000});
+  const paid=await a.detail(id);
+  await pay(a.ctx(),'additional',{orderId:id,version:paid.version,amount:30000,reference:'TK-C',verified:true,
+    account:paid.deposit.account,occurredAt:new Date().toISOString()});
+  await box(p).getByText(/Đã nhận trước 80.000đ · Trả 160.000đ/).waitFor({timeout:15000});
+  assert.equal(await box(p).locator('img,button').count(),0);
+  assert.equal((await a.jobs()).length,1);
+});
