@@ -1,6 +1,6 @@
 import {date,esc,icon} from './ui.js';
 
-const channels={web:'Website',tiktok_live:'TikTok LIVE',zalo:'Zalo'};
+const channels={web:'Website',tiktok_live:'TikTok LIVE',zalo:'Zalo',manual:'Nhập tay'};
 const code=id=>'DH'+String(id).padStart(6,'0');
 const clock=()=>new Intl.DateTimeFormat('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit',second:'2-digit'}).format(new Date());
 export const connection='<div class="shift-sync" aria-live="polite"><span>Đang đọc dữ liệu…</span><button class="ds-btn" type="button" id="ds-reload">'+icon('refresh')+' Làm mới</button></div>';
@@ -32,6 +32,7 @@ export function monitor(root,read,delay=5000) {
     timer=setTimeout(load,delay);
   };
   button.onclick=()=>load(true);
+  root.addEventListener('refresh',()=>load(true),{signal:abort.signal});
   window.addEventListener('offline',offline,{signal:abort.signal});
   window.addEventListener('online',()=>load(true),{signal:abort.signal});
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)load();},{signal:abort.signal});
@@ -48,12 +49,14 @@ export async function render(root,api) {
   const owner=api.role==='owner';
   root.innerHTML=`<div class="ds-stack shift">
     <div class="ds-row ds-between"><div class="ds-row">
-      <button class="ds-btn ds-primary" data-target="zalo">${icon('add')} Tạo đơn Zalo</button>
+      <button class="ds-btn ds-primary" data-target="sales">${icon('add')} Tạo đơn nhanh</button>
       ${owner?`<button class="ds-btn" data-target="live">${icon('live')} TikTok LIVE</button>`:''}
     </div>${connection}</div>
+    <div data-setup hidden></div>
     <div class="shift-grid"><p class="ds-muted">Đang tải công việc…</p></div>
     <div class="shift-main">
-      <section class="ds-card shift-work"></section>
+      <div class="ds-stack"><section class="ds-card shift-work"></section>
+        <div class="shift-more"></div></div>
       <section class="ds-card shift-health"></section>
     </div>
     ${owner?'<section class="ds-card shift-money"></section>':''}
@@ -87,11 +90,22 @@ export async function render(root,api) {
     for(const b of root.querySelectorAll('.shift-metric'))b.setAttribute('aria-pressed',String(b.dataset.filter===selected));
   }
   function draw(data) {
-    const {counts,connections:c,print,low}=data;
+    const {counts,connections:c,print,low,policy}=data;
+    const setup=find('[data-setup]');
+    setup.hidden=(!policy.required&&!policy.configured)||policy.ready;
+    if(!setup.hidden){
+      setup.className='ds-notice ds-row ds-between';
+      setup.innerHTML=`<span>${esc(policy.reason||'Cần thiết lập cọc. Vẫn có thể lưu đơn nháp.')}</span>
+        ${owner?'<button class="ds-btn" data-target="policy">Thiết lập mức cọc</button>':''}`;
+    }
     find('.shift-grid').innerHTML=[
       metric('draft','Chờ xác nhận',counts.waiting,'orders','Tất cả các kênh'),
-      metric('packing','Chờ soạn',counts.packing,'bag','Gồm đơn đang soạn'),
+      metric('deposit','Chờ cọc',counts.deposit??0,'pay','Đã giữ hàng'),
+      metric('packing','Cần soạn',counts.packing,'bag','Kiểm tra từng món'),
       metric('ready','Sẵn sàng giao',counts.ready,'check','Đã giữ hàng'),
+      metric('review','Cần đối chiếu',counts.review??0,'operations','Xử lý sự cố',true)
+    ].join('');
+    find('.shift-more').innerHTML=[
       metric('low','Hàng sắp hết',low.length,'stock','Tối đa 3 món mỗi mã',true),
       metric('print','Kiểm tra in',print.length,'printer','Xem các bill cần xử lý',true)
     ].join('');
@@ -100,7 +114,8 @@ export async function render(root,api) {
       ${line('Cửa hàng',c.web?'Đang nhận đơn':'Tạm dừng',c.web)}
       ${line('TikTok LIVE',api.acceptance||api.practice?'Mô phỏng':c.live?'Đã cấu hình':'Chưa cấu hình',c.live||api.acceptance||api.practice)}
       ${line('Tự in',!c.printer?'Đang tắt':c.simulated?'Mô phỏng':c.printReady?'Đã bật':'Đã bật · Kiểm tra máy',c.printer&&(c.simulated||c.printReady))}
-      ${owner?line('Thanh toán',api.acceptance||api.practice?'QR mô phỏng':c.pay?'Đã cấu hình QR':'COD, thủ công',true):''}
+      ${owner?line('Cọc',!policy.configured?'Chưa thiết lập':!policy.ready?'Kiểm tra cài đặt':
+        api.money(policy.amount)+(api.acceptance||api.practice?' · Mô phỏng':''),policy.ready):''}
       ${owner&&!api.practice?line('Sao lưu',c.backupAt?date(c.backupAt):'Chưa có',c.backupAt):''}`;
     work();
   }
@@ -108,6 +123,10 @@ export async function render(root,api) {
     const b=e.target.closest('button');
     if(!b)return;
     const {filter,target,pending,order}=b.dataset;
+    if(target==='stock')return api.go('stock',{filter:'low'});
+    if(target==='allStock')return api.go('stock');
+    if(target==='ledger')return api.go('finance',{tab:'ledger'});
+    if(target==='cod')return api.go('pay',{tab:'cod'});
     if(target==='debts')return api.go('finance',{tab:'debts'});
     if(target)return api.go(target,target==='orders'?{status:'draft'}:{});
     if(order)return api.go('order',{id:Number(order)});
@@ -116,7 +135,7 @@ export async function render(root,api) {
       return api.go('order',o.id?{id:o.id}:{customer:o.customer,roomId:o.roomId});
     }
     if(filter) {
-      if(['draft','packing','ready'].includes(filter))return api.go('orders',{status:filter});
+      if(['draft','deposit','packing','ready','review'].includes(filter))return api.go('orders',{status:filter});
       selected=filter;
       work();
       panel.scrollIntoView({block:'nearest'});
@@ -135,15 +154,16 @@ export async function render(root,api) {
       try {
         const {opened,totals}=await api.call('finance','snapshot');
         box.innerHTML=`<div class="ds-row ds-between"><h2>Vốn của shop</h2>
-          <div class="ds-row">${opened?'<button class="ds-btn" data-target="debts">Xem công nợ</button>':''}
+          <div class="ds-row"><button class="ds-btn" data-target="report">Báo cáo</button>
+          <button class="ds-btn" data-target="cod">Đối soát COD</button>${opened?'<button class="ds-btn" data-target="debts">Xem công nợ</button>':''}
           <button class="ds-btn" data-target="finance">${opened?'Xem sổ quỹ':'Kiểm kê đầu kỳ'}</button></div></div>
           ${opened?`<div class="ds-totals">
-            <span>Tiền mặt và ngân hàng<b>${api.money(totals.money)}</b></span>
-            <span>Vốn trong hàng<b>${api.money(totals.inventory)}</b></span>
-            <span>COD chưa về<b>${api.money(totals.cod)}</b></span>
-            <span>Khách còn nợ<b>${api.money(totals.customerDebt)}</b></span>
-            <span>Nợ nhà cung cấp<b>${api.money(totals.supplierDebt)}</b></span>
-            <span>Tài sản ròng<b>${api.money(totals.netAssets)}</b></span>
+            <button data-target="ledger">Tiền mặt và ngân hàng<b>${api.money(totals.money)}</b></button>
+            <button data-target="allStock">Vốn trong hàng<b>${api.money(totals.inventory)}</b></button>
+            <button data-target="cod">COD chưa về<b>${api.money(totals.cod)}</b></button>
+            <button data-target="debts">Khách còn nợ<b>${api.money(totals.customerDebt)}</b></button>
+            <button data-target="debts">Nợ nhà cung cấp<b>${api.money(totals.supplierDebt)}</b></button>
+            <button data-target="finance">Tài sản ròng<b>${api.money(totals.netAssets)}</b></button>
           </div><small>Đọc lúc ${clock()} · COD chờ về chưa được cộng vào tiền có thể dùng.</small>`:
             '<p class="ds-muted">Chốt kiểm kê để theo dõi dòng tiền và công nợ.</p>'}`;
         lastMoney=Date.now();

@@ -43,6 +43,9 @@
 .py-batch {display:grid;grid-template-columns:minmax(0,1.5fr) repeat(2,minmax(0,1fr));gap:16px;
   align-items:center;border-top:1px solid var(--py-line);padding:12px 3px}
 .py-batch p {margin-left:28px}
+.py-carrier {padding:6px 10px;background:#f0f6f4;position:sticky;top:0;z-index:1}
+.py-pay [data-kept] {color:var(--py-muted)}
+.py-pay [data-kept]:empty {display:none}
 .py-pay .py-bank {padding:15px;border-radius:12px;background:#f5f9f9}
 .py-qr {border:1px solid var(--py-line);border-radius:12px;padding:16px}
 .py-qr img {display:block;max-width:100%;height:auto;justify-self:center}

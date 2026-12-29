@@ -127,3 +127,19 @@
   #management .manage-row select { font-size:13px; }
   #management .manage-grid:has(#account) { grid-template-columns:minmax(0,1fr); }
 }
+/* Cùng trạng thái cọc khi mở đơn ngay trên bình luận hoặc trong quản lý. */
+#management .ds-deposit { padding:14px;border-radius:12px;background:#e6f8f2;color:#14554c;overflow-wrap:anywhere }
+#management .ds-deposit.ds-problem { color:#84310b;background:#fff1e9 }
+#management .ds-deposit .ds-row { display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap }
+#management .ds-deposit small { display:block;margin-top:6px }
+#management .ds-qr { display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:12px }
+#management .ds-qr img { border-radius:9px;max-width:100%;height:auto }
+#management .ds-qr>div { flex:1 1 180px;min-width:0 }
+#management .ds-qr .ds-row { margin-top:8px;justify-content:start }
+#management .ds-qr textarea { width:100% }
+.live-contact { display:grid;gap:10px;padding:12px 0;font-size:14px }
+.live-contact label { display:grid;gap:5px;color:#345757 }
+.live-contact input { min-height:42px;padding:9px 10px;color:#173035;background:white;border:1px solid #ccdcdc;border-radius:9px;width:100%;min-width:0;font-size:16px }
+.live-contact input:focus-visible { outline:3px solid #249b8eb0;outline-offset:2px }
+.live-contact p { font-weight:650;color:#115b51 }
+.live-contact small { color:#536b75;line-height:1.5 }

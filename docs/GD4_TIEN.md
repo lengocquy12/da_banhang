@@ -1,6 +1,8 @@
-# Góc Shop · Kiểm kê, nhận tiền và chốt ngày
+# Tiem Sua Kid · Kiểm kê, nhận tiền và chốt ngày
 
-Áp dụng từ migration [012](../migrations/012_pay_fin.sql). Chỉ tài khoản chủ shop được ghi tiền và mở sổ. Kiểm tra nhãn môi trường. Mọi mã QR trên bản thực hành và nghiệm thu đều là mô phỏng. Không chuyển khoản theo mã thử.
+UX-01 dùng [migration 013](../migrations/013_deposits.sql), giữ lịch sử 012 và yêu cầu thu cũ. Chỉ chủ shop được ghi tiền, thay đổi mức cọc, miễn cọc có lý do và mở sổ. Bản nghiệm thu chỉ dùng QR mô phỏng. Không chuyển tiền thật.
+
+**Cài đặt → Cọc và thanh toán** · Chọn số đồng nguyên dương, kiểm tra ví dụ, xác minh tài khoản của shop và kênh nhận. Bật tự tạo yêu cầu trước khi chốt. Mỗi đơn giữ mức cọc tại thời điểm giữ hàng. Tạm dừng cấp mới khi cần, tiếp tục xử lý giao dịch đã phát hành. Đọc [điều kiện của từng kênh](../lib/pay/README.md).
 
 ## Trước đơn đầu tiên
 
@@ -12,10 +14,10 @@
 
 ## Nhận tiền
 
-- **Chuyển khoản thủ công.** Khi ngân hàng đã báo có, ghi đúng đơn, quỹ, giờ và mã giao dịch. Không ghi thêm trong sổ thu chi. Nếu mã thanh toán đã được cấp, kiểm tra trạng thái trước khi ghi tay.
-- **Đã nhập tay sau khi cấp QR.** Khi webhook hoặc kết quả tra lại khớp duy nhất một biên nhận đúng đơn, quỹ, mã giao dịch, số tiền và thời hạn, hệ thống dùng lại biên nhận đó nếu đơn vẫn giữ hàng, đã đủ tiền và chỉ thay đổi do lần thu này. Mở **Xem yêu cầu** hoặc **Làm mới** để kiểm tra **Đã nhận**. Chỉ cảnh báo thiếu webhook tương ứng được đóng. Nếu còn cảnh báo, đối chiếu chứng từ gốc trước khi xử lý. Không ghi thêm, yêu cầu khách chuyển lại hoặc xác nhận chỉ vì số còn thu bằng 0đ hay khách đã quay về từ trang thanh toán.
-- **Trên máy khách.** Trang tra đơn và liên kết QR riêng kiểm tra lại mỗi 15 giây khi đang mở và còn trong thời hạn gốc. Khách có thể bấm **Xem trạng thái**. Khi hiện **Shop đã nhận tiền**, mã và nút thanh toán đã được ẩn. [Xem tình huống thử và ảnh minh họa](KIEM_THU_GD4_FIX_01_QR.md). Khi thử, dùng quỹ **Ngân hàng mô phỏng** và cùng mã giao dịch ở hai bước.
-- **QR.** Chọn đơn xác nhận đang giữ hàng, mở **Thanh toán → Chuyển khoản & QR → Tạo QR**. Số cần thu tính sau cọc. Bấm **Sao chép liên kết** và gửi riêng cho khách. Khách đặt qua web cũng có thể mở từ tra cứu đơn. Không đưa mã, đường dẫn, sao kê hay ảnh QR lên trang công khai.
+- **Tự động** · Web, LIVE, Zalo và đơn nhập tay dùng chung công thức. QR chỉ thu phần cọc thiếu. Đơn 240.000đ đã cọc 50.000đ còn 190.000đ giao hãng thu. Thêm món 60.000đ trước giao thì thu hộ 250.000đ. Sửa cả vận đơn hãng nếu đã phát hành. Không ghi tiền lại ở sổ khi đã có chứng từ.
+- **Chuyển khoản thủ công** · Mở đúng đơn và phần **Đã nhận chuyển khoản · Ghi tay**. Kiểm tra sao kê, tài khoản, số thực nhận, mã, giờ và xác nhận một lần. Ảnh QR đã lưu có thể còn dùng được. Nếu sai, thiếu hoặc nhiều giao dịch, mở **Cần đối chiếu** trước khi tiếp tục. Đánh dấu đã kiểm tra không sinh biên nhận.
+- **Ghi tay trước webhook** · Hệ thống chỉ nối khi cùng đơn, tài khoản, mã, số tiền, thời gian, lượt giữ và thay đổi duy nhất là biên nhận hợp lệ. Đủ cọc nhưng còn COD vẫn được công nhận. Chỉ đóng cảnh báo thiếu webhook tương ứng. Không dùng trang quay về làm căn cứ nhận tiền.
+- **Khách** · Trang tự theo dõi mã và dừng khi đã nhận đủ cọc. Mở lại bằng liên kết tra đơn. Chỉ chủ shop có thể chia sẻ tin cọc riêng. Mã số dư GD4 cũ được đối chiếu theo quy tắc gốc.
 - **Mất phản hồi.** Mở lại yêu cầu cũ và chọn **Tra lại từ payOS**. Chỉ một giao dịch khớp toàn bộ mới có thể tạo biên nhận. Nếu tạo mã gặp sự cố, hệ thống tra theo mã đã lưu và chỉ hủy liên kết chưa thu đã đối chiếu. Chưa xác minh được thì không tạo mã mới. Đơn, cọc hoặc lượt giữ thay đổi sẽ khóa mã trong ứng dụng. Người đã giữ ảnh cũ vẫn có thể chuyển tiền. Đối chiếu kỹ tiền muộn.
 - **Cần đối chiếu.** So mã đơn, mã giao dịch, tài khoản nhận, số tiền, thời điểm và chứng từ gốc. Nếu đã ghi, lưu kết quả kiểm tra kèm tham chiếu. Nếu chưa có, ghi một lần tại nguồn tương ứng. Đánh dấu đã kiểm tra không tự tăng tiền. Khi mất mạng hoặc máy tắt, sau khi khởi động lại cần tra từng yêu cầu chưa xong trước khi cấp mã mới.
 - **COD.** Lưu hãng và vận đơn trước khi giao. Đối soát theo gốc trước phí, phí từng đơn và tiền ròng thực nhận. Xem từng dòng cả số dư hiện tại lẫn mức tối đa tại giây muốn ghi. Nếu một dòng vượt, cả đợt bị chặn. Kiểm tra ngày giờ giao, cọc, các lần thu, hàng trả và khoản hoàn. Trong **Lịch sử nhận COD**, nút xuất danh sách cần rà soát chỉ đọc dữ liệu. Những dòng cùng giây có thể cùng được liệt kê khi vượt hạn mức lũy kế. Không tự sửa ngày cũ.

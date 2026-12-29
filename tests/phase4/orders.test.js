@@ -371,11 +371,18 @@ test('Menu quản lý • Kho, máy in và xử lý đơn nằm trong trang, ch�
   await p.waitForSelector('.ds-open');
   const menu=async name=>{
     if(await p.isVisible('#hamburger'))await p.click('#hamburger');
-    await p.click('#menu [data-view='+name+']');
+    const section={printer:'settings',operations:'settings',live:'sales'}[name]||name;
+    await p.click('#menu [data-view='+section+']');
+    if(name==='live')await p.click('[data-live]');
+    else if(name!==section){
+      await p.waitForFunction(()=>location.hash==='#stock'||document.querySelector('.ds-settings'));
+      if(await p.isVisible('.ds-settings'))await p.click('[data-target='+name+']');
+    }
   };
   const check=async view=>{
     assert.equal(new URL(p.url()).pathname,'/');
-    assert.equal(await p.locator('#menu button.active').getAttribute('data-view'),view);
+    assert.ok(await p.locator('#menu button').count()<=6);
+    assert.equal(await p.locator('#menu button.active').getAttribute('data-view'),view==='printer'?'settings':view);
     assert.equal(await p.locator(':modal').count(),0);
     assert.ok(await p.isVisible(p.viewportSize().width>990?'#side':'#hamburger'));
     assert.ok(await p.evaluate(()=>[document.documentElement,...document.querySelectorAll('#manage-body,#stock-body')].every(e=>e.scrollWidth<=e.clientWidth+1)));
@@ -491,7 +498,8 @@ test('Menu quản lý • kho chưa khởi tạo, nhập đầu kỳ trong trang
   await p.click('#stock-save-draft');
   await p.locator('#stock-alert').getByText(/Đã lưu nháp/).waitFor();
   await p.click('#menu [data-view=orders]');
-  await p.waitForSelector('.ds-order-table');
+  await p.waitForSelector('.ds-master .ds-filters');
+  await p.locator('#ds-empty').getByText(/Chưa có đơn/).waitFor();
   await p.goBack();
   await qty.waitFor();
   assert.equal(await qty.inputValue(),'7');

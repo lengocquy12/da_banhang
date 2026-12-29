@@ -1,16 +1,20 @@
-# Góc Shop · Bán hàng đa kênh và quản lý vốn
+# Tiem Sua Kid · Bán hàng đa kênh và quản lý vốn
 
-## Giai đoạn 4 · Nghiệm thu tại máy
+## UX-01 · Bản nghiệm thu tại máy
 
-**Dùng ngay trên máy đã chuẩn bị** — Bấm đúp [Thu-Goc-Shop.cmd](Thu-Goc-Shop.cmd) hoặc chạy `npm.cmd run shop:trial`. Nếu đang chạy, mở [Quản lý](http://127.0.0.2:3022/) và [Cửa hàng](http://localhost:3023/shop/). Kiểm tra nhãn **Nghiệm thu · Dữ liệu giả**. Tài khoản thử lần đầu là `chushop`, mật khẩu ngẫu nhiên trong tệp riêng `.runtime/gd4/dang-nhap-thu.txt`. Đổi mật khẩu và xóa tệp sau khi vào. Máy in, LIVE, QR và thông tin khách tại đây đều là mô phỏng. Không chuyển tiền thật.
+Bấm đúp [Thu-Goc-Shop.cmd](Thu-Goc-Shop.cmd) trong thư mục UX-01 đã chuẩn bị. Có thể chạy `npm.cmd run shop:trial` với PostgreSQL thử đang bật. Mở [Quản lý](http://127.0.0.2:3122/) và [Cửa hàng](http://localhost:3123/shop/). Đây là hai cổng riêng của máy nghiệm thu UX-01. Máy mới xem địa chỉ in ra lúc khởi động. Kiểm tra nhãn **Nghiệm thu · Dữ liệu giả**. Tài khoản thử `chushop` có mật khẩu ngẫu nhiên trong tệp riêng `.runtime/gd4/dang-nhap-thu.txt`. Sau khi đổi mật khẩu ở **Cài đặt → Tài khoản**, bỏ tệp tạm. Không chuyển tiền hay gửi liên kết cho khách.
 
-[Thử một đơn trong 10 phút, sao lưu và quay lại phiên bản cũ](docs/GD4_VAN_HANH.md) · [Đơn và bill](docs/GD4_DON_IN.md) · [Website và HTTPS](docs/GD4_WEB.md) · [Thanh toán và chốt ngày](docs/GD4_TIEN.md) · [Kết quả và ảnh](docs/KIEM_THU_GIAI_DOAN_4.md) · [ROADMAP](docs/ROADMAP_Shop_Tre_Em.md)
+[Hướng dẫn bán hàng một trang](docs/UX_01_BAN_HANG_NHANH.md) · [Bản PDF A4](docs/UX_01_BAN_HANG_NHANH.pdf) · [Thử hai đơn trong 5 phút, kết quả và ảnh](docs/UX_01_KIEM_THU.md) · [Quy tắc cọc](lib/pay/README.md)
+
+Từ migration [013](migrations/013_deposits.sql), chính sách cọc áp dụng khi giữ hàng. **Cài đặt → Cọc và thanh toán** dành cho chủ shop. Bản nghiệm thu khởi tạo 50.000đ mô phỏng. Máy bán cần cấu hình riêng trước khi chốt. Giữ chứng từ cũ theo chính sách cũ. Tự in khi chốt đơn chat hoặc khi web đủ cọc. Chỉ nhận số còn lại qua vận đơn. Đối soát phí và tiền về theo đợt.
+
+[Thử đơn, cài đặt, sao lưu và quay lại phiên bản cũ](docs/GD4_VAN_HANH.md) · [Đơn và bill](docs/GD4_DON_IN.md) · [Website và HTTPS](docs/GD4_WEB.md) · [Thanh toán và chốt ngày](docs/GD4_TIEN.md) · [Kết quả và ảnh](docs/KIEM_THU_GIAI_DOAN_4.md) · [ROADMAP](docs/ROADMAP_Shop_Tre_Em.md)
 
 | Môi trường | Lệnh chạy | Nơi lưu và giới hạn |
 |---|---|---|
-| Nghiệm thu cô lập | `npm.cmd run shop:trial` | `da_banhang_phase4_acceptance.shop_acceptance`, đăng nhập, giao dịch giả, hai địa chỉ trên máy |
+| Nghiệm thu cô lập | `npm.cmd run shop:trial` | `PGACCEPTDATABASE.shop_acceptance`, đăng nhập, giao dịch giả, hai địa chỉ trên máy |
 | Thực hành | `npm.cmd run practice:shop` | `PGTESTDATABASE.shop_practice`, mã thiết bị và nhiều shop mẫu. Đặt cổng 3024 và 3025 nếu muốn chạy cạnh bản cũ |
-| Hồi quy | `npm.cmd run test:pg` | `da_banhang_phase4_test.shop_tests`, bộ kiểm thử ghi dữ liệu giả |
+| Hồi quy | `npm.cmd run test:pg` | `PGTESTDATABASE.shop_tests`, bộ kiểm thử ghi dữ liệu giả |
 | Bán hàng khi được phép | `npm.cmd run shop:start` hoặc [Mo-Goc-Shop.cmd](Mo-Goc-Shop.cmd) | `PGDATABASE.shop_live`, mặc định quản lý trên `127.0.0.3:3032`, cổng khách 3033. Tắt web và payOS mặc định |
 
 **Cài bản thử trên máy mới** — Cần Node 24 có Argon2 (đã thử 24.24.0), PostgreSQL 17, Chrome hoặc Edge. Nếu dùng Node kèm máy, chạy `$env:Path="$PWD\.runtime\node-v24.24.0-win-x64;$env:Path"`. Chạy `npm.cmd ci` trên bản mới tải và đối chiếu [mẫu .env trống](deploy/shop.env.example). Không đưa bí mật vào Git. Dùng PowerShell ở thư mục gốc. Luôn chỉ rõ đích thử vì lệnh DB không tham số có cả đích bán.
@@ -29,7 +33,7 @@ npm.cmd run shop:trial
 
 Trong cửa sổ riêng sau lần chạy đầu, dùng `npm.cmd run shop:doctor -- --acceptance` để chẩn đoán. Kiểm thử bằng `npm.cmd test`, `npm.cmd run test:pg` và hai lệnh QA độc lập [theo hướng dẫn](docs/KIEM_THU_GIAI_DOAN_4.md). Khi muốn chạy thực hành song song, đặt biến cổng riêng trong cửa sổ đó và giữ `PGTESTDATABASE=da_banhang_phase4_test`.
 
-**Trước khi dùng thật** — Đọc [quy trình chuyển phiên bản](docs/GD4_VAN_HANH.md). Nâng từ 009 bằng 010, 011 và 012 chỉ sau khi đã duyệt và thử phục hồi. Tạo chủ tại máy bằng `npm.cmd run shop:owner -- --live`, nhập mật khẩu ẩn. Chạy `npm.cmd run shop:doctor -- --live`. Kiểm kê, sao lưu, phục hồi và đối chiếu trước khi mở bán. Không mở cổng quản lý, PostgreSQL, Socket.IO hoặc máy in ra Internet. Nếu có `SHOP_TIKTOK_ID`, lệnh cũ `npm.cmd start` cũng yêu cầu đăng nhập quản lý tại `127.0.0.3` với `PORT` mặc định 3000. Khi không cấu hình kênh, cổng cũ chỉ để xem LIVE.
+**Trước khi dùng thật** — Đọc [quy trình chuyển phiên bản](docs/GD4_VAN_HANH.md). Nâng từ 012 lên 013 chỉ sau khi đã duyệt và thử phục hồi. Khi chưa có tài khoản, tạo chủ tại máy bằng `npm.cmd run shop:owner -- --live`, nhập mật khẩu ẩn. Chạy `npm.cmd run shop:doctor -- --live`. Kiểm kê, sao lưu, phục hồi và đối chiếu trước khi mở bán. Không mở cổng quản lý, PostgreSQL, Socket.IO hoặc máy in ra Internet. Nếu có `SHOP_TIKTOK_ID`, lệnh cũ `npm.cmd start` cũng yêu cầu đăng nhập quản lý tại `127.0.0.3` với `PORT` mặc định 3000. Khi không cấu hình kênh, cổng cũ chỉ để xem LIVE.
 
 Các mục dưới ghi cách chạy của các mốc trước. Giữ nguyên phiên cũ ở 3012/3013. Không chạy lệnh nâng DB bên dưới trên phiên đang hoạt động.
 

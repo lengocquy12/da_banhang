@@ -11,7 +11,7 @@ export const types={
   income:'Thu khác',expense:'Chi phí',transfer:'Chuyển quỹ',contribute:'Góp vốn',withdraw:'Rút vốn',
   paySupplier:'Trả nhà cung cấp',collect:'Thu hồi phải thu khác',payOther:'Thanh toán nợ khác',adjust:'Đảo chứng từ'
 };
-export const channels={tiktok_live:'TikTok LIVE',web:'Website',zalo:'Zalo',other:'Chung'};
+export const channels={tiktok_live:'TikTok LIVE',web:'Website',zalo:'Zalo',manual:'Nhập tay',other:'Chung'};
 export const funds={purchase:'Nhập hàng',operations:'Vận hành',marketing:'Marketing',reserve:'Dự phòng',personal:'Cá nhân'};
 export const amount=value=>value==null?'Chưa rõ':BigInt(value).toLocaleString('vi-VN')+'đ';
 export const signed=value=>value!=null&&BigInt(value)>0n?'+'+amount(value):amount(value);
@@ -98,7 +98,8 @@ export function showStock(stock,api) {
       partNames[k]+' × '+l[k].quantity,amount(l[k].value)));
     return detail(l.sku+' · '+(l.quantity??'chưa đếm')+' · '+amount(l.value),
       ...breakdown,l.held>0&&text('Đã giữ '+l.held+' trong hàng tốt.'),
-      l.notApproved&&text('Loại '+l.notApproved+' món chờ duyệt trả.'));
+      l.notApproved&&text('Loại '+l.notApproved+' món chờ duyệt trả.'),
+      button('Xem nhật ký '+l.sku,()=>api.go('stock',{sku:l.sku}),'fn-sub'));
   });
   return card(heading('Giá vốn hàng của shop',button('Mở kho',()=>api.go('stock'),'fn-sub')),
     grid(metric('Tổng giá vốn',stock.value),metric('Trong đó đang giao',stock.transit)),

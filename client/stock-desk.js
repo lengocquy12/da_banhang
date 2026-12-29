@@ -22,11 +22,13 @@ const columns = new Map([
 const costKeys = ['good','pending','bad','transit','returning'];
 const lacksCost = v => costKeys.some(key => v[key] > 0 && v[key+'Value'] == null);
 const qty = (v,key) => key === 'physical' ? onSite(v) : v[key];
-const low = v => v.available > 0 && v.available <= 2;
-const stockTone = v => v.available == null || low(v) ? 'warning' : v.available ? 'positive' : 'negative';
+const low = v => v.available != null && v.available <= 3;
+const stockTone = v => v.available===0?'negative':v.available==null||low(v)?'warning':'positive';
 const link = (text,run) => button(text,run,'st-link');
 const empty = text => box('st-empty',text);
 const codeOf = id => 'DH'+String(id).padStart(6,'0');
+// Chỉ giữ bộ lọc của tab hiện tại, tách theo người dùng và shop.
+const browsing=new Map();
 
 // Làm tròn để hiển thị. Giá vốn dùng để ghi kho do máy chủ tính trực tiếp từ tổng giá trị.
 function average(v) {
@@ -44,7 +46,7 @@ function filterBar(api,label,options,show) {
   search.id = 'stock-search';
   search.type = 'search';
   search.setAttribute('aria-label',label);
-  const filter = pick('filter',options,view.filter);
+  const filter = pick('filter',options,options.some(([key])=>key===view.filter)?view.filter:'');
   filter.id = 'stock-filter';
   filter.setAttribute('aria-label','Lọc danh sách');
   search.oninput = filter.onchange = () => {
@@ -61,19 +63,20 @@ function inventory(api) {
   const {catalog} = data;
   if (data.enabled) {
     const checked = catalog.filter(v => v.good != null);
-    const total = key => checked.reduce((n,v) => n+qty(v,key),0);
+    const total = key => checked.reduce((n,v) => n+(key==='available'&&!v.active?0:qty(v,key)),0);
     const main = [['available','Khả dụng'],['held','Đang giữ'],['physical','Tại shop'],
       ['pending','Chờ kiểm'],['bad','Lỗi']];
     body.append(box('st-stack',
       metrics(main.map(([key,label]) => [label,checked.length ? counted(total(key)) : '—',key === 'available' ? 'focus' : ''])),
-      hint('Tổng trên '+checked.length+' / '+catalog.length+' SKU đã kiểm. Hàng tốt gồm phần đang giữ. Chọn SKU để tra phát sinh.')));
+      hint('Đã kiểm '+checked.length+' / '+catalog.length+' SKU. Khả dụng để bán gồm hàng tốt chưa giữ của SKU đang bán.')));
   } else {
     body.append(box('st-notice',hint('Kiểm kê đầu kỳ trước khi quản lý số dư và giữ hàng theo SKU.'),
       link('Mở kiểm kê đầu kỳ',() => api.go('opening'))));
   }
   const table = box('st-stock-list');
   const filters = [
-    ['','Tất cả SKU',() => true],['low','Sắp hết (1–2)',low],['out','Hết hàng',v => v.available === 0],
+    ['','Tất cả SKU',() => true],['available','Còn bán',v=>v.active&&v.available>0],
+    ['low','Sắp hết (0–3)',v=>v.active&&low(v)],['out','Hết hàng',v => v.active&&v.available === 0],
     ['pending','Chờ kiểm',v => v.pending > 0],['bad','Hàng lỗi',v => v.bad > 0],
     ['unknown','Chưa kiểm kê',v => v.good == null],['cost','Thiếu giá vốn',lacksCost],
     ['held','Đang giữ',v => v.held > 0],['transit','Đang giao',v => v.transit > 0],
@@ -97,11 +100,11 @@ function inventory(api) {
       const tools = box('st-stock-tools',link('Màu × size',() => api.go('matrix',{code:v.code})),
         data.enabled && link('Xử lý',() => api.go('adjust',{sku:v.sku})));
       const el = box('st-stock-row',
-        box('st-name',sku,hint(describe(v)),!v.active && chip('Ngừng bán'),
+        box('st-name',sku,hint(describe(v)),hint('Danh mục · '+amount(v.price)),
           lacksCost(v) && chip('Thiếu giá vốn','warning')),
         ...[...columns].map(([key,label]) =>
           box('st-qty',node('span',label),key === 'available' ?
-            chip(counted(v.available),stockTone(v)) : node('strong',qty(v,key) ?? '—'))),
+            v.active?chip(counted(v.available),stockTone(v)):chip('Ngừng bán') : node('strong',qty(v,key) ?? '—'))),
         box('st-qty st-average',node('span','Vốn bình quân'),node('strong',average(v))),tools);
       el.dataset.sku = v.sku;
       table.append(el);
@@ -135,7 +138,8 @@ function matrix(api,code) {
       }
     }
   }
-  api.body.append(card(title(code+' · '+group[0].name),
+  api.body.append(card(heading(code+' · '+group[0].name,action('+ Thêm màu × size',()=>api.go('sku',{code}))),
+    api.desk && link('Đăng web',()=>api.desk.go('web',{code})),
     hint('Số trong mỗi ô là số còn bán được. Chọn một SKU để xem nhật ký.'),box('st-table',table)));
 }
 
@@ -195,8 +199,17 @@ function movement(api,m) {
 function detail(api,v) {
   const history = box('st-stack',hint('Đang tải phát sinh…'));
   const affected = costKeys.filter(k => v[k] > 0 && v[k+'Value'] == null);
-  api.body.append(
-    card(heading(v.sku,link('Màu × size',() => api.go('matrix',{code:v.code}))),hint(describe(v)),
+  const links=api.data.catalog.filter(item=>item.code===v.code).map(item=>{
+    const open=link(item.sku,()=>api.selectVariant(item.sku));
+    if(item.sku===v.sku)open.setAttribute('aria-current','true');
+    return box('st-line',open,hint([item.color,item.size&&'Size '+item.size].filter(Boolean).join(' · ')),
+      chip(item.active?'Còn bán '+counted(item.available):'Ngừng bán',item.active?stockTone(item):''));
+  });
+  const variants=box('st-card st-siblings',title('Biến thể · '+v.code),...links);
+  const content=box('st-stack',
+    card(heading(v.sku,link('Màu × size',() => api.go('matrix',{code:v.code})),
+      api.desk && link('Đăng web',()=>api.desk.go('web',{code:v.code}))),
+      hint(describe(v)+' · Giá danh mục '+amount(v.price)+(v.active?'':' · Ngừng bán')),
       metrics([...columns].map(([key,label]) => [label,counted(qty(v,key)),key === 'available' ? 'focus' : ''])),
       v.held && hint('Đang giữ · '+holdsText(v))),
     card(title('Giá vốn theo nhóm'),
@@ -206,6 +219,7 @@ function detail(api,v) {
       affected.length && box('st-notice','Thiếu vốn · '+affected.map(key => columns.get(key)+' × '+v[key]).join(' · '))),
     card(title('Nhật ký kho'),hint('Mở từng chứng từ để đối chiếu số dư và giá vốn sau giao dịch.'),history)
   );
+  api.body.append(links.length>1?box('st-split',variants,content):content);
   if (api.data.enabled) api.actions.append(action('Kiểm kê và xử lý',() => api.go('adjust',{sku:v.sku})));
   api.history(v.sku).then(rows => {
     if (history.isConnected) history.replaceChildren(...(rows.length ?
@@ -259,7 +273,6 @@ function receipts(api) {
   const plus = action('+ Tạo phiếu',() => api.go('receipt'));
   plus.id = 'stock-new-receipt';
   const setup = !data.enabled ? ['Chốt kiểm kê đầu kỳ trước khi nhận hàng.','opening'] :
-    !data.suppliers.some(s => s.active) ? ['Thêm nhà cung cấp đang dùng trước khi lập phiếu.','suppliers'] :
     !data.catalog.length ? ['Thêm SKU vào danh mục trước khi lập phiếu.','inventory'] : null;
   plus.disabled = !!setup;
   api.body.append(card(heading('Phiếu nhập',plus),setup &&
@@ -293,7 +306,8 @@ function settings(api) {
       issues.map(issue => box('st-notice',issue)) : [chip('Số dư khớp với nhật ký và các đơn','positive')]));
   },'stock-check',false);
   api.body.append(
-    card(title('Thời hạn giữ hàng'),field('Số phút cho mỗi lượt giữ mới',minutes),hint(policyNote)),
+    card(title('Thời hạn giữ hàng'),field('Số phút cho mỗi lượt giữ mới',minutes),hint(policyNote),
+      link('Xem kiểm kê đầu kỳ đã chốt',()=>api.go('opening'))),
     card(heading('Đối chiếu kho',reconcile),
       hint('Kiểm tra nhật ký, số dư, phần giữ và hàng đang đi. Chênh lệch cần được kiểm tra thủ công.'),report));
   api.watch(latest => latest.version !== data.version ? 'Thiết lập kho đã thay đổi.' : '');
@@ -334,7 +348,8 @@ function renderPage(api) {
   }
 }
 
-export function stockDesk({read,write,history,check,preview},host) {
+export function stockDesk({read,write,history,check,preview},host,desk) {
+  const browserKey=desk&&JSON.stringify([desk.shop,desk.room,desk.actor]);
   if (!document.querySelector('link[href="/stock-desk.css"]')) {
     const style = document.createElement('link');
     Object.assign(style,{rel:'stylesheet',href:'/stock-desk.css'});
@@ -350,7 +365,7 @@ export function stockDesk({read,write,history,check,preview},host) {
   const back = link('‹ Trở về',previous);
   back.id = 'stock-back';
   const reload = link('Làm mới',changed);
-  const close = button('×',() => { if (leave()) clear(); },'st-close');
+  const close = button('×',async () => { if (await leave()) clear(); },'st-close');
   close.id = 'stock-close';
   close.setAttribute('aria-label','Đóng kho hàng');
   const top = box('st-head',back,heading,status,reload,close);
@@ -376,21 +391,59 @@ export function stockDesk({read,write,history,check,preview},host) {
   dialog.append(top,nav,alert,conflict,body,actions);
   (host||document.body).append(dialog);
 
-  let data,watch,resume,busy=false,loading=false,queued=false,dirty=false,session=0,readId=0;
-  let trail = [];
+  let data,watch,resume,saveDraft,busy=false,loading=false,queued=false,dirty=false,session=0,readId=0;
+  let trail = [],draftSaved=false;
   function tell(message='',success=false) {
     alert.classList.toggle('st-success',success);
     alert.replaceChildren(...(message ? [node('span',message)] : []));
   }
-  function leave() {
-    return !busy && (!dirty || confirm('Bỏ các thay đổi chưa lưu trên phiếu này?'));
+  function rememberPosition() {
+    const view=trail.at(-1);
+    if(view)view.scroll=body.scrollTop;
+    if(browserKey) {
+      const list=trail.find(page=>page.name==='inventory');
+      if(list)browsing.set(browserKey,{...list});
+    }
+  }
+  async function leave() {
+    if(busy)return false;
+    draftSaved=false;
+    rememberPosition();
+    if(!dirty)return true;
+    if(!saveDraft || !desk)return confirm('Bỏ các thay đổi chưa lưu trên phiếu này?');
+    if(saveDraft.op==='openingDraft'&&!confirm('Lưu nháp số đếm trước khi rời kiểm kê? Hủy để tiếp tục nhập.'))return false;
+    const owner=session;
+    try {
+      const payload=saveDraft.fields();
+      busy=true;
+      body.inert=actions.inert=true;
+      await write(saveDraft.op,payload);
+      if(owner!==session)return false;
+      dirty=false;
+      draftSaved=true;
+      watch=resume=saveDraft=null;
+      const updated=await read();
+      if(owner!==session)return false;
+      data=updated;
+      return true;
+    } catch(error) {
+      if(owner!==session)return false;
+      tell(error.message);
+      if(!dirty)return true;
+      return confirm(error.message+' Chưa lưu được nháp. Bỏ thay đổi và rời phiếu?');
+    } finally {
+      if(owner===session) {
+        body.inert=actions.inert=busy=false;
+        runQueued();
+      }
+    }
   }
   function clear() {
     // Vô hiệu hóa cả phản hồi đọc/ghi cũ có thể đến sau khi đổi quyền hoặc đổi shop.
     session++;
     readId++;
     if (!host && dialog.open) dialog.close();
-    data = watch = resume = null;
+    data = watch = resume = saveDraft = null;
     trail = [];
     busy = loading = queued = dirty = false;
     dialog.removeAttribute('aria-busy');
@@ -398,10 +451,10 @@ export function stockDesk({read,write,history,check,preview},host) {
     for (const el of [status,body,actions,conflict,alert]) el.replaceChildren();
     back.hidden = nav.hidden = true;
   }
-  dialog.oncancel = event => {
+  dialog.oncancel = async event => {
     event.preventDefault();
     if (resume && !busy) previous();
-    else if (leave()) clear();
+    else if (await leave()) clear();
   };
   body.oninput = e => {
     if (watch && e.target.type !== 'search') {
@@ -415,27 +468,30 @@ export function stockDesk({read,write,history,check,preview},host) {
     back.textContent = resume ? '‹ Sửa' : '‹ Trở về';
     nav.hidden = !!resume || !view || !pages.has(view.name);
     for (const el of nav.children) {
+      el.hidden=el.dataset.page==='opening' && data?.enabled && view?.name!=='opening';
       if (view?.name === el.dataset.page) el.setAttribute('aria-current','page');
       else el.removeAttribute('aria-current');
     }
   }
-  function go(name,args={}) {
+  async function go(name,args={}) {
     if (trail.at(-1)?.name === name && pages.has(name)) return;
-    if (!leave()) return;
+    if (!await leave()) return;
     if (pages.has(name)) trail = [];
-    trail.push({name,...args});
+    trail.push({name,...(name==='inventory'?browsing.get(browserKey):{}),...args});
     draw();
+    if(draftSaved)tell('Đã lưu nháp · Chưa ghi kho',true);
   }
-  function previous() {
+  async function previous() {
     if (busy) return;
     if (resume) {
       resume();
       resume = null;
       displayNav();
       tell();
-    } else if (trail.length > 1 && leave()) {
+    } else if (trail.length > 1 && await leave()) {
       trail.pop();
       draw();
+      if(draftSaved)tell('Đã lưu nháp · Chưa ghi kho',true);
     }
   }
   function review(summary,label,post) {
@@ -451,10 +507,10 @@ export function stockDesk({read,write,history,check,preview},host) {
     actions.replaceChildren(button('Sửa phiếu',previous),command(label,post));
   }
   function draw(keep=false,draft) {
-    const scroll = keep ? body.scrollTop : 0;
+    const scroll = keep ? body.scrollTop : trail.at(-1)?.scroll??0;
     const focused = keep && body.contains(document.activeElement) ? document.activeElement : null;
     const view = trail.at(-1);
-    watch = resume = null;
+    watch = resume = saveDraft = null;
     dirty = !!draft;
     conflict.replaceChildren();
     if (!keep) tell();
@@ -465,7 +521,22 @@ export function stockDesk({read,write,history,check,preview},host) {
     displayNav();
     const owner = session;
     renderPage({
-      body,actions,view,data,draft,go,history,check,save,command,review,alert:tell,refresh:changed,
+      body,actions,view,data,draft,desk,go,history,check,save,command,review,alert:tell,refresh:changed,
+      selectVariant(sku) {
+        if(view.name!=='detail'||view.sku===sku||busy)return;
+        const list=body.querySelector('.st-siblings');
+        const scroll=list.scrollTop;
+        view.sku=sku;
+        draw();
+        const next=body.querySelector('.st-siblings');
+        next.scrollTop=scroll;
+        next.querySelector('[aria-current]')?.focus({preventScroll:true});
+      },
+      onLeaveDraft:(op,fields)=>{saveDraft={op,fields};},
+      async addSupplier(payload) {
+        await write('supplier',payload);
+        return owner===session;
+      },
       watch:compare => {watch = compare;},dirty:() => {dirty = true;},
       async preview(d) {
         const result = await preview(d);
@@ -504,13 +575,22 @@ export function stockDesk({read,write,history,check,preview},host) {
             },'stock-reconcile',false);
             conflict.append(node('span',warning.message),reconcile);
           } else {
-            const reset = button('Xem bản mới',() => { if (leave()) draw(); });
+            const reset = button('Xem bản mới',() => {
+              if(!busy&&(!dirty||confirm('Bỏ thay đổi chưa lưu và đọc lại bản mới?')))draw();
+            });
             conflict.append(node('span',warning+' Nội dung đang nhập được giữ lại.'),reset);
           }
         }
       } else {
-        if (!trail.length) trail = [{name:data.enabled ? 'inventory' : 'opening'}];
-        draw(!message);
+        if (!trail.length) {
+          const params=desk?.params??{};
+          const name=pages.has(params.tab)?params.tab:data.enabled||params.sku?'inventory':'opening';
+          const list=name==='inventory'?browsing.get(browserKey):null;
+          trail=[{name,...list,...(params.filter?{filter:params.filter,query:'',scroll:0}:{})}];
+          if(name==='inventory'&&params.sku)trail.push({name:'detail',sku:params.sku});
+          if(name==='receipts'&&params.key)trail.push({name:'receipt',id:params.key});
+        }
+        draw(!message&&body.querySelector('.st-card')!==null);
         if (message) tell(message,true);
       }
     } catch (err) {
@@ -535,9 +615,10 @@ export function stockDesk({read,write,history,check,preview},host) {
     const result = await write(op,payload);
     if (owner !== session) return;
     const message = ['openingDraft','receiptDraft'].includes(op) ? 'Đã lưu nháp' :
-      op === 'open' ? 'Đã chốt đầu kỳ' : op === 'receipt' ? 'Đã nhận hàng' : 'Đã lưu thay đổi';
+      op === 'open' ? 'Đã chốt đầu kỳ' : op === 'receipt' ? 'Đã nhận hàng · Đã ghi kho' :
+      op === 'sku' ? 'Đã tạo '+result.created.length+' SKU' : 'Đã lưu thay đổi';
     dirty = false;
-    watch = resume = data = null;
+    watch = resume = saveDraft = data = null;
     trail = pages.has(name) ? [] : [{name:relatedPage[name]}];
     trail.push({name,...args});
     body.replaceChildren(hint('Đang đọc lại số dư…'));

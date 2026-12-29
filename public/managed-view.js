@@ -1,5 +1,6 @@
 import {node,button,input,option,field,customerNo} from './ui.js';
 import {money,fold,shopPrice,describe} from './rules.js';
+import {depositLabel,paymentPanel,packable} from './desk/deposit.js';
 
 export const localDate=value=>new Intl.DateTimeFormat('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',
   hourCycle:'h23',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}).format(new Date(value));
@@ -12,7 +13,7 @@ const title=(o)=>[customerNo(o.number),o.nickname||o.username||'Khách tạm'].j
 const status={draft:'Chờ xác nhận',confirmed:'Đã xác nhận',cancelled:'Đã hủy'};
 const stages={waiting:'Chưa chuẩn bị',packing:'Đang soạn',ready:'Sẵn sàng giao',stopped:'Dừng soạn'};
 const payment={unpaid:'Chưa thu',partial:'Đã cọc',paid:'Đã thu đủ',refund:'Cần hoàn',returned:'Đã hoàn'};
-const origin=id=>id==='web'?'Website':id==='zalo'?'Zalo':'Phiên '+id;
+const origin=id=>id==='web'?'Website':id==='zalo'?'Zalo':id==='manual'?'Nhập tay':'Phiên '+id;
 const actions={intake:'Chờ shop xác nhận',approve:'Duyệt trả hàng',codRefund:'Hoàn tiền COD',settle:'Đối soát COD',
   contact:'Thông tin giao nhận',sync:'Cập nhật từ nháp',confirm:'Xác nhận đơn',cancel:'Hủy đơn',
   receive:'Nhận tiền',refund:'Hoàn tiền',stage:'Soạn hàng',edit:'Sửa hàng',add:'Thêm từ LIVE'};
@@ -72,7 +73,7 @@ export function overview(api,rooms,state) {
       const badges=block('manage-tags',chip(status[o.status],o.status));
       if (o.status==='draft'&&!o.complete) badges.append(chip('Thiếu thông tin','warn'));
       if (o.stale) badges.append(chip('Nháp đã đổi','warn'));
-      if (o.status!=='draft') badges.append(chip(payment[o.payment],o.refund?'warn':''));
+      if (o.status!=='draft') badges.append(chip(o.deposit?depositLabel(o):payment[o.payment],o.refund?'warn':''));
       row.append(info,badges,block('manage-summary',muted('Tiền hàng '+money(o.total)),muted('Đã nhận ròng '+money(o.net))),
         block('manage-balance',amountLabel(o),muted(o.refund?'Còn thu 0đ':'Cần hoàn 0đ')),node('span','›','manage-next'));
       cards.append(row);
@@ -86,7 +87,7 @@ export function overview(api,rooms,state) {
 export function header(o) {
   const state=o.history[0]?.answer.paymentState;
   const tags=block('manage-tags',chip(status[o.status],o.status));
-  if (state && o.status!=='draft') tags.append(chip(payment[state],o.refund?'warn':''),chip(stages[o.stage]));
+  if (state && o.status!=='draft') tags.append(chip(o.deposit?depositLabel(o):payment[state],o.refund?'warn':''),chip(stages[o.stage]));
   return block('order-intro',block('',muted((o.code||'Đơn nháp')+' · '+origin(o.roomId)),node('h3',title(o)),tags),
     block('manage-balance',muted('Tiền hàng '+money(o.total)+' · Đã nhận ròng '+money(o.net)),amountLabel(o)));
 }
@@ -138,6 +139,7 @@ export function detailView(api,o,source) {
   const {body,foot}=api;
   const draft=o.status==='draft',active=o.status==='confirmed';
   body.append(header(o));
+  if(o.deposit)body.insertAdjacentHTML('beforeend',paymentPanel(o,true));
   const items=block('manage-panel',block('manage-row',node('h3','Hàng đã chọn · '+o.items+' món')));
   if(o.status!=='cancelled' && !o.stale) items.firstChild.append(button('Sửa hàng',()=>api.page('edit')));
   for (const line of o.lines) {
@@ -157,7 +159,8 @@ export function detailView(api,o,source) {
   }
   const left=block('manage-stack',items,receipts);
   const right=block('manage-stack',contactCard(api,o));
-  if (active && o.stage!=='ready') right.append(button(o.stage==='waiting'?'Bắt đầu soạn':'Sẵn sàng giao',()=>
+  if(o.deposit&&packable(o)&&o.stage!=='ready')right.append(button('Đã soạn đủ',()=>api.save('stage',{stage:'ready'}),'small accent'));
+  if (active && !o.deposit && o.stage!=='ready') right.append(button(o.stage==='waiting'?'Bắt đầu soạn':'Sẵn sàng giao',()=>
     api.save('stage',{stage:o.stage==='waiting'?'packing':'ready'})));
   if (o.stale) {
     const diff=block('manage-panel warning',node('h3','Nháp đã thay đổi'),muted('So sánh các dòng mới dưới đây với bản đang quản lý trước khi thay thế.'));
@@ -167,10 +170,14 @@ export function detailView(api,o,source) {
       api.save('sync',{verified:true}),'small accent'));
   } else if (draft) {
     foot.append(button('Xác nhận đơn',async submit=>{
-      if(api.dirty()) return api.warn('Hãy lưu thông tin vừa nhập trước khi xác nhận.');
+      if(api.dirty()&&!o.policyRevision) return api.warn('Hãy lưu thông tin vừa nhập trước khi xác nhận.');
       const direct=await api.autoPrint?.();
-      if (!submit.isConnected || api.dirty()) return;
+      if (!submit.isConnected || api.dirty()&&!o.policyRevision) return;
       if(!direct)return api.warn('Chưa đọc được chế độ in. Hãy kiểm tra kết nối và bấm lại.');
+      if(o.policyRevision){
+        const contact=Object.fromEntries(Object.keys(contactNames).map(k=>[k,body.querySelector('#'+k).value.trim()]));
+        return api.save('confirm',{verified:true,contact,policyRevision:o.policyRevision,printerRevision:direct.revision});
+      }
       if(direct.enabled || confirm('Xác nhận '+title(o)+' · '+o.items+' món · '+money(o.total)+'?'))
         api.save('confirm',{verified:true,printerRevision:direct.revision});
     },'small accent'));
@@ -182,7 +189,7 @@ export function detailView(api,o,source) {
   }
   if (active) foot.append(button('Xem trước',()=>api.page('preview')));
   const carrier=o.stock?.state==='shipped' && o.shipment?.amount>0;
-  if (o.due && !carrier) foot.append(button('Ghi nhận tiền đã nhận',()=>api.page('receive'),'small accent'));
+  if (o.due && !carrier && !o.deposit) foot.append(button('Ghi nhận tiền đã nhận',()=>api.page('receive'),'small accent'));
   if (o.refund && o.payments.some(p=>p.direction==='in' && p.remaining>0))
     foot.append(button('Ghi nhận hoàn tiền',()=>api.page('refund'),'small accent'));
   if((api.go || location.pathname==='/live') && o.id) {
@@ -195,7 +202,7 @@ export function detailView(api,o,source) {
     if (o.due && carrier) foot.append(button('Đối soát COD',()=>go('pay','cod'),'small accent'));
     if (o.refund && o.settled) foot.append(button('Hoàn từ COD',()=>go('order'),'small accent'));
     receipts.append(button('Trả hàng và chứng từ',()=>go('order')));
-    if(active)receipts.append(button('Vận đơn và thanh toán',()=>go('pay')));
+    if(active)receipts.append(button('Vận đơn và thanh toán',()=>go(o.deposit?'order':'pay')));
   }
   right.append(timeline(o));
   if(o.status!=='cancelled' && !o.stale) right.append(button('Hủy đơn',()=>api.page('cancel'),'small danger'));

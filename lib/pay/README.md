@@ -1,17 +1,36 @@
 # Thanh toán, vận chuyển và báo cáo
 
-Từ migration 012, xem [quy trình nhận tiền, đối soát và chốt ngày](../../docs/GD4_TIEN.md). Chủ shop sao chép liên kết riêng từ yêu cầu QR. Khách dùng liên kết hoặc tra đơn đã xác nhận. Cửa hàng chỉ nhận trạng thái, số tiền, hạn và phương thức thanh toán còn hiệu lực. Khi có cọc, đổi đơn, thay đổi lượt giữ hoặc bàn giao cho hãng, kiểm tra lại trạng thái trước khi tiếp tục.
+Từ migration **013**, mỗi đơn mới giữ một mức cọc của shop. Máy chủ tính số phải cọc tối đa bằng tổng đơn, trừ tiền đã nhận hợp lệ. Hãng thu phần còn lại khi giao. Đơn cũ và yêu cầu thu số dư của migration 012 vẫn theo quy tắc ban đầu. Nâng cấp không tự giữ hàng, in, tạo mã hoặc ghi tiền cho đơn cũ.
 
-## Dùng trong bản thực hành
+## Thiết lập và sử dụng
 
-Cần quyền chủ shop để vào **Thanh toán** và **Tổng quan**. Kiểm tra nhãn môi trường ở thanh trên cùng trước khi thao tác. Mọi số tiền nhập là số nguyên đồng. Thời gian nhập theo giờ Việt Nam, gồm giây khi cần phân biệt hai lần ghi gần nhau.
+Chủ shop mở **Cài đặt → Cọc và thanh toán**, nhập mức cọc nguyên dương theo đồng, kiểm tra kênh và tài khoản nhận, xem trước số tiền trên đơn mẫu rồi bật **Tự động tạo yêu cầu cọc cho đơn mới**. Bấm **Lưu chính sách**. Giá trị mới chỉ áp dụng khi bắt đầu giữ hàng cho đơn mới. Nếu chưa cấu hình trên máy bán, có thể chuẩn bị nháp.
 
-1. Từ đơn xác nhận có giữ hàng, chọn **Vận đơn, QR và COD**. Nếu khách đã cọc, nhập đúng số đã nhận và mã giao dịch ở đơn hoặc mục **Chuyển khoản & QR**. Chỉ ghi ở một nơi.
+| Kênh | Cách dùng |
+| --- | --- |
+| Thực hành và nghiệm thu | Chỉ dùng dữ liệu giả. QR chứa văn bản cảnh báo, không mang thông tin chuyển khoản thật. Chủ shop mở **Cài đặt → Mô phỏng thanh toán**, chọn yêu cầu và dùng **Mô phỏng webhook**. Không gửi liên kết thử cho khách. |
+| Chuyển khoản tại shop | Trên máy bán đã được phép, chủ shop xác minh tên chủ tài khoản, mã BIN ngân hàng 6 chữ số và số tài khoản 6–19 chữ số, giữ cả số 0 ở đầu. Máy tạo VietQR tại chỗ. Chỉ ghi cọc trong đơn sau khi kiểm tra báo có, số tiền, tài khoản, mã giao dịch và giờ thực nhận. |
+| payOS | Cần thông tin máy chủ ở phần dưới và chọn đúng kênh trong cài đặt. Tự nhận hoặc nối với biên nhận tay nếu đầy đủ bằng chứng. Mọi trường hợp lệch được giữ để kiểm tra. |
+
+1. Từ đơn chat, bấm **Xác nhận đơn** sau khi kiểm tra thông tin. Khi mã sẵn sàng, chủ shop có thể **Sao chép tin cọc** và gửi riêng cho đúng khách. Nếu không có HTTPS công khai, dùng **Lưu ảnh QR** hoặc thông tin chuyển khoản đã xác minh của chế độ tại shop. Đơn web tự hiện mã sau khi giữ đủ hàng. Khách chỉ mở liên kết riêng hoặc tra đơn của mình.
 2. Trong **Vận đơn**, nhập hãng, mã theo dõi, kiểm tra số cần thu hộ sau khi trừ cọc, rồi lưu. Nếu đơn hoặc tiền cọc thay đổi trước khi gửi thì cập nhật vận đơn và báo cho hãng. Khi bàn giao, nên dùng chính mã vận đơn làm mã phiếu. Mở đơn để soạn, xuất hàng và xác nhận số lượng giao thành công, giao thất bại, trả và kiểm hàng.
 3. Trong **Đối soát COD**, chọn một hay nhiều đơn, điền gốc và phí từng dòng. Có thể chia một đơn thành nhiều đợt. Mỗi đợt cần chứng từ riêng. Đối chiếu số ròng, ngày, quỹ và mã thực nhận. Bấm **Xem trước đối soát**. Chỉ khi đã thấy tiền vào tài khoản mới xác nhận ghi. Không ghi lại khoản này ở sổ thu chi hoặc cọc.
 4. Với đơn 240.000đ, đã cọc 50.000đ, gốc hãng thu là 190.000đ. Nếu phí 20.000đ thì nhận 170.000đ vào ngân hàng. Cả hai lần thu tăng quỹ 220.000đ. Đối soát không tạo thêm doanh thu bán hàng.
 5. Khoản lệch có thể lưu vào **Cần đối chiếu**. Xác minh với hãng hoặc ngân hàng. Nếu đã có chứng từ thì tham chiếu lại, nếu chưa có thì ghi tại nguồn đúng. Nút đánh dấu đã kiểm tra lưu quyết định và người làm, không tự tạo chứng từ tiền. Xem **Lịch sử nhận COD** để kiểm tra các đợt đã ghi.
-6. Để thử QR, chọn một đơn đang giữ hàng và còn thiếu tiền, vào **Chuyển khoản & QR** rồi tạo mã. Mã thực hành chỉ chứa văn bản thử. Dùng **Mô phỏng webhook** để thử sai số tiền, sai chữ ký, hợp lệ và gửi lại. Có thể tạo mã trước khi sửa hoặc hủy đơn, sau đó mở lại yêu cầu cũ để mô phỏng tiền đến muộn. Chỉ một sự kiện hợp lệ được tạo biên nhận. Giao dịch đã ghi tay hoặc trùng không tăng tiền lần nữa.
+
+## Tạm dừng, đối chiếu và khởi động lại
+
+- Để dừng cấp mới, tắt **Tự động tạo yêu cầu cọc cho đơn mới** rồi lưu chính sách. Giữ kết nối đối chiếu cho các mã đã phát. Nếu đổi ngân hàng hoặc kênh, kiểm tra toàn bộ mã tồn trước khi chuyển. Không dùng một kênh khác để thu khi yêu cầu đầu còn chưa rõ.
+- Hệ thống ghi yêu cầu `deposit` trong `pay_qr` cùng giao dịch giữ hàng. Tiến trình cấp mã chạy sau khi lưu. Mỗi yêu cầu gắn với số đã nhận, số cọc, chính sách, đơn, lượt giữ, tài khoản và hạn gốc. Mở lại trang không phát mã. QR hết hạn sau tối đa 15 phút và không vượt hạn giữ. Sửa liên hệ đơn thuần vẫn giữ mã nếu các điều kiện thu còn khớp.
+- Khi khởi động lại, việc chưa gọi cổng được lấy tiếp. Sau khi đã nhận việc payOS, tiến trình chỉ tra định danh cũ. Khi mất kết nối, thời gian chờ tăng dần, tối đa 7 lượt tra liên tiếp chưa rõ trước khi cần chủ shop kiểm tra. Kết quả có chữ ký phải khớp mã liên kết, số tiền, tài khoản, thời gian và duy nhất một giao dịch VND hợp lệ. Trạng thái PAID, URL trở về hoặc ảnh giao dịch riêng lẻ không đủ chứng minh đã nhận tiền.
+- Chỉ cấp lại trên lượt giữ còn hợp lệ khi chắc chắn mã trước đã đóng và chưa thu. Mỗi lượt giữ với cùng số đã nhận có tối đa 3 lần cấp. Mã thử đã hết hạn không chuyển được tiền nên đơn chat còn đủ điều kiện có thể nhận mã thử mới. Với payOS cần kết quả xác nhận hủy hoặc hết hạn, số đã thu bằng 0 và danh sách giao dịch trống. Không nối hạn giữ, không đổi số tiền hoặc chuyển hướng liên kết cũ sang mã mới.
+- **Ảnh VietQR khách đã lưu có thể vẫn chuyển được tiền** dù shop ẩn ảnh, hết hạn hoặc sửa đơn. Không tự cấp ảnh khác khi chưa rõ. Đối chiếu sao kê và liên hệ khách. Việc đánh dấu đã kiểm tra không ghi tiền. Khi có báo có thật, chủ shop ghi biên nhận tại đơn. Trường hợp đã hủy, nhả hàng, hoàn hoặc thừa tiền cần kiểm tra riêng, không tự lấy hàng lại.
+- Nếu đã ghi tay, chỉ nối báo có vào biên nhận duy nhất đúng tài khoản, tham chiếu chuẩn hóa, số tiền và thời hạn, cùng lượt giữ và chỉ tăng một phiên bản do lần thu đó. Với cọc payOS, giờ nhập tay và thời điểm cổng báo chênh tối đa 60 giây. Sau khi đã cọc đủ, đơn vẫn có thể còn COD. Không yêu cầu khách chuyển thêm theo QR.
+- Với DB phục hồi, giữ các yêu cầu chưa rõ ở trạng thái kiểm tra và không chạy tiến trình bán. So chứng từ từ thời điểm bắt đầu sao lưu đến khi dừng máy, kể cả giao dịch đến trễ. Xem [hướng dẫn phục hồi](../../docs/GD4_VAN_HANH.md).
+
+## Kiểm chứng VietQR
+
+Mã chuyển đến tài khoản trong [vietqr.js](vietqr.js) dùng trường 38 cho ngân hàng và tài khoản, trường 53 cho VND, trường 54 cho số tiền và 62/08 cho nội dung riêng từng yêu cầu. [Bộ thử](../../tests/pay/ux-qr.test.js) đối chiếu mẫu động mục 6.3.3 của [NAPAS QR Switching 1.5.2](https://www.kiemtrabank.com/documents/QR_Format_T%26C_v1.5.2_EN_102022.pdf#page=36), đọc lại PNG bằng `jsqr`, giải trường và kiểm CRC độc lập. Không gửi dữ liệu nhận tiền ra dịch vụ tạo ảnh. Đây là kiểm thử định dạng tại máy. Chưa xác minh với ngân hàng, ứng dụng khách hoặc giao dịch thật. Chủ shop cần xác nhận đúng người nhận với ngân hàng trước khi dùng. Tham khảo [dịch vụ NAPAS 247](https://napas.com.vn/dich-vu-chuyen-tien-nhanh-napas-247).
 
 ## Đọc trang Tổng quan
 
@@ -35,10 +54,10 @@ Theo mặc định, luồng thật bị khóa. Chỉ sau khi chủ shop đã có
 | `PAYOS_ACCOUNT`, `PAYOS_ACCOUNT_NUMBER` | Tên quỹ ngân hàng và số tài khoản để đối chiếu yêu cầu và webhook |
 | `PAYOS_PUBLIC_URL` | Địa chỉ gốc HTTPS trùng `SHOP_PUBLIC_URL`, không kèm đường dẫn |
 
-Chỉ định tuyến `POST /payos/webhook` và `GET /payos/return/:token` trên dịch vụ khách nếu sau này được phép triển khai. Không công khai cổng quản lý, Socket.IO hay PostgreSQL. Trang quay lại chỉ tra token ngẫu nhiên phía máy chủ và bỏ qua trạng thái trên URL. Giao dịch có chữ ký hợp lệ nhưng sai nội dung, sai định danh hoặc đến sau khi đơn thay đổi cần đối chiếu. Hủy hoặc sửa đơn làm vô hiệu mã trong ứng dụng. Nếu khách vẫn chuyển tiền theo mã cũ, không tự giao hoặc giữ hàng lại.
+Chỉ định tuyến `POST /payos/webhook` và `GET /payos/return/:token` trên dịch vụ khách nếu sau này được phép triển khai. Không công khai cổng quản lý, Socket.IO hay PostgreSQL. Trang quay lại chỉ tra token ngẫu nhiên phía máy chủ và bỏ qua trạng thái trên URL. Giao dịch có chữ ký hợp lệ nhưng sai nội dung, sai định danh, đến muộn hoặc sau khi đổi tiền, hàng hay lượt giữ cần đối chiếu.
 
-Để tạm dừng cấp mới, đặt `PAYOS_ENABLED=0` và `PAYOS_RECONCILE=1` ở tiến trình dịch vụ rồi khởi động lại có kiểm soát. Rà các yêu cầu chưa hoàn tất và lên lịch đối chiếu thủ công với ngân hàng. Nếu tạo mã mà kết quả trả về không rõ, dùng **Tra lại từ payOS** trước khi cấp mã khác. Không gửi lại yêu cầu tạo thanh toán một cách tự động. COD và chuyển khoản thủ công hoạt động độc lập.
+Để chỉ đối chiếu qua payOS, đặt `PAYOS_ENABLED=0` và `PAYOS_RECONCILE=1` ở tiến trình dịch vụ rồi khởi động lại có kiểm soát. Giữ đúng thông tin kết nối trước đó. Dùng **Tra lại từ payOS** cho yêu cầu chưa rõ. Xem [quy trình nhận tiền, đối soát và chốt ngày](../../docs/GD4_TIEN.md).
 
 ## Kiểm thử
 
-Chạy `node --test tests/pay/pay.test.js tests/report/report.test.js` trên Node 24 sau khi đã tích hợp đủ migration đến 012. Mặc định dùng dữ liệu giả trong RAM. Kiểm thử HTTP dùng SDK ký và xác minh cục bộ trên cổng loopback ngẫu nhiên, không gọi API bên ngoài. Dùng lệnh kiểm thử PostgreSQL theo README của dự án để đối chiếu lại trên `shop_tests` riêng.
+Chạy `node --test tests/pay/pay.test.js tests/pay/ux-qr.test.js tests/report/report.test.js` trên Node 24 sau khi đã tích hợp đủ migration đến 013. Mặc định dùng dữ liệu giả trong RAM. Kiểm thử HTTP dùng SDK ký và xác minh cục bộ trên cổng loopback ngẫu nhiên. Kiểm thử sự cố cấp mã, tra và hủy dùng phản hồi giả tại máy. Dùng lệnh kiểm thử PostgreSQL theo README của dự án để đối chiếu lại trên `shop_tests` riêng.

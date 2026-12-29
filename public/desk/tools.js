@@ -17,7 +17,7 @@ export function mount(root,api,order){
   const stock=api.view==='stock';
   let panel,opened=false;
   if(stock){
-    panel=stockDesk(channel,root);
+    panel=stockDesk(channel,root,api);
     socket.on('stock:change',()=>{if(channel.enabled())panel.changed();});
   }else{
     root.append(document.querySelector('#order-tools').content.cloneNode(true));

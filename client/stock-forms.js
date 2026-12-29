@@ -1,4 +1,4 @@
-import {openingMatch} from './stock-sources.js';
+import {openingMatch,sourceKey,variantKey} from './stock-sources.js';
 import { button, field, input, node, option } from './ui.js';
 import { describe, fold, money } from './rules.js';
 
@@ -101,6 +101,7 @@ function debtFields(data={}) {
   const payable = cash('payable',data.payable,'Chưa rõ');
   const paid = cash('paid',data.paid,'Chưa rõ');
   return {
+    payable,paid,
     controls:[field('Phải trả nhà cung cấp (đ)',payable),field('Đã trả (đ)',paid)],
     read:() => ({payable:readInt(payable,true),paid:readInt(paid,true)})
   };
@@ -289,8 +290,10 @@ export function openingForm(api) {
       draft:() => read(false)
     };
   });
+  const draftFields=()=>read(false);
+  api.onLeaveDraft('openingDraft',draftFields);
   actions.append(
-    api.command('Lưu nháp',() => api.save('openingDraft',read(false),'opening'),'stock-save-draft',false),
+    api.command('Lưu nháp',() => api.save('openingDraft',draftFields(),'opening'),'stock-save-draft',false),
     api.command('Xem đối chiếu',() => {
       const d = read(true);
       api.review(openingSummary(data,d,true),'Chốt đầu kỳ',() => api.save('open',d,'inventory'));
@@ -388,7 +391,18 @@ function receiptLine(v,line,remove) {
   }
   update();
   el.oninput = update;
-  return {el,read(final) {
+  return {el,fillEmpty(qty,unit) {
+    for(const [control,value] of [[received,qty],[price,unit]]) {
+      if(control.value==='' && value!=null) {
+        control.value=value;
+        update({target:control});
+      }
+    }
+  },base() {
+    if(!has(received,price,discount))return null;
+    const n=BigInt(received.value)*BigInt(price.value)-BigInt(discount.value);
+    return n>=0n&&n<=BigInt(maxMoney)?Number(n):null;
+  },read(final) {
     const l = {
       sku:v.sku,ordered:readInt(ordered,true),received:readInt(received,!final),good:readInt(good,!final),
       pending:readInt(pending,!final),bad:readInt(bad,!final),price:readInt(price,!final),discount:readInt(discount,!final)
@@ -441,12 +455,33 @@ function sourceReview(data,d,supplier,external) {
   }};
 }
 
+function addVendor(api,supplier) {
+  const panel=node('details','','st-extra-supplier');
+  const code=textField('supplierCode','',40),name=textField('supplierName','',100),contact=textField('supplierContact','',200,'Nếu có');
+  const add=api.command('Lưu và chọn',async()=>{
+    const vendor={code:required(code),name:required(name),contact:contact.value.trim(),active:true,version:0};
+    if(!await api.addSupplier(vendor))return;
+    option(supplier,vendor.code+' · '+vendor.name,vendor.code);
+    supplier.value=vendor.code;
+    code.value=name.value=contact.value='';
+    panel.open=false;
+    supplier.dispatchEvent(new Event('change',{bubbles:true}));
+    api.dirty();
+    api.alert('Đã lưu nhà cung cấp '+vendor.code+' · Phiếu chưa ghi kho',true);
+  },'stock-add-supplier',false);
+  panel.append(node('summary','+ Thêm nhà cung cấp ngay trên phiếu','st-link'),
+    grid(field('Mã nhà cung cấp',code),field('Tên nhà cung cấp',name),field('Liên hệ',contact),add));
+  panel.open=supplier.options.length===1;
+  return panel;
+}
+
 export function receiptForm(api,receipt) {
   const {body,actions,data} = api;
   const d = receipt?.data ?? {};
   const id = receipt?.id ?? crypto.randomUUID();
   const version = receipt?.version ?? 0;
   const supplier = supplierChoice(data.suppliers,d.supplier);
+  const newVendor=addVendor(api,supplier);
   const external = textField('external',d.external,100,'Nếu có');
   const review=sourceReview(data,d,supplier,external);
   const occurredAt = dateField('occurredAt',d.occurredAt);
@@ -458,13 +493,72 @@ export function receiptForm(api,receipt) {
   const accountName=textField('accountName',d.accountName,80,'Tên quỹ hoặc tài khoản');
   const inboundPaid=cash('inboundPaid',d.inboundPaid??0);
   const debt = debtFields(d);
+  let automatic=d.autoPayable??(d.payable==null);
+  const duplicate=box('st-notice');
+  const estimate=box('st-stack');
+  const reset=button('Dùng số tự tính',()=>{automatic=true;api.dirty();totals();},'st-link');
+  const feePaid=button('Đã trả riêng toàn bộ phí',()=>{
+    inboundPaid.value=fee.value;
+    api.dirty();
+    totals();
+  },'st-link');
+  debt.payable.oninput=()=>{automatic=false;};
+  const batchQuantity=intField('batchQuantity',null,'Thực nhận mỗi SKU');
+  batchQuantity.min=1;
+  const batchPrice=cash('batchPrice',null,'Giá mỗi món');
+  const batch=node('details');
+  batch.append(node('summary','Điền cùng số lượng hoặc giá cho nhiều SKU','st-link'),
+    grid(field('Thực nhận mỗi SKU',batchQuantity),field('Giá mỗi món (đ)',batchPrice),
+      api.command('Điền các ô trống',()=>{
+        const n=readInt(batchQuantity,true),unit=readInt(batchPrice,true);
+        if(n==null && unit==null)invalid(batchQuantity,'Nhập số lượng hoặc giá muốn điền.');
+        for(const line of selected.values())line.fillEmpty(n,unit);
+        api.dirty();
+        totals();
+      },'stock-fill-lines',false)));
   const sku = skuChoice(data.catalog);
+  const search=textField('search','',120,'Mã, tên, bí danh, màu, size');
+  search.type='search';
+  search.oninput=()=>{
+    const matches=data.catalog.filter(v=>findVariant(v,search.value));
+    sku.replaceChildren(...skuChoice(matches).options);
+    if(matches.length===1)sku.value=matches[0].sku;
+  };
   const list = box('st-stack');
   const count = chip('');
   const selected = new Map();
   const items = new Map(data.catalog.map(v => [v.sku,v]));
+  function totals() {
+    const key=sourceKey(external.value);
+    const existing=key&&data.receipts.find(r=>r.id!==id && r.data.supplier===supplier.value &&
+      sourceKey(r.data.external??'')===key);
+    duplicate.hidden=!existing;
+    duplicate.textContent=existing?'Trùng mã chứng từ với '+(existing.posted?'phiếu đã ghi kho':'nháp')+
+      ' #'+existing.number+'. Kiểm tra trước khi nhận hàng.':'';
+    const bases=[...selected.values()].map(line=>line.base());
+    const complete=bases.length && !bases.includes(null) &&
+      [discount,fee,inboundPaid].every(v=>/^\d+$/.test(v.value)&&v.validity.valid);
+    let total=complete?bases.reduce((n,v)=>n+v,0)-Number(discount.value)+Number(fee.value):null;
+    const separate=Number(inboundPaid.value);
+    if(total<Number(fee.value)||total>maxMoney||separate>Number(fee.value))total=null;
+    const late=review.read().review?.kind==='late';
+    const payable=late?0:total==null?null:total-separate;
+    if(automatic)debt.payable.value=payable??'';
+    const actual=debt.payable.value!==''&&debt.payable.validity.valid?Number(debt.payable.value):null;
+    const paid=debt.paid.value!==''&&debt.paid.validity.valid?Number(debt.paid.value):null;
+    reset.hidden=automatic;
+    feePaid.hidden=!Number(fee.value)||Number(fee.value)===separate;
+    estimate.replaceChildren(metrics([['Vốn nhập',amount(total)],['Phải trả theo phiếu',amount(payable)],
+      ['Còn nợ',amount(actual==null||paid==null?null:actual-paid),'focus'],
+      ['Tiền đã chi',amount(paid==null||inboundPaid.value===''?null:paid+separate)]]));
+    if(actual!=null&&paid!=null&&paid>actual)estimate.append(box('st-notice','Số đã trả vượt tiền phải trả.'));
+    else if((paid||separate)&&!account.value)estimate.append(box('st-notice','Chọn quỹ đã chi để sổ tài chính tự ghi nhận.'));
+    else if(actual!==payable || paid==null)estimate.append(hint('Đối chiếu số phải trả và đã trả. Sổ tài chính sẽ chờ nếu thiếu căn cứ.'));
+  }
   function updateCount() {
     count.textContent = selected.size+' dòng';
+    batch.hidden=selected.size<2;
+    totals();
   }
   function add(line) {
     const v = items.get(line.sku) ?? {sku:line.sku,name:'Không còn trong danh mục'};
@@ -476,7 +570,6 @@ export function receiptForm(api,receipt) {
     });
     selected.set(v.sku,entry);
     list.append(entry.el);
-    updateCount();
     return entry;
   }
   for (const l of d.lines ?? []) add(l);
@@ -489,29 +582,38 @@ export function receiptForm(api,receipt) {
     }
     const targets = all ? data.catalog.filter(it => it.code === v.code) : [v];
     const fresh = targets.filter(it => !selected.has(it.sku));
+    if(selected.size+fresh.length>200)return api.alert('Mỗi phiếu tối đa 200 SKU. Chọn ít dòng hơn.');
     if (!fresh.length) return api.alert('SKU đã có trên phiếu. Hãy sửa số lượng trên dòng đã nhập.');
     api.alert();
     api.dirty();
     const entries = fresh.map(it => add({sku:it.sku}));
+    updateCount();
     entries[0].el.querySelector('[name="received"]').focus();
   }
   body.append(
     card(heading(receipt ? 'Sửa nháp #'+receipt.number : 'Phiếu nhập mới',chip('Chưa tăng tồn','warning')),
       grid(field('Nhà cung cấp',supplier),field('Mã chứng từ bên ngoài',external),
         field('Thực nhận (giờ Việt Nam)',occurredAt),field('Ghi chú',note)),
+      duplicate,newVendor,
       hint('Chỉ nhập hàng thực nhận sau '+dateText(data.startedAt)+'. Đợt hàng đã kiểm kê cần điều chỉnh bằng chứng từ có lý do.')),
     card(heading('Hàng thực nhận',count),
       hint('Chọn một SKU để thêm dòng hoặc thêm mọi màu và size của mẫu đó. Ô Tốt ban đầu tính theo số nhận trừ chờ kiểm và lỗi.'),
+      field('Tìm SKU',search),
       box('st-picker',field('Biến thể',sku),button('+ Thêm dòng',() => addSelected(false)),
-        button('Thêm cả mẫu',() => addSelected(true))),list),
+        button('Thêm cả mẫu',() => addSelected(true))),batch,list),
     card(title('Giảm giá và chi phí mua'),
       grid(field('Giảm chung (đ)',discount),field('Phí mua chung (đ)',fee),field('Phân bổ',basis)),
       hint('Phân bổ giảm giá chung trước phí mua. Chọn số lượng nếu tổng trị giá bằng 0. Phí giao cho khách ghi riêng.')),
     review.panel,
-    card(title('Đối chiếu với nhà cung cấp'),grid(...debt.controls),
-      grid(field('Quỹ đã chi',account),field('Tên quỹ hoặc tài khoản',accountName),field('Phí mua đã trả riêng (đ)',inboundPaid)),
+    card(title('Đối chiếu với nhà cung cấp'),
+      grid(field('Phí mua đã trả riêng (đ)',inboundPaid),...debt.controls),row(feePaid,reset),
+      grid(field('Quỹ đã chi',account),field('Tên quỹ hoặc tài khoản',accountName)),estimate,
       hint('Phí trả riêng nằm trong phí mua chung, không tính vào nợ nhà cung cấp. Khi ghi kho, sổ trừ tiền đã trả và phí trả riêng. Khoản chưa rõ sẽ cần đối chiếu.'))
   );
+  for(const panel of body.children) {
+    panel.addEventListener('input',totals);
+    panel.addEventListener('change',totals);
+  }
   api.watch(latest => {
     const other = latest.receipts.find(r => r.id === id);
     if ((other?.version ?? 0) !== version || other?.posted) return 'Phiếu nhập đã thay đổi. Hãy đối chiếu bản mới trước khi tiếp tục.';
@@ -519,13 +621,17 @@ export function receiptForm(api,receipt) {
   });
   function read(final) {
     if (final && !selected.size) invalid(sku,'Cần thêm ít nhất một SKU thực nhận.');
+    if(newVendor.open && [...newVendor.querySelectorAll('input')].some(el=>el.value))
+      invalid(newVendor.querySelector('input'),'Hãy lưu nhà cung cấp đang nhập trước khi lưu phiếu.');
+    totals();
     return {
       id,version,supplier:required(supplier),external:external.value.trim(),occurredAt:readTime(occurredAt),
       note:note.value.trim(),fee:readInt(fee,!final),discount:readInt(discount,!final),basis:basis.value,
       account:account.value||null,accountName:accountName.value.trim(),inboundPaid:readInt(inboundPaid,!final),
-      ...debt.read(),...review.read(),lines:[...selected.values()].map(item => item.read(final))
+      autoPayable:automatic,...debt.read(),...review.read(),lines:[...selected.values()].map(item => item.read(final))
     };
   }
+  api.onLeaveDraft('receiptDraft',()=>read(false));
   actions.append(
     api.command('Lưu nháp',() => api.save('receiptDraft',read(false),'receipts'),'stock-save-draft',false),
     api.command('Xem phân bổ',async () => {
@@ -675,15 +781,78 @@ export function supplierForm(api,s) {
 }
 
 export function skuForm(api) {
-  const code = textField('code','',40);
+  const code = textField('code',api.view.code,40);
   const name = textField('name','',100);
   const sku = textField('sku','',40);
   const aliases = textField('aliases','',1220,'Cách nhau bằng dấu phẩy');
-  const size = textField('size','',24,'Nếu có');
-  const color = textField('color','',40,'Nếu có');
+  const size = textField('size','',500,'90, 100, 110');
+  const color = textField('color','',500,'Hồng, Xanh');
   const price = intField('price',null,'',100_000_000);
   price.min = 1;
   const active = pick('active',[['yes','Đang bán'],['no','Ngừng bán']]);
+  const countedEmpty=input('checkbox','','');
+  countedEmpty.name='countedEmpty';
+  const preview=box('st-stack');
+  const single=field('SKU',sku);
+  const submit=api.command('Tạo SKU',save);
+  const rows=new Map();
+  const choices=value=>value.split(/[,;\n]/u).map(s=>s.trim()).filter(Boolean);
+  const suffix=s=>fold(s).replace(/[^\p{L}\d]+/gu,'-').replace(/^-|-$/g,'').toUpperCase();
+  const modelCode=()=>code.value.trim().toUpperCase();
+  let matrix=false;
+  function refresh() {
+    const colors=choices(color.value),sizes=choices(size.value);
+    if(!colors.length)colors.push('');
+    if(!sizes.length)sizes.push('');
+    const count=colors.length*sizes.length;
+    matrix=count>1;
+    single.hidden=matrix;
+    const prior=new Map(rows);
+    rows.clear();
+    preview.replaceChildren();
+    submit.disabled=false;
+    if(!matrix) {
+      submit.textContent='Tạo SKU';
+      return;
+    }
+    if(count>200) {
+      submit.disabled=true;
+      preview.append(box('st-notice','Chia ma trận thành các đợt tối đa 200 SKU.'));
+      return;
+    }
+    const code=modelCode();
+    const used=new Map(api.data.catalog.filter(v=>v.code===code).map(v=>[variantKey(v),v.sku]));
+    const table=node('table','','st-matrix st-create-matrix');
+    const head=table.createTHead().insertRow();
+    head.append(node('th','Màu / Size'),...sizes.map(s=>node('th',s||'Không size')));
+    const body=table.createTBody();
+    for(const color of colors) {
+      const line=body.insertRow();
+      line.append(node('th',color||'Không màu'));
+      for(const size of sizes) {
+        const cell=line.insertCell(),key=variantKey({color,size});
+        cell.dataset.size=size?'Size '+size:'Không size';
+        if(used.has(key)||rows.has(key)) {
+          cell.append(chip(used.has(key)?'Đã có · '+used.get(key):'Trùng ô'));
+          continue;
+        }
+        const generated=[code,suffix(color),suffix(size)].filter(Boolean).join('-');
+        const old=prior.get(key);
+        const control=textField('variantSku',old && old.control.value!==old.generated?old.control.value:generated,40);
+        control.setAttribute('aria-label',['SKU',color,size].filter(Boolean).join(' '));
+        rows.set(key,{control,generated,color,size});
+        cell.append(control);
+      }
+    }
+    preview.append(hint('Sửa mã ngay trong ô. Xóa mã để bỏ qua một ô. Biến thể đã có được giữ nguyên.'),box('st-table',table));
+    updateCount();
+  }
+  function updateCount() {
+    const n=[...rows.values()].filter(r=>r.control.value.trim()).length;
+    submit.textContent='Tạo '+n+' SKU';
+    submit.disabled=!n;
+  }
+  preview.oninput=updateCount;
   function existing() {
     return api.data.catalog.find(v => v.code === code.value.trim().toUpperCase());
   }
@@ -694,21 +863,35 @@ export function skuForm(api) {
       aliases.value = v?.aliases.join(', ') ?? '';
     }
     name.readOnly = aliases.readOnly = !!v;
+    refresh();
   };
-  api.body.append(card(title('Thêm SKU'),
-    hint('Mỗi màu và size có một SKU riêng. Nhập mã mẫu đã có để dùng lại tên và bí danh. Có thể để trống size cho phụ kiện.'),
-    api.data.enabled && hint('Sau khi tạo, vào Tồn kho và chọn Xử lý để ghi số đếm ban đầu. Nhập 0 nếu chưa có hàng tại shop.'),
-    grid(field('Mã mẫu',code),field('SKU',sku),field('Tên mẫu',name),field('Bí danh',aliases),
-      field('Màu',color),field('Size',size),field('Giá bán (đ)',price),field('Trạng thái',active))));
-  api.watch(() => '');
-  api.actions.append(api.command('Tạo SKU',() => {
+  color.oninput=size.oninput=refresh;
+  code.onchange();
+  api.body.append(card(title('Thêm SKU theo màu × size'),
+    hint('Nhập nhiều màu hoặc size cách nhau bằng dấu phẩy để tạo ma trận. Bỏ trống màu hoặc size nếu là phụ kiện.'),
+    grid(field('Mã mẫu',code),field('Tên mẫu',name),field('Bí danh',aliases),
+      field('Màu',color),field('Size',size),single,field('Giá danh mục (đ)',price),field('Trạng thái',active)),
+    preview,hint('Giá LIVE đặt theo phiên. SKU mới chưa đăng web.'),
+    api.data.enabled && field('Đã kiểm đếm và xác nhận tất cả SKU mới đều có tồn ban đầu bằng 0',countedEmpty),
+    api.data.enabled && hint('Để trống nếu chưa kiểm. Sau đó chọn Xử lý để ghi số đếm trước khi nhập hoặc bán.')));
+  api.watch(latest=>latest.catalog.length!==api.data.catalog.length?'Danh mục vừa thay đổi. Kiểm tra lại mã SKU.':'');
+  api.actions.append(submit);
+  function save() {
     const old = existing();
+    const variants=matrix?[...rows.values()].map(({control,color,size})=>({sku:control.value.trim(),color,size})).filter(v=>v.sku):
+      [{sku:required(sku),color:choices(color.value)[0]??'',size:choices(size.value)[0]??''}];
+    const codes=new Set(api.data.catalog.map(v=>v.sku));
+    for(const v of variants) {
+      const value=v.sku.toUpperCase();
+      if(value.length>40 || codes.has(value))
+        invalid(matrix?rows.get(variantKey(v)).control:sku,'SKU '+value+' bị trùng hoặc dài quá 40 ký tự.');
+      codes.add(value);
+    }
     return api.save('sku',{
-      code:required(code),sku:required(sku),name:old?.name ?? required(name),
-      aliases:old?.aliases ?? aliases.value.split(',').map(s => s.trim()).filter(Boolean),
-      size:size.value.trim(),color:color.value.trim(),price:readInt(price),active:active.value === 'yes'
+      code:required(code),name:old?.name ?? required(name),aliases:old?.aliases??choices(aliases.value),
+      variants,price:readInt(price),active:active.value==='yes',countedEmpty:countedEmpty.checked
     },'inventory');
-  }));
+  }
 }
 
 export function parcelSummary(p) {

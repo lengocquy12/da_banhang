@@ -330,7 +330,10 @@ function detail(product, editing) {
   update();
 }
 
-const summary = amount => `${online?'<div class="line"><small>Tiền hàng</small><b>'+money(amount)+'</b></div><div class="line"><small>Phí giao hàng</small><small>Chưa gồm, shop báo sau</small></div>':''}
+let quote=null;
+const summary = amount => quote?`<div class="line"><b>Tổng tiền hàng</b><strong data-total>${money(amount)}</strong></div>
+  ${quote.ready?`<div class="line"><span>${quote.cod?'Cọc bây giờ':'Thanh toán ngay'}</span><b>${money(quote.target)}</b></div>
+  <div class="line"><span>Khi nhận hàng</span><b>${money(quote.cod)}</b></div>`:'<p class="alert">Shop đang tạm dừng nhận cọc.</p>'}`:`${online?'<div class="line"><small>Tiền hàng</small><b>'+money(amount)+'</b></div><div class="line"><small>Phí giao hàng</small><small>Chưa gồm, shop báo sau</small></div>':''}
   <div class="line total">${online?'Còn phải trả':'Tổng tiền'}<strong data-total>${money(amount)}</strong></div>`;
 const cartSum = () => cart.reduce((sum, l) => sum + l.qty * l.price, 0);
 function cartItem(line, compact = false) {
@@ -367,6 +370,7 @@ async function refreshCart(proceed=false) {
     if (current!==generation) return;
     cartError='';
     issues=result.issues;
+    quote=result.deposit??null;
     if (issues.length) {
       const latest=await shop.readCatalog();
       if (current!==generation) return;
@@ -442,7 +446,10 @@ function showCart() {
 }
 $('#cart').onclick = ()=>pending?checkout():refreshCart();
 
-function checkout() {
+function checkout(notice='') {
+  if(pending?.quote)quote=pending.quote;
+  const cta=quote?(!quote.ready?'Tạm dừng nhận đơn':(quote.cod?'Đặt hàng và cọc ':'Đặt hàng và thanh toán ')+money(quote.target)):
+    online?'Gửi đơn cho shop':'Đặt đơn thử';
   openSheet('Thông tin nhận hàng', `
     <form autocomplete="off">
       <div class="body">
@@ -453,13 +460,14 @@ function checkout() {
         ${online?'<label>Ghi chú (nếu có)<input name="note" maxlength="300" placeholder="Lưu ý khi giao hàng"></label>':''}
         <h3>${online?'Đơn hàng':'Đơn thử'} · ${units(cart)} món</h3>
         ${cart.map(l => cartItem(l, true)).join('')}
-        ${online?'<p>Chưa giữ hàng. Shop kiểm tra lại tồn khi xác nhận đơn.</p>':shop.scenario(esc(cart[0].sku))}
+        ${quote?'<p>Tổng chỉ gồm tiền hàng. Shop giữ hàng tối đa 15 phút sau khi đặt.</p>':
+          online?'<p>Chưa giữ hàng. Shop kiểm tra lại tồn khi xác nhận đơn.</p>':shop.scenario(esc(cart[0].sku))}
         ${conditions?'<div class="conditions">'+conditions+'</div>':''}
       </div>
       <div class="bottom">
         <div role="alert" class="alert" hidden></div>
         ${summary(cartSum())}
-        <button class="primary" id="submit">${online?'Gửi đơn cho shop':'Đặt đơn thử'}</button>
+        <button class="primary" id="submit"${disabled(quote && !quote.ready && !pending)}>${cta}</button>
       </div>
     </form>`, showCart);
   const fields = [...dialog.querySelectorAll('form input')];
@@ -471,6 +479,13 @@ function checkout() {
     fill(); persist();
   };
   const alert = $('form .alert');
+  if(notice){alert.hidden=false;alert.textContent=notice;}
+  $('form').onkeydown=e=>{
+    if(e.key==='Enter' && e.target.tagName==='INPUT' && !e.isComposing) {
+      e.preventDefault();
+      fields[fields.indexOf(e.target)+1]?.focus();
+    }
+  };
   const submit = $('#submit');
   const lock = locked => {
     for (const item of [...fields, $('#fill'), $('.close'), $('.back'), $('#scenario')]) if (item) item.disabled = locked;
@@ -490,7 +505,7 @@ function checkout() {
     alert.hidden = true;
     submit.disabled = true;
     submit.textContent = 'Đang kiểm tra…';
-    pending ??= structuredClone({ key: crypto.randomUUID(), source, recipient, lines: cart });
+    pending ??= structuredClone({ key: crypto.randomUUID(), source, recipient, lines: cart,quote,policyRevision:quote?.revision });
     persist();
     try {
       if (!online) await new Promise(resolve => setTimeout(resolve, 350));
@@ -512,8 +527,17 @@ function checkout() {
       }
       alert.textContent=online && pending?'Chưa nhận được phản hồi. Hãy kết nối mạng và gửi lại cùng yêu cầu.':error.message;
       alert.hidden = false;
+      if(error.reprice){
+        const old=quote?.target;
+        try {
+          const result=await shop.checkCart(cart);
+          quote=result.deposit;
+          if(result.issues.length){issues=result.issues;return showCart();}
+          return checkout((old?'Cọc trước đó '+money(old)+'. ':'')+error.message);
+        }catch{ alert.textContent='Chưa cập nhật được mức cọc. Hãy quay lại giỏ để kiểm tra.'; }
+      }
       submit.disabled = false;
-      submit.textContent = pending ? 'Gửi lại cùng yêu cầu' : online?'Gửi đơn cho shop':'Đặt đơn thử';
+      submit.textContent = pending ? 'Gửi lại cùng yêu cầu' : cta;
     } finally {
       busy = false;
     }
@@ -521,18 +545,20 @@ function checkout() {
 }
 
 function confirmation(result) {
-  openSheet(online?'Shop đã nhận yêu cầu':'Xác nhận đơn thử', `
+  const automatic=!!quote?.ready;
+  openSheet(automatic?'Đơn hàng của bạn':online?'Shop đã nhận yêu cầu':'Xác nhận đơn thử', `
     <div class="body">
-      <div class="receipt">
+      <div class="receipt${automatic?' receipt-compact':''}">
         <span>${icon('check')}</span>
-        <h3>${online?'Chờ shop xác nhận':'Đã tạo đơn thử'}</h3><strong>${esc(result.id)}</strong>
+        <h3>${automatic?'Đã đặt hàng':online?'Chờ shop xác nhận':'Đã tạo đơn thử'}</h3><strong>${automatic?money(result.total):esc(result.id)}</strong>
         <p>${source === 'zalo' ? 'Liên kết Zalo' : 'Cửa hàng web'}${sample?' · Dữ liệu minh họa':''}</p>
       </div>
-      ${cart.map(l => cartItem(l, true)).join('')}
-      ${summary(result.total)}
-      ${online?`<p>Chưa giữ hàng. Shop sẽ kiểm tra lại số lượng và liên hệ trước khi giao.</p>
+      ${automatic?`<div id="order-result" role="status"></div><div class="payment-box" aria-live="polite">Đang chuẩn bị mã. Vui lòng không gửi lại đơn.</div>
+        <details><summary>Chi tiết đơn · ${money(result.total)}</summary>${cart.map(l=>cartItem(l,true)).join('')}</details>`:
+        cart.map(l => cartItem(l, true)).join('')+summary(result.total)}
+      ${online?`${automatic?'':'<p>Chưa giữ hàng. Shop sẽ kiểm tra lại số lượng và liên hệ trước khi giao.</p>'}
         <label>Liên kết tra cứu riêng<input id="receipt-link" readonly></label>
-        <small>${local?'Chỉ mở trên máy này. ':''}Giữ kín liên kết để tra đơn và thanh toán khi shop xác nhận.</small>
+        <small>${local?'Chỉ mở trên máy này. ':''}Giữ kín liên kết để theo dõi đơn.</small>
         <div class="line"><button id="copy-status">Sao chép liên kết</button><button id="current-status">Xem trạng thái</button></div>`
         :'<p>Đơn chỉ hiển thị trên trang này. Không giữ hàng, thu tiền hay giao hàng.</p>'}
     </div>
@@ -540,11 +566,12 @@ function confirmation(result) {
   cart = [];
   issues = [];
   recipient = { name: '', phone: '', address: '', note:'' };
-  guest?.confirmation(result.token);
+  quote=null;
+  guest?.confirmation(result.token,automatic);
   persist();
   source = 'web';
   $('#qty').textContent = 0;
-  history.replaceState(null, '', home);
+  history.replaceState(automatic?{privateLookup:true}:null, '', home);
   $('#home').onclick = () => { dialog.close(); reset(); window.scrollTo(0, 0); };
 }
 

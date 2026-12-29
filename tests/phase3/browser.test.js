@@ -143,6 +143,7 @@ test('GĐ3 • Chrome 375 và 1366 px, hai cổng, sáu bước qua quản lý, 
   await p.locator('.ds-open').first().waitFor();
   assert.equal(await p.locator('.ds-open').count(),2);
   await p.goto(url+'/live?phien='+roomId+'&show=stock');
-  await p.getByText('Đầu kỳ',{exact:true}).first().waitFor();
+  await p.getByText('Tồn kho',{exact:true}).first().waitFor();
+  await p.locator('.st-tab[data-page=opening]').waitFor({state:'hidden'});
   assert.equal(await db.transaction(async tx=>(await tx.query("SELECT count(*)::int n FROM print_jobs WHERE channel=$1 AND origin='auto' AND state='simulated'",[channel])).rows[0].n,true),1);
 });

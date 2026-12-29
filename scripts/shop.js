@@ -4,6 +4,9 @@ import {OrderError} from '../lib/orders/validation.js';
 import {runtime,verifiedDatabase,statusReader} from '../lib/operations/runtime.js';
 import {createPhaseServer} from '../lib/phase3/server.js';
 import {syncPayments,paymentStatus} from '../lib/pay/service.js';
+import {savePolicy,readPolicy} from '../lib/pay/deposit.js';
+import {query} from '../lib/orders/managed-read.js';
+import {randomUUID} from 'node:crypto';
 
 export async function startShop({acceptance=false,doctor=false,env=loadConfig()}={}) {
   let db,server,job,timer,closing;
@@ -25,6 +28,12 @@ export async function startShop({acceptance=false,doctor=false,env=loadConfig()}
       if(!doctor){
         await trial.trialOwner(db);
         await trial.seedTrial(db,cfg.shop);
+        await db.transaction(async tx=>{
+          const q=query(tx);
+          await q('SELECT channel FROM draft_shops WHERE channel=$1 FOR UPDATE',[cfg.shop]);
+          if(!(await readPolicy(q,cfg.shop)).configured)await savePolicy(q,{db,channel:cfg.shop,role:'owner',
+            actor:'Khởi tạo nghiệm thu',acceptance:true,requestId:randomUUID()},{amount:50000,revision:0,enabled:true,mode:'practice'});
+        });
       }
     } else {
       if(env.EULER_API_KEY)process.env.EULER_API_KEY=env.EULER_API_KEY;

@@ -7,6 +7,7 @@ import { connectFeed, currentChats, refreshRows, timeOf } from './feed.js';
 import { lineEditor } from './lines.js';
 import { catalogPanel } from './catalog.js';
 import { sameSelection } from './selection.js';
+import {quickConfirm} from './desk/live.js';
 
 const customerKey = chat => chat.userId ? 'u:' + chat.userId : 't:' + chat.key;
 const title = customer => [customerNo(customer.number), customer.nickname || customer.username || 'Khách tạm'].join(' · ');
@@ -421,9 +422,14 @@ export function orderPanel(socket,manage) {
     else {
       footer(back,button('+ Thêm món',() => compose(null,order),'small accent'));
       const session=scope;
-      if (order.total>0 && token) actions.append(button('Chốt và in',()=>{
-        if(token && !busy && session===scope && selected===order) manage(session.split(':').at(-1),customer);
-      },'small quick-bill'));
+      if (order.total>0 && token) {
+        const roomId=session.split(':').at(-1);
+        const eligible=()=>!!token&&!busy&&session===scope&&selected?.customer===customer&&!ended;
+        const show=()=>{if(eligible())manage(roomId,customer);};
+        const confirm=button('Chốt và in',show,'small quick-bill');
+        actions.append(confirm);
+        if(location.pathname==='/live')quickConfirm(socket,confirm,body,roomId,customer,eligible,show,problem);
+      }
     }
   }
 

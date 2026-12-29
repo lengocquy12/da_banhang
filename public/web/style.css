@@ -71,6 +71,21 @@
 .web-admin .web-item { display:grid; grid-template-columns:minmax(0,1fr) 75px auto; align-items:center; gap:12px }
 .web-admin .web-item button { color:#a3432e }
 .web-admin [data-total] { color:var(--web-teal); font-size:23px; letter-spacing:-.03em }
+.web-admin .web-hits { display:grid;gap:5px;max-height:190px;overflow-y:auto }
+.web-admin .web-hits button { text-align:left;justify-content:start }
+.web-admin .web-hits:empty { display:none }
+.web-admin [data-deposit] { background:#eef8f3;border-radius:12px;padding:12px;gap:7px }
+.web-admin [data-deposit]:empty { display:none }
+@media(min-width:741px){
+  .web-admin .web-zalo .web-end { position:sticky;bottom:10px;padding:10px 12px;background:white;border:1px solid var(--web-border);border-radius:14px;z-index:1 }
+  .web-admin .web-zalo .web-stack { gap:12px }
+}
+@media (max-width:740px){
+  .web-admin .web-zalo .web-end { position:sticky;bottom:0;z-index:1;background:white;border-radius:12px;padding:10px 10px calc(10px + env(safe-area-inset-bottom)) }
+  .web-admin .web-zalo .web-end button { width:auto;flex:1 }
+  .web-admin .web-zalo .web-end span { flex-basis:100% }
+  .web-admin .web-zalo:has(input:focus,textarea:focus,select:focus) .web-end { position:static }
+}
 @media (max-width:960px) {
   .web-admin .web-grid { grid-template-columns:minmax(0,1fr) }
 }

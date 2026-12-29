@@ -27,6 +27,7 @@ export function privateLink(memory) {
   return token;
 }
 
+const money=n=>Number(n).toLocaleString('vi-VN')+'đ';
 function paymentBox(container,payment,refresh) {
   container.replaceChildren();
   if (!payment) return;
@@ -37,16 +38,23 @@ function paymentBox(container,payment,refresh) {
     container.append(el);
     return el;
   };
-  if (state==='paid') return add('b','Shop đã nhận tiền. Cảm ơn bạn!');
+  const d=payment.deposit;
+  if (payment.delivered) return add('b','Đã giao hàng. Cảm ơn bạn!');
+  if (payment.shipped) return add('b','Đang giao hàng. Không chuyển thêm tiền.');
+  if (d?.waived && d.ready) return add('b','Shop đã miễn cọc · Trả '+money(d.cod)+' khi nhận hàng');
+  if (state==='creating') return add('b','Đang chuẩn bị mã. Vui lòng không gửi lại đơn.');
+  if (state==='paid') return add('b',!d?'Shop đã nhận tiền. Cảm ơn bạn!':d.cod?
+    'Đã nhận cọc '+money(d.received)+' · Trả '+money(d.cod)+' khi nhận hàng':'Đã thanh toán đủ · '+money(d.received));
   if (state==='review') return add('b','Shop đang đối chiếu khoản thanh toán. Không chuyển thêm tiền.');
   if (state!=='pending' || !(Date.parse(expiresAt)>Date.now())) {
     return add('b','Yêu cầu thanh toán hết hiệu lực. Nếu đã chuyển tiền, đừng chuyển lại. Bấm “Xem trạng thái” hoặc liên hệ shop.');
   }
-  add('span','Số tiền còn phải trả');
+  add('span',d?.cod?'Cọc giữ hàng':'Số tiền còn phải trả');
   add('strong',Number(amount).toLocaleString('vi-VN')+'đ');
   const time=new Date(expiresAt).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'});
   add('small','Dùng đến '+time+' (giờ Việt Nam)');
   if (simulation) add('b','QR mô phỏng · Không chuyển tiền thật');
+  if(d)add('b',d.cod?'Trả '+money(d.cod)+' khi nhận hàng':'Không cần trả thêm khi nhận hàng');
   if (image?.startsWith('data:image/png;base64,')) {
     const img=add('img','');
     img.alt=simulation?'Mã QR mô phỏng':'Mã QR thanh toán';
@@ -59,6 +67,19 @@ function paymentBox(container,payment,refresh) {
     // Recheck after any change to the deposit, stock hold, amount or order.
     open.onclick=()=>refresh(payment);
   }
+  if(d && !simulation && payment.accountNumber && payment.description){
+    add('small',[payment.account,payment.bank,payment.accountNumber].filter(Boolean).join(' · '));
+    add('b','Nội dung '+payment.description);
+    for(const [caption,value] of [['Sao chép số tài khoản',payment.accountNumber],['Sao chép nội dung',payment.description]]) {
+      const copy=add('button',caption);
+      copy.type='button';
+      copy.onclick=async()=>{
+        try {await navigator.clipboard.writeText(value);copy.textContent='Đã sao chép';}
+        catch {copy.textContent='Sao chép thủ công từ thông tin trên';}
+      };
+    }
+    if(payment.notice)add('small',payment.notice);
+  }
   add('small','Nếu đã chuyển, hãy xem lại trạng thái trước khi làm tiếp.');
 }
 
@@ -68,9 +89,10 @@ export function bindGuest(shop,openSheet,memory) {
   button.onclick=()=>lookup(memory.load('receipt') || '');
   const link=token=>shop.home+'#'+token;
   const dialog=$('dialog');
-  let timer;
+  let timer,reopen;
   const forget=()=>{
     clearTimeout(timer);
+    reopen=null;
     if (history.state?.privateLookup) {
       memory.set('lookup',null);
       history.replaceState(null,'',location.pathname+location.search);
@@ -90,7 +112,11 @@ export function bindGuest(shop,openSheet,memory) {
         <p>Chỉ chia sẻ liên kết này với người nhận hàng.</p>
       </div>
       <div class="bottom"><button id="lookup" class="primary">Xem trạng thái</button></div>`);
-    const input=$('#order-token'),result=$('#order-result'),check=$('#lookup');
+    observe(token,$('#order-token'),$('#lookup'));
+  }
+  function observe(token,input,check) {
+    clearTimeout(timer);
+    const result=$('#order-result');
     const box=$('.payment-box');
     input.value=token;
     input.oninput=()=>{
@@ -99,14 +125,13 @@ export function bindGuest(shop,openSheet,memory) {
       box.replaceChildren();
     };
     const active=()=>dialog.open && check.isConnected;
-    const refresh=async prior=>{
+    let previous='',until=Date.now()+16*60000,attempts=0;
+    const refresh=async (prior,background=false)=>{
       if (check.disabled || !active()) return;
       clearTimeout(timer);
       check.disabled=true;
       input.disabled=true;
-      result.className='';
-      result.textContent='Đang kiểm tra…';
-      box.replaceChildren();
+      if(!background){result.className='';result.textContent='Đang kiểm tra…';box.replaceChildren();previous='';}
       try {
         const text=input.value.trim();
         const value=text.startsWith(shop.home+'#')?text.split('#')[1]:text;
@@ -116,27 +141,35 @@ export function bindGuest(shop,openSheet,memory) {
         if (!active()) return;
         const {payment}=response;
         if (prior && payment?.state==='pending' && !payment.simulation && prior.checkout===payment.checkout &&
-            prior.amount===payment.amount && Date.parse(payment.expiresAt)>Date.now()) {
+            prior.amount===payment.amount && prior.expiresAt===payment.expiresAt && Date.parse(payment.expiresAt)>Date.now() &&
+            /^https:\/\/pay\.payos\.vn\/[a-zA-Z0-9/_-]+$/.test(payment.checkout)) {
           location.assign(payment.checkout);
           return;
         }
         result.textContent=paymentOnly?'':response.code+' · '+response.state;
         if (!paymentOnly) result.className='success-line';
-        paymentBox(box,payment,refresh);
+        const current=JSON.stringify(response);
+        const remaining=Date.parse(payment?.expiresAt)-Date.now();
+        if(previous!==current || remaining<=0)paymentBox(box,payment,refresh);
+        previous=current;
         // Nhập tay có thể khóa QR trước khi webhook đến. Tiếp tục đọc trạng thái
         // đến hạn gốc, kể cả khi mã đã ẩn. Chỉ thao tác của khách mới mở payOS.
-        const remaining=Date.parse(payment?.expiresAt)-Date.now();
-        if (remaining>0 && ['pending','review','invalid'].includes(payment?.state)) {
-          const delay=Math.min(15000,Math.max(1000,remaining));
-          timer=setTimeout(()=>refresh(),delay);
+        if ((remaining>0||payment?.state==='creating') && ['creating','pending','review','invalid'].includes(payment?.state)
+          && !payment?.deposit?.waived && !payment?.shipped && Date.now()<until) {
+          const delay=Math.min(payment.deposit?(attempts++<10?1500:5000):15000,Math.max(750,remaining||1000));
+          timer=setTimeout(()=>refresh(null,true),delay);
         }
       } catch (error) {
+        previous='';
+        box.replaceChildren();
         result.textContent=error.retry || error instanceof TypeError?'Chưa thể tra cứu. Vui lòng thử lại.':error.message;
         result.className='alert';
+        if(active() && error.retry!==false && Date.now()<until && validLink(input.value))timer=setTimeout(()=>refresh(null,true),8000);
       } finally { input.disabled=check.disabled=false; }
     };
-    check.onclick=()=>refresh();
-    if (token) check.click();
+    reopen=()=>{until=Date.now()+16*60000;refresh();};
+    check.onclick=reopen;
+    if (token) refresh();
   }
   function launch(token) {
     if (!validLink(token)) return false;
@@ -147,11 +180,11 @@ export function bindGuest(shop,openSheet,memory) {
     const token=privateLink(memory);
     if (!dialog.open || !$('.close')?.disabled) launch(token);
   });
-  window.addEventListener('pageshow',event=>{ if (event.persisted && dialog.open) $('#lookup')?.click(); });
-  document.addEventListener('visibilitychange',()=>{if (!document.hidden && dialog.open && $('.payment-box')?.childElementCount) $('#lookup')?.click();});
+  window.addEventListener('pageshow',event=>{ if (event.persisted && dialog.open) reopen?.(); });
+  document.addEventListener('visibilitychange',()=>{if (!document.hidden && dialog.open && $('.payment-box')?.childElementCount) reopen?.();});
   return {
     launch,
-    confirmation(token) {
+    confirmation(token,automatic) {
       memory.set('receipt',token);
       const input=$('#receipt-link');
       input.value=link(token);
@@ -161,7 +194,10 @@ export function bindGuest(shop,openSheet,memory) {
         try { await navigator.clipboard.writeText(input.value); button.textContent='Đã sao chép'; }
         catch { button.textContent='Nhấn Ctrl+C để sao chép'; }
       };
-      $('#current-status').onclick=()=>lookup(token);
+      if(automatic){
+        memory.set('lookup',token);
+        observe(token,{value:token},$('#current-status'));
+      }else $('#current-status').onclick=()=>lookup(token);
     }
   };
 }

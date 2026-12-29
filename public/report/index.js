@@ -6,13 +6,13 @@ const labels={
   confirmed:'Doanh số đã chốt',revenue:'Doanh thu đã giao',received:'Thực thu bán hàng',
   expenses:'Chi phí',cogs:'Giá vốn đã bán',money:'Tiền thực có',other:'Tài sản còn lại'
 };
-const sources={all:'Tất cả kênh',tiktok_live:'TikTok LIVE',web:'Website',zalo:'Zalo',common:'Chưa phân bổ'};
+const sources={all:'Tất cả kênh',tiktok_live:'TikTok LIVE',web:'Website',zalo:'Zalo',manual:'Nhập tay',common:'Chưa phân bổ'};
 const names={opening:'Đầu kỳ',purchase:'Nhập hàng',handover:'Bàn giao',delivered:'Đã giao',return:'Duyệt trả',
   deposit:'Thu khách',refund:'Hoàn tiền',settlement:'Đối soát',expense:'Chi',income:'Thu khác',transfer:'Chuyển quỹ',
   contribute:'Góp vốn',withdraw:'Rút vốn',paySupplier:'Trả nhà cung cấp',collect:'Thu nợ',payOther:'Trả khác',
   adjust:'Điều chỉnh',stock:'Kho',confirm:'Xác nhận'};
 const help={
-  confirmed:'Giá trị hiện tại của các đơn đã chốt trong kỳ, chưa trừ hàng trả và loại đơn đã hủy.',
+  confirmed:'Giá trị hiện tại của đơn đã chốt trong kỳ, chưa trừ hàng trả. Loại đơn đã hủy và đơn web đang giữ tạm chờ cọc.',
   revenue:'Giá trị giao thành công trừ phần trả đã duyệt. Cọc và đối soát không làm tăng doanh thu.',
   received:'Thu trực tiếp và tiền hãng chuyển sau phí, trừ khoản đã hoàn. Không gồm vốn góp hay tiền chuyển quỹ.',
   profit:'Doanh thu thuần trừ vốn đã bán và chi phí. Khi lọc kênh, xem riêng các khoản chưa phân bổ.',
@@ -42,6 +42,7 @@ const select=(label,name,choices,current)=>`<select aria-label="${label}" name="
 const dateInput=(name,value,label)=>`<input required type="date" name="${name}" aria-label="${label}" value="${value}">`;
 const show=(api,value)=>value==null?'<span class="rp-unknown">Chưa đủ dữ liệu</span>':e(api.money(value));
 const orderCode=id=>'DH'+String(id).padStart(6,'0');
+const selections=new Map();
 
 function filters(r) {
   const f=r.filter;
@@ -96,7 +97,7 @@ function activity(r,api) {
     <div class="rp-kpis">${moneyTile(api,'confirmed',m.confirmed,'order','rp-blue')}${moneyTile(api,'revenue',m.revenue,'box','rp-purple')}
       ${moneyTile(api,'received',m.received,'wallet','rp-yellow')}${moneyTile(api,'profit',m.profit,'trend','rp-green')}</div>
     ${showNote?`<div class="rp-note">${icon('alert')}<span>Lãi đã ghi nhận khi giao. Shop còn ${show(api,r.total.cod)} COD chờ về, chưa thể dùng để chi.</span>
-      <button type="button" data-go="pay">Đối soát ${icon('arrow')}</button></div>`:''}
+      <button type="button" data-go="pay" data-tab="cod">Đối soát ${icon('arrow')}</button></div>`:''}
     ${f.source!=='all'?`<p>Chỉ số kết quả đã lọc theo ${sources[f.source]}${f.roomId?' · '+e(f.roomId):''}. Số dư và tồn kho giữ theo toàn shop hiện tại.</p>`:''}
   </section>`;
 }
@@ -116,10 +117,10 @@ function issues(r) {
 }
 function inventory(r,api,key) {
   const low=key==='low',rows=r.inventory[key];
-  return `<article class="rp-card rp-stock"><div class="rp-heading"><h2>${low?'Sắp hết hàng':'Bán chậm'}</h2><button data-go="stock">Kho hàng ${icon('arrow')}</button></div>
+  return `<article class="rp-card rp-stock"><div class="rp-heading"><h2>${low?'Sắp hết hàng':'Bán chậm'}</h2><button data-go="stock" ${low?'data-filter="low"':''}>Kho hàng ${icon('arrow')}</button></div>
     <p>${low?'Còn tối đa 3 sản phẩm có thể bán.':'Còn hàng và giao tối đa 2 món trong 30 ngày, gồm cả mẫu mới.'}</p>
     ${rows.length?`<div class="rp-scroll"><table><thead><tr><th>SKU</th><th>Còn bán</th><th>Đã giao</th><th>Vốn hàng</th></tr></thead>
-      <tbody>${rows.map(l=>`<tr><th><button type="button" data-go="stock">${e(l.sku)}</button><small>${e([l.name,l.color,l.size].filter(Boolean).join(' · '))}</small></th>
+      <tbody>${rows.map(l=>`<tr><th><button type="button" data-go="stock" data-sku="${e(l.sku)}">${e(l.sku)}</button><small>${e([l.name,l.color,l.size].filter(Boolean).join(' · '))}</small></th>
         <td>${l.available}</td><td>${l.sold}</td><td>${show(api,l.value)}</td></tr>`).join('')}</tbody></table></div>`:
       '<p class="rp-empty">Chưa có SKU thuộc nhóm này.</p>'}
     ${low&&r.inventory.unknown.length?`<p>Chưa kiểm đếm ${r.inventory.unknown.length} SKU.</p>`:''}</article>`;
@@ -140,7 +141,7 @@ function details(root,r,api,key,filter) {
     ${plan?`<p>Hạn mức nhập và rút cùng dùng tiền khả dụng. Xem tỷ lệ, chi bắt buộc và dự phòng trong kế hoạch quỹ.</p>
       <button type="button" class="rp-start" data-fin="funds">Mở kế hoạch quỹ →</button>`:key==='other'?
       aux.map(k=>moneyTile(api,k,r.total[k])).join(''):key==='inventory'||key==='transit'?
-      `<button class="rp-start" data-go="stock">Mở kho hàng →</button>${r.stock.map(l=>`<div class="rp-line"><span>${e(l.sku)} · ${e(key==='inventory'?l.quantity:l.transit.quantity)} món</span>
+      `<button class="rp-start" data-go="stock">Mở kho hàng →</button>${r.stock.filter(l=>key==='inventory'||l.transit.quantity).map(l=>`<div class="rp-line"><span><button data-go="stock" data-sku="${e(l.sku)}">${e(l.sku)}</button> · ${e((key==='inventory'?l.quantity:l.transit.quantity)??'Chưa kiểm')} món</span>
         <b>${show(api,key==='inventory'?l.value:l.transit.value)}</b></div>`).join('')}`:
     rows.length?rows.map(({source:s,changes,delta})=>`<div class="rp-line">
       <div><span>${e(s.document??s.key)} · ${e(names[s.type])}</span><small>${stamp(s.at)} · ${e(sources[s.source]??'Chung')}</small>
@@ -152,7 +153,7 @@ function details(root,r,api,key,filter) {
     const data=button.dataset;dialog.close();
     if(data.key)api.go('finance',{tab:'ledger',key:data.key});
     else if(data.order)api.go('order',{id:Number(data.order)});
-    else if(data.go)api.go(data.go);
+    else if(data.go)api.go(data.go,data.sku?{sku:data.sku}:{});
     else if(data.fin)api.go('finance',{tab:data.fin});
     else if(data.metric)details(root,r,api,data.metric);
   };
@@ -163,6 +164,9 @@ function details(root,r,api,key,filter) {
 export async function render(root,api) {
   const host=document.createElement('div'); host.className='rp-report';
   root.replaceChildren(host);
+  const viewKey=JSON.stringify([api.shop,api.room,api.actor]);
+  const prior=selections.get(viewKey);
+  const resume=prior&&!Object.keys(api.params??{}).length;
   let revision=0;
   async function display(params={}) {
     const turn=++revision;
@@ -175,7 +179,9 @@ export async function render(root,api) {
       if(!notice) {notice=document.createElement('p');notice.role='alert';host.prepend(notice);}
       notice.textContent=error.message;return;
     } finally {if(revision===turn)host.removeAttribute('aria-busy');}
-    if(turn!==revision)return;
+    if(turn!==revision||!root.isConnected)return;
+    const state={params:r.filter,scroll:0};
+    selections.set(viewKey,state);
     host.innerHTML=`${hero(r,api)}${activity(r,api)}
       <div class="rp-grid">${sales(r,api)}${issues(r)}</div>
       <section class="rp-card"><div class="rp-heading"><h2>Quỹ và nghĩa vụ hiện tại</h2><button data-fin="overview">Tài chính ${icon('arrow')}</button></div>
@@ -191,18 +197,20 @@ export async function render(root,api) {
     form.onsubmit=event=>{event.preventDefault();apply();};
     form.onchange=event=>{if(event.target.tagName==='SELECT')apply();};
     host.onclick=event=>{
+      state.scroll=window.scrollY;
       if(event.target.closest('dialog'))return;
       const d=event.target.closest('button')?.dataset;if(!d)return;
       if(d.metric)details(host,r,api,d.metric,d.filter);
-      if(d.go)api.go(d.go);
+      if(d.go)api.go(d.go,d.sku?{sku:d.sku}:d.tab?{tab:d.tab}:d.filter?{filter:d.filter}:{});
       if(d.fin)api.go('finance',{tab:d.fin});
       if(d.period)apply(d.period);
       if(d.source)display({...r.filter,source:d.source,roomId:null});
       if(d.review!=null) {
         const item=r.review[Number(d.review)];
-        api.go(item.view,item.view==='pay'?{tab:'review'}:{tab:'ledger',key:item.key});
+        api.go(item.view,item.view==='pay'?{tab:'review',orderId:item.orderId}:{tab:'ledger',key:item.key});
       }
     };
   }
-  await display(api.params||{});
+  await display(resume?prior.params:api.params??{});
+  if(resume&&root.isConnected)window.scrollTo(0,prior.scroll);
 }

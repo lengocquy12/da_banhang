@@ -56,6 +56,8 @@ for (const width of [375, 1366]) {
   test(width + ' px · Chọn size, thêm, sửa, xóa, hai lần bấm chỉ ra một đơn thử', async t => {
     const { page, click, button, capture, total } = await open(t, width);
     await page.goto(origin);
+    // Sự kiện load có thể đến trước khi đọc xong danh mục và mô-đun ảnh mẫu.
+    await page.locator('[data-product]').first().waitFor({state:'visible'});
     assert.ok(await page.getByText('Bản thử · Không tạo đơn thật', { exact: true }).isVisible());
     assert.equal(await page.locator('[data-product]').count(), 8);
     await capture('shop');

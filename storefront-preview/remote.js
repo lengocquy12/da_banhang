@@ -12,6 +12,7 @@ async function request(op,data) {
     if (value.issues) return value;
     const error=new Error(value.error || 'Cửa hàng đang bận. Hãy thử lại.');
     error.retry=response.status>=500 || response.status===429;
+    error.reprice=response.status===409 && /chính sách cọc|tạm dừng/i.test(error.message);
     throw error;
   }
   return value;
@@ -50,8 +51,8 @@ export function createShop() {
       return products;
     },
     checkCart:lines=>request('cart',{lines:wire(lines)}),
-    async sendOrder({key,lines,recipient}) {
-      const result=await request('order',{requestId:key,lines:wire(lines),
+    async sendOrder({key,lines,recipient,policyRevision}) {
+      const result=await request('order',{requestId:key,lines:wire(lines),policyRevision,
         contact:{recipient:recipient.name,phone:recipient.phone,address:recipient.address,note:recipient.note || ''}});
       return {...result,id:result.code,issues:result.issues || []};
     },

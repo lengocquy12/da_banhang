@@ -3,16 +3,17 @@
 ## Trước khi nhận đơn
 
 1. Đọc nhãn ở đầu trang và kiểm tra đúng tài khoản, shop. Trong **Nghiệm thu · Dữ liệu giả**, chỉ nhập thông tin giả. Bình luận LIVE, thanh toán và máy in đều được mô phỏng. Không gửi liên kết thử cho khách.
-2. Vào **Đầu ca**. Bấm **Chờ xác nhận**, **Chờ soạn** hoặc **Sẵn sàng giao** để mở danh sách tương ứng. **Hàng sắp hết** liệt kê từng SKU còn tối đa 3 món có thể bán sau khi trừ phần đã giữ. **Kiểm tra in** liệt kê các lệnh cần đối chiếu.
-3. Xem **Kết nối tại shop**. Chủ shop vào **Vận hành** để kiểm tra lại máy và bản sao lưu. Nếu chưa mở kho, phải kiểm đếm và xác nhận tồn trước khi chốt. Chỉ chủ shop xem được vốn, công nợ và tiền COD chưa về. Tiền COD đang chờ chưa thể dùng để chi.
+2. Vào **Tổng quan → Việc hôm nay**. Chọn số đơn cần xử lý, chờ cọc, cần soạn hoặc bàn giao. Mở cảnh báo để xem đúng đơn. Lượng còn bán đã trừ hàng giữ. Kiểm tra lệnh in cần đối chiếu trước khi in lại.
+3. Xem **Kết nối tại shop**. Chủ shop vào **Cài đặt → Vận hành** để kiểm tra lại máy và bản sao lưu. Nếu chưa mở kho, phải kiểm đếm và xác nhận tồn trước khi chốt. Chỉ chủ shop xem được vốn, công nợ và tiền COD chưa về. Tiền COD đang chờ chưa thể dùng để chi.
 
 ## Nhận và chốt
 
-- **Website** — Khi mở đầu ca hoặc danh sách đơn, dữ liệu được đọc lại khoảng 5 giây một lần và khi nối mạng lại. Có thể bấm **Làm mới**. Lọc theo kênh, trạng thái, phiên LIVE hoặc gõ mã đơn, người nhận, tên sản phẩm hay SKU. Đơn mới có màu nền riêng. Thanh tìm kiếm và vị trí cuộn được giữ khi mở đơn rồi trở về danh sách trong cùng trang.
-- **Zalo** — Chọn **Tạo đơn Zalo**, bổ sung từng món, số lượng và liên hệ. **Sao chép liên kết giỏ** chỉ sao chép giỏ. Nhân viên tự quyết định có gửi cho khách hay không. Liên kết tại máy chỉ dùng được tại máy. Vẫn nhập được đơn Zalo khi đóng nhận giỏ website.
+- **Website** · Đặt hàng thành công tự giữ toàn bộ giỏ tối đa 15 phút và cấp QR cọc. Thời gian giữ có thể ngắn hơn theo cấu hình kho. Web chờ cọc chưa in và chưa được soạn. Có báo có đã xác minh hoặc miễn cọc hợp lệ, hệ thống mới xác nhận một lần. Hết hạn chưa có tiền hoặc tín hiệu chuyển, hệ thống nhả hàng.
+- **Zalo và nhập tay** · Vào **Bán hàng**, chọn nguồn và tìm món. Dán liên hệ từ tin riêng rồi rà soát. Dùng **Lưu nháp** nếu chưa đủ địa chỉ. **Sao chép liên kết giỏ** chỉ dành cho khách muốn tự đặt. Tránh vừa chốt tại shop vừa gửi giỏ cho cùng một yêu cầu. Zalo vẫn dùng được khi tạm dừng nhận giỏ web.
 - **TikTok LIVE** — Chủ shop bấm **Kết nối**. Kênh ngoài shop chỉ dùng để xem. Với tin nhiều món, mở **Xem phiếu** để bổ sung phần thiếu hoặc chọn **Tạo đơn nháp** khi các dòng đã đúng. Kiểm tra mua thêm khi khách lặp nội dung. Cùng ID tin đã lưu không tạo đơn mới. Đơn vẫn ở trạng thái nháp cho tới khi người bán xác nhận.
-- **Chốt** — Đọc kỹ tên người nhận, số điện thoại, địa chỉ, từng màu, size, số lượng và giá. Bấm **Lưu liên hệ** nếu có sửa. Nếu tồn hoặc giá đã đổi, kiểm tra dòng bị báo lỗi và trao đổi lại với khách. Chỉ bấm **Xác nhận đơn** một lần. Khi thành công, mọi SKU được giữ cùng lúc và chỉ có một lệnh in cho cả đơn nếu tự in đang bật. Thiếu một món thì cả đơn vẫn là nháp, chưa giữ món nào.
-- **Soạn và giao** — Bấm **Bắt đầu soạn**, kiểm đủ từng dòng rồi bấm **Sẵn sàng giao**. Chủ shop vào **Vận đơn, QR và COD** để ghi hãng, mã vận đơn và số cần thu sau cọc. Mở lại chi tiết, kiểm tra chứng từ rồi **Ghi bàn giao**. Chỉ **Ghi giao thành công** khi khách đã nhận toàn bộ phần đang giao. Giao một phần hoặc trả hàng cần xử lý từng dòng trong **Xử lý đơn, giao và in**. Sau khi tiền về, đối chiếu **Thanh toán → Đối soát COD** với tiền thực nhận và phí hãng.
+- **Chốt** · Kiểm tra người nhận, điện thoại, địa chỉ, từng màu, size, số lượng và giá. Bấm **Xác nhận đơn** để lưu liên hệ, giữ hàng, chuẩn bị QR và xếp một bill nếu bật tự in. Nếu giá hoặc mức cọc đổi, so lại trước khi gửi. Không giữ một phần khi thiếu hàng. Chủ shop dùng **Sao chép tin cọc** rồi gửi đúng người. Tìm lại đơn theo mã, tên, điện thoại, SKU hoặc vận đơn.
+- **Soạn và giao** · Đủ cọc mới soạn. Sau kiểm hàng bấm **Đã soạn đủ**, điền hãng và quét mã ngay tại đơn, đối chiếu số phải thu. Dùng **Ghi bàn giao** lúc giao thật, **Ghi giao thành công** khi có bằng chứng khách nhận. Với giao một phần hoặc trả hàng, thao tác từng dòng. Giữ riêng lúc nhận kiện, kiểm tốt hoặc lỗi, duyệt số tiền và hoàn từ chứng từ gốc. Chỉ đối soát COD khi đã thực nhận từ hãng.
+- **Bill** · Vào **Cài đặt → Máy in bill**. Tiền cọc đến khi lệnh còn chờ có thể cập nhật đúng lệnh đó. Khi đã gửi, chưa rõ kết quả hoặc có thay đổi khác, kiểm tra thủ công. Bill trước cọc có nhãn **Chờ cọc**. Số tiền trên vận đơn đã kiểm tra tại thời điểm giao mới là số cần thu.
 
 ## Máy in và sự cố
 

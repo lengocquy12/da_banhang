@@ -122,14 +122,14 @@
 #stock-desk :is(input,select):focus { outline: 2px solid #716bef; outline-offset: 1px; }
 #stock-desk input:invalid { border-color: #ba3351; }
 #stock-desk input::placeholder { font-size: 14px; }
-#stock-desk label:has([name=reviewedOpening]) {
+#stock-desk label:has(input[type=checkbox]) {
   grid-template-columns: 22px 1fr;
   gap: 10px;
   align-items: center;
   min-height: 44px;
   cursor: pointer;
 }
-#stock-desk input[name=reviewedOpening] {
+#stock-desk input[type=checkbox] {
   grid-area: 1 / 1;
   width: 22px;
   height: 22px;
@@ -182,6 +182,13 @@
 .st-stock-head { color: #5d6983; font-size: 12px; font-weight: 650; text-align: center; }
 .st-stock-row > :first-child { justify-self: start; }
 .st-stock-tools { display: flex; flex-direction: column; }
+.st-siblings { display: none; }
+@media (min-width: 1000px) {
+  .st-split { display: grid; grid-template-columns: minmax(175px,23%) minmax(0,1fr); align-items: start; gap: 14px; }
+  .st-siblings { display: flex; position: sticky; top: 0; max-height: 60dvh; overflow-y: auto; }
+  .st-siblings .st-line { gap: 4px; align-items: start; }
+  .st-siblings .st-line:has([aria-current]) { background: #ecf8f5; border-radius: 8px; padding: 8px; }
+}
 .st-stock-tools .st-link { padding: 4px; font-size: 13px; }
 .st-qty span:not(.st-chip) { display: none; }
 .st-qty .st-chip { font-size: 14px; }
@@ -201,6 +208,10 @@
 #stock-desk th { background: #f5f6fb; font-weight: 600; color: #4e5870; }
 #stock-desk .st-matrix :is(th,td) { min-width: 100px; }
 #stock-desk .st-matrix tr > th:first-child { position: sticky; left: 0; }
+#stock-desk .st-create-matrix td { min-width: 178px; }
+#stock-desk .st-create-matrix th:first-child { width: 110px; }
+#stock-desk [hidden] { display: none !important; }
+#stock-desk button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .st-matrix-cell { width: 100%; flex-direction: column; font-size: 13px; gap: 4px; color: #473cbe; font-weight: 600; }
 .st-matrix-cell .st-chip { font-size: 17px; }
 
@@ -265,6 +276,16 @@
   .st-receipt > strong { margin-left: auto; }
   .st-movement summary { padding: 9px; }
   #stock-desk .st-matrix :is(th,td) { min-width: 76px; padding: 8px 4px; font-size: 13px; }
+  #stock-desk .st-create-matrix, #stock-desk .st-create-matrix :is(tbody,tr) { display: block; }
+  #stock-desk .st-create-matrix thead { display: none; }
+  #stock-desk .st-create-matrix tr > th:first-child {
+    display: block; width: 100%; position: static; text-align: left; padding-inline: 10px;
+  }
+  #stock-desk .st-create-matrix td {
+    display: grid; grid-template-columns: minmax(64px,30%) minmax(0,1fr);
+    gap: 8px; align-items: center; padding: 6px 9px; border-top: none; text-align: left;
+  }
+  #stock-desk .st-create-matrix td::before { content: attr(data-size); color: #505d78; }
   .st-matrix-cell .st-chip { font-size: 14px; }
   #stock-desk .st-ledger { font-size: 12px; table-layout: fixed; }
   #stock-desk .st-ledger :is(th,td) { padding: 7px 3px; }

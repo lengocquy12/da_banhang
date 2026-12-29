@@ -1,5 +1,15 @@
 # FIN-01 · Sổ quản lý vốn và dòng tiền
 
+## UX-01 · Sản phẩm và Tài chính
+
+- Trong **Sản phẩm**, chọn **+ Thêm SKU**. Điền danh sách màu và size cách nhau bằng dấu phẩy. Sửa mã tại từng ô hoặc xóa mã để bỏ qua. Chỉ đánh dấu tồn ban đầu bằng 0 sau khi đã kiểm thực tế. SKU mới chưa công khai trên web. Khi đã có tồn, mở SKU và chọn **Đăng web** để kiểm tra mẫu trước khi lưu.
+- Lập phiếu tại **Nhập hàng**. Có thể thêm nhà cung cấp ngay trên phiếu, thêm cả mẫu và điền cùng số lượng hoặc giá cho các ô trống. Hệ thống tính số phải trả bằng giá trị sau giảm cộng phí mua, trừ phần phí đã trả riêng. Ghi tiền đã trả cho nhà cung cấp ở ô **Đã trả**. Chọn đúng quỹ, kiểm tra phân bổ rồi mới **Xác nhận thực nhận**. Phiếu nháp chưa tăng tồn và chưa trừ tiền.
+- Mở **Tài chính → Sổ thu chi** để xem lại phiếu gốc. Chỉ nhập những khoản chưa có chứng từ trong hệ thống. Cọc tiền thật là tiền đang giữ cho khách đến khi phân bổ lúc giao. Giữ tạm của đơn web chưa đủ cọc không tăng doanh số đã chốt. Báo cáo tách nguồn **Nhập tay** khỏi Zalo và TikTok LIVE.
+- **Quỹ** tính lại gợi ý khi nhập đủ cấu hình. Lưu cấu hình không chuyển tiền. **Chốt ngày** liệt kê các đơn còn dở và đối chiếu số sổ với tiền thực đếm của lần mới. Mỗi lần lưu thêm một bản kiểm đếm, số chênh không tự sinh chứng từ.
+- Khi chuyển mục trong trang quản lý, phiếu nhập hợp lệ được lưu nháp trên máy chủ. Nháp kiểm kê kho hỏi xác nhận trước khi rời. Nháp thu chi, cấu hình quỹ và số đếm cuối ngày chỉ giữ tạm trong tab đang dùng. Đóng hoặc tải lại tab sẽ mất các nháp tạm này.
+
+Kiểm tra bằng `node --test tests/phase4/ux-stock.test.js` với PGlite và Chrome hoặc Edge. Mẫu 6 bộ đơn giá vốn 60.000đ, nhập 4 bộ cùng giá, phí mua 20.000đ đã trả riêng và trả nhà cung cấp 100.000đ cho kết quả 10 bộ, tổng vốn 620.000đ, nợ 140.000đ. Tiền thực giảm 120.000đ và vốn gốc lịch sử giữ nguyên.
+
 Xem [hướng dẫn vận hành và chốt ngày](../../docs/GD4_TIEN.md). Từ migration 012, các thao tác **Chốt ngày** và xuất CSV đọc cùng nguồn với sổ. Lần kiểm đếm chỉ ghi nối tiếp vào `finance_day_counts`, độc lập với thu chi. Kiểm tra chứng từ bổ sung khi mở lại ngày cũ. Ở bản bán và nghiệm thu, mốc kiểm kê phải được xem trước, xác nhận và khớp dữ liệu hiện tại.
 
 Mã tích hợp kế thừa bộ tính và 46 ca mẫu trên `parallel/fin-calculations` tại `8a3f253`. Từ migration [007](../../migrations/007_finance.sql), phần **Tài chính** dùng dữ liệu bền vững của đúng shop đang quản lý. Chủ shop vào **Kiểm kê đầu kỳ**, xem gợi ý từ đơn và kho, lưu nháp, nhập số đã kiểm và xem trước. Kiểm tra cả cọc, COD, nợ cũ và các tài khoản đã tách. Ghi 0 khi thực sự đã kiểm bằng 0. 10 triệu là mốc đối chiếu ban đầu cần xác nhận. Hệ thống không cộng thêm vào tiền mặt. Chỉ chốt sổ một lần.

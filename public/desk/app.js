@@ -8,9 +8,9 @@ const tools=['stock','printer','manage'];
 let activeTool,currentHash;
 const page=new URL(location.href);
 let room=page.searchParams.get('phien')||'101';
-const labels={report:'Tổng quan',orders:'Đơn hàng',order:'Chi tiết đơn',stock:'Kho hàng',finance:'Tài chính',
+const labels={report:'Báo cáo',orders:'Đơn hàng',order:'Chi tiết đơn',stock:'Sản phẩm',finance:'Tài chính',
   pay:'Thanh toán',live:'TikTok LIVE',web:'Cửa hàng',zalo:'Tạo đơn Zalo',printer:'Máy in bill',demo:'Thực hành',manage:'Quản lý đơn',
-  shift:'Đầu ca',accounts:'Tài khoản',operations:'Vận hành'};
+  shift:'Tổng quan',sales:'Bán hàng',settings:'Cài đặt',policy:'Cọc và thanh toán',accounts:'Tài khoản',operations:'Vận hành'};
 let token=localStorage.getItem('shop.device');
 if(!/^[a-f0-9]{64}$/.test(token||'')) {
   token=Array.from(crypto.getRandomValues(new Uint8Array(32)),n=>n.toString(16).padStart(2,'0')).join('');
@@ -47,25 +47,21 @@ function go(view,params={}) {
     const query=new URLSearchParams({...(session.practice?{phien:room}:{}),show:'live'});
     return location.assign('/live?'+query);
   }
-  if(view==='zalo')return go('web',{tab:'zalo'});
+  if(view==='zalo')return go('sales');
   const next=address(view,params);
   if(location.hash===next){if(!activeTool)display();}
   else location.hash=next;
 }
 function menu() {
   const staff=session.role==='staff';
-  const front=session.practice?[]:['shift'];
-  const groups=staff?[['Bán hàng',[...front,'orders','zalo',...(session.practice?[]:['accounts'])]]]:[
-    ['Điều hành',[...front,'report','orders','stock','finance','pay']],
-    ['Kênh bán',['live','web','zalo']],['Công cụ',['printer',...(session.practice?['demo']:['operations','accounts'])]]
-  ];
-  $('#menu').innerHTML=groups.map(([label,items])=>`<div class="ds-group">${label}</div>${items.map(view=>
-    `<button type="button" data-view="${view}">${icon(view)}${labels[view]}</button>`).join('')}`).join('');
+  const items=['shift','sales','orders',...(staff?[]:['stock','finance']),...(!staff||!session.practice?['settings']:[])];
+  $('#menu').innerHTML=items.map(view=>
+    `<button type="button" data-view="${view}">${icon(view)}${labels[view]}</button>`).join('');
   $('#menu').onclick=e=>{
     const view=e.target.closest('button')?.dataset.view;
     if(view){toggle(false);go(view);}
   };
-  $('.ds-brand').href=session.practice?'/?phien='+room:'/';
+  $('.ds-brand').href='#shift';
   $('#identity').innerHTML=`<div class="ds-who">${icon('person')}<div>${staff?'Nhân viên':'Chủ shop'}<small>Máy ${esc(session.actor.split(' · ').at(-1))}</small></div></div>
     <button id="leave-device">${icon('exit')} Ngắt thiết bị</button>`;
   if(!session.practice) {
@@ -73,7 +69,7 @@ function menu() {
     $('#leave-device').innerHTML=icon('exit')+' Đăng xuất';
   }
   $('#leave-device').onclick=async()=>{
-    if(activeTool && !activeTool.leave())return;
+    if(activeTool && !await activeTool.leave())return;
     if(!session.practice) {
       try {await post('accounts',{op:'logout'});activeTool?.dispose();location.replace('/');}
       catch(e){notice($('#identity'),e.message);}
@@ -95,6 +91,7 @@ function menu() {
     $('#practice-label').classList.toggle('selling',!session.acceptance);
   }
   $('#hamburger').innerHTML=icon('menu');
+  $('#hamburger').setAttribute('aria-controls','side');
   $('#hamburger').onclick=()=>toggle(true);
   $('#veil').onclick=()=>toggle(false);
   document.addEventListener('keydown',e=>{if(e.key==='Escape')toggle(false);});
@@ -102,31 +99,47 @@ function menu() {
 function toggle(show) {
   $('#workspace').classList.toggle('ds-menu-open',show);
   $('#hamburger').setAttribute('aria-expanded',String(show));
+  if(show)$('#menu .active')?.focus();
+  else if($('#side').contains(document.activeElement)&&$('#hamburger').offsetWidth)$('#hamburger').focus();
 }
 async function display() {
   if(activeTool){
+    const old=activeTool;
     if(location.hash===currentHash)return;
-    if(!activeTool.leave()){
+    const left=await old.leave();
+    if(old!==activeTool)return;
+    if(!left){
       history.replaceState(null,'',currentHash);
       return;
     }
-    activeTool.dispose();
+    old.dispose();
     activeTool=null;
   }
   currentHash=location.hash;
   const [key,args]=location.hash.slice(1).split('?');
   const params=Object.fromEntries(new URLSearchParams(args));
   for(const k of ['id','orderId','number','step'])if(params[k])params[k]=Number(params[k]);
-  const choices=session.role==='staff'?['orders','order','web']:['report','orders','order','finance','pay','web',...tools];
+  const choices=['shift','sales','orders','order','web','zalo','manual'];
+  if(session.role==='owner')choices.push('report','finance','pay','settings','policy',...tools);
   if(!session.practice) {
-    choices.unshift('shift');
-    choices.push('accounts');
+    choices.push('accounts','settings');
     if(session.role==='owner')choices.push('operations');
   } else if(session.role==='owner')choices.push('demo');
-  const view=choices.includes(key)?key:choices[0];
-  const selected=['order','manage'].includes(view)?'orders':view==='web'&&(params.tab==='zalo'||session.role==='staff')?'zalo':view;
-  document.querySelectorAll('#menu button').forEach(el=>el.classList.toggle('active',el.dataset.view===selected));
-  $('#page-title').textContent=labels[selected==='zalo'?'zalo':view];
+  let view=choices.includes(key)?key:choices[0];
+  if(['zalo','manual'].includes(view)||view==='web'&&(['zalo','manual'].includes(params.tab)||session.role==='staff'))view='sales';
+  if(key==='manual'||params.tab==='manual')params.source='manual';
+  if(view==='sales')params.tab='zalo';
+  if(view==='settings'&&session.role==='staff')view='accounts';
+  if(view==='order')params.id??=params.orderId;
+  if(view==='pay')params.orderId??=params.id;
+  const selected=({order:'orders',manage:'orders',web:'settings',policy:'settings',printer:'settings',operations:'settings',
+    accounts:'settings',report:'shift',pay:'finance',demo:'settings'})[view]||view;
+  document.querySelectorAll('#menu button').forEach(el=>{
+    el.classList.toggle('active',el.dataset.view===selected);
+    if(el.dataset.view===selected)el.setAttribute('aria-current','page');
+    else el.removeAttribute('aria-current');
+  });
+  $('#page-title').textContent=view==='shift'?'Việc hôm nay':labels[view];
   document.title=$('#page-title').textContent+' · '+brand;
   const root=document.createElement('div');
   root.className='ds-page';
@@ -142,15 +155,23 @@ async function display() {
       return;
     }
     const render=view==='accounts'?accounts:view==='operations'?diagnose:
+      ['settings','policy'].includes(view)?(await import('./settings.js')).render:
+      view==='sales'?(await import('/web/index.js')).render:
       ['demo','shift'].includes(view)?(await import('./'+view+'.js')).render:['orders','order'].includes(view)?renderOrders:
       (await import('/'+view+'/index.js')).render;
-    await render(root,api);
+    const panel=await render(root,api);
+    if(view==='finance'&&root.isConnected)activeTool=panel;
   } catch(e) {
     root.replaceChildren();
     notice(root,e.message);
     root.append(btn('Thử lại',display));
   }
 }
+// Phím Enter trong ô nhập không được tự xác nhận một giao dịch.
+$('#desk-content').addEventListener('keydown',event=>{
+  if(event.key==='Enter' && !event.isComposing && event.target.matches('input:not([type=button],[type=submit])'))
+    event.preventDefault();
+});
 async function init() {
   try {
     session=await post('session',{room});

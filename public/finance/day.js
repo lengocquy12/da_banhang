@@ -1,5 +1,5 @@
 import {amount,signed,when,local,el,box,row,grid,stack,card,title,text,notice,strong,
-  heading,field,metric,pair,detail,button,input,moneyField,orderCode,types} from './ui.js';
+  heading,field,metric,pair,detail,button,input,moneyField,orderCode,types,channels} from './ui.js';
 
 function exportDay(report,values) {
   const table=[['Ngày Việt Nam',report.day],['Tài khoản','Đầu ngày','Thu','Chi','Chuyển quỹ','Hoàn khách',
@@ -25,7 +25,7 @@ function exportDay(report,values) {
   setTimeout(()=>URL.revokeObjectURL(link.href),1000);
 }
 
-export function daily({model,show,api,read,guard,message},params) {
+export function daily({model,show,api,read,guard,message,track,cache,discardDraft},params) {
   const today=local().slice(0,10),day=input('day',params.day??today,'date');
   day.min=local(model.opening.asOf).slice(0,10);day.max=today;
   const content=stack(text('Đang đọc sổ…'));
@@ -37,12 +37,25 @@ export function daily({model,show,api,read,guard,message},params) {
     const selected=day.value;
     const data=await read('day',{day:selected});
     if(!content.isConnected || selected!==day.value)return;
-    const inputs=new Map(),form=stack(),history=data.history,latest=history[0];
+    const inputs=new Map(),form=stack(),history=data.history;
+    const name='day:'+selected;
+    const saved=cache.drafts.get(name)?.fields;
+    if(history.length) {
+      const last=history[0];
+      form.append(card(title('Đã lưu lần '+last.revision+' · '+when(last.recordedAt)),
+        ...last.report.accounts.map(a=>{
+          const count=last.report.counts.find(c=>c.key===a.key);
+          return pair(a.name+' · Đếm '+amount(count.actual),count.difference==='0'?'Khớp sổ':'Lệch '+signed(count.difference));
+        }),text('Chỉ nhập số đếm mới khi kiểm tra lại. Không tự bù chênh lệch.')));
+    }
+    if(saved)form.append(notice('Đã mở lại số đếm nháp trong tab này. Chưa chốt.'+
+      (saved.stamp!==data.stamp?' Sổ đã thay đổi. Kiểm tra lại số đếm trước khi lưu.':'')));
     if(data.reopened)form.append(notice('Sổ đã thay đổi sau lần đếm '+data.revision+
       '. Có '+data.added.length+' chứng từ bổ sung. Kiểm tra lại cả số đầu ngày. Không ghi đè lần đếm cũ.'));
     const values=()=>Object.fromEntries([...inputs].map(([key,field])=>[key,field.value]));
     for(const a of data.accounts) {
-      const actual=moneyField('actual',!data.reopened?latest?.report.counts.find(c=>c.key===a.key)?.actual:'','Chưa đếm');
+      // Mỗi lần kiểm đếm cần số thật, không điền bằng số theo sổ hoặc lần trước.
+      const actual=moneyField('actual',saved?.actual[a.key]??'','Chưa đếm');
       const difference=box('fn-note');
       inputs.set(a.key,actual);
       actual.oninput=()=>{
@@ -57,9 +70,16 @@ export function daily({model,show,api,read,guard,message},params) {
           metric('Chuyển quỹ',a.transfer),metric('Hoàn khách',a.refund),metric('Chủ rút',a.withdraw)),
         field('Thực đếm '+a.name+' (đ)',actual),difference));
     }
-    const note=input('countNote','','text','Chứng từ, nguyên nhân chênh lệch hoặc việc cần làm');
+    const note=input('countNote',saved?.note,'text','Chứng từ, nguyên nhân chênh lệch hoặc việc cần làm');
     note.maxLength=500;
+    track(name,form,()=>({actual:values(),note:note.value,stamp:data.stamp}));
     const save=guard(async()=>{
+      for(const [key,control] of inputs) {
+        if(!/^\d+$/.test(control.value)||!control.validity.valid) {
+          control.focus();
+          throw new Error('Nhập số thực đếm cho '+data.accounts.find(a=>a.key===key).name+'.');
+        }
+      }
       const actual=values();
       const fields={day:selected,stamp:data.stamp,revision:data.revision,actual,note:note.value};
       const body=JSON.stringify(fields);
@@ -67,6 +87,9 @@ export function daily({model,show,api,read,guard,message},params) {
       form.inert=true;
       try {
         const out=await api.call('finance','count',fields,idempotent.id);
+        cache.drafts.delete(name);
+        if(!form.isConnected)return;
+        discardDraft();
         await load();
         message('Đã lưu lần kiểm đếm '+out.revision+'. Tiền trong sổ giữ nguyên.');
       } finally {form.inert=false;}
@@ -83,10 +106,11 @@ export function daily({model,show,api,read,guard,message},params) {
     const checks=card(heading('Cần theo dõi'),grid(metric('COD cuối ngày',data.cod),metric('Vốn đang giao cuối ngày',data.transit)),
       text('Tình trạng hiện tại, kể cả nghiệp vụ sau ngày đang xem'),
       pair('COD chưa nhận',amount(data.codNow)),pair('Hàng đang giao',amount(data.transitNow)),
-      detail('Đơn chưa xong · '+data.orders.length,...data.orders.map(o=>button(orderCode(o.id),
+      detail('Đơn chưa xong · '+data.orders.length,...data.orders.map(o=>button(orderCode(o.id)+' · '+
+        (o.temporary?'Web chờ cọc':channels[o.source]+(o.status==='draft'?' · Nháp':'')),
         ()=>api.go('order',{id:o.id}),'fn-sub'))),
       detail('Cần đối chiếu · '+(data.payments.length+data.review.length),...data.payments.map(p=>button(p.reason,
-        ()=>api.go('pay',{tab:'review'}),'fn-sub')),...data.review.map(r=>button(r.message,
+        ()=>api.go('pay',{tab:'review',orderId:p.orderId}),'fn-sub')),...data.review.map(r=>button(r.message,
         ()=>show('debts',{key:r.key}),'fn-sub'))),...data.missing.map(text));
     const historyPanel=card(title('Nhật ký kiểm đếm'),
       history.length?null:text('Chưa có lần kiểm đếm nào.'),
@@ -100,7 +124,7 @@ export function daily({model,show,api,read,guard,message},params) {
       data.added.length?detail('Bổ sung sau khi đếm · '+data.added.length,...docs(data.added)):null,
       detail('Tất cả · '+data.documents.length,...docs(data.documents))),historyPanel);
   });
-  day.onchange=()=>{content.replaceChildren();load();};
+  day.onchange=()=>{if(day.value&&day.validity.valid)show('day',{day:day.value});};
   load();
   return stack(controls,content);
 }

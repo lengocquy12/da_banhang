@@ -1,7 +1,8 @@
+const batches=new Map();
 const tabs={shipments:'Vận đơn',cod:'Đối soát COD',qr:'Chuyển khoản & QR',history:'Lịch sử nhận COD',review:'Cần đối chiếu'};
 const stages={held:'Đã giữ hàng',released:'Đã nhả hàng',cancelled:'Đã hủy',shipped:'Đã bàn giao',closed:'Đã đóng'};
 const qrLabels={pending:'Chờ thanh toán',creating:'Đang tạo',invalid:'Hết hiệu lực',review:'Cần đối chiếu',paid:'Đã nhận'};
-const sources={web:'Web',zalo:'Zalo',tiktok_live:'TikTok LIVE'};
+const sources={web:'Web',zalo:'Zalo',manual:'Nhập tay',tiktok_live:'TikTok LIVE'};
 const e=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const button=(title,action,value='',cls='')=>`<button type="button" class="${cls}" data-${action}="${e(value)}">${e(title)}</button>`;
 const field=(label,name,value='',opts='')=>`<label>${e(label)}<input name="${e(name)}" required value="${e(value)}" ${opts}></label>`;
@@ -30,6 +31,9 @@ function details(o,m) {
 }
 function shipping(data,row,m) {
   if(!row)return empty('Chưa có đơn xác nhận');
+  if(row.deposit)return `<article class="py-card">${selector(data.orders,row)}<h2>Giao hàng</h2>
+    <p>${row.deposit.ready?'Kiểm tra vận đơn và tiền thu hộ ngay trong chi tiết đơn.':'Kiểm tra tình trạng cọc trước khi giao.'}</p>
+    ${button('Mở '+row.code,'order',row.orderId,'py-primary')}</article>`;
   const editable=row.held || row.stock==='shipped'&&!row.tracking;
   return `<div class="py-grid"><div class="py-card">
     ${selector(data.orders,row)}
@@ -53,14 +57,20 @@ function shipping(data,row,m) {
 function cod(data,id,m) {
   const orders=data.orders.filter(o=>o.tracking && o.status==='confirmed');
   if(!orders.length)return empty('Cần có vận đơn để đối soát')+button('Tạo vận đơn','tab','shipments','py-primary');
-  const sorted=orders.sort((a,b)=>Number(b.orderId===id)-Number(a.orderId===id)||b.cod-a.cod);
+  const selectedCarrier=orders.find(o=>o.orderId===id)?.carrier;
+  const sorted=orders.sort((a,b)=>Number(b.carrier===selectedCarrier)-Number(a.carrier===selectedCarrier)||
+    a.carrier.localeCompare(b.carrier,'vi')||Number(b.orderId===id)-Number(a.orderId===id)||b.cod-a.cod);
   return `<form class="py-card" data-form="preview"><h2>Đợt nhận tiền từ hãng</h2>
     <p>Chọn một hoặc nhiều đơn. Có thể chia một đơn thành nhiều đợt. Phí trừ vào tiền về từng đơn.</p>
-    <div class="py-wrap">${sorted.map(o=>`<div class="py-batch" data-line="${o.orderId}">
+    <div class="py-wrap">${sorted.map((o,i)=>`${o.carrier!==sorted[i-1]?.carrier?`<div class="py-line py-carrier">
+      <h3>${e(o.carrier)}</h3>${button('Chọn đơn chờ tiền', 'carrier',o.carrier)}</div>`:''}
+    <div class="py-batch" data-line="${o.orderId}" data-group="${e(o.carrier)}" data-due="${o.cod}">
       <div><label class="py-check"><input type="checkbox" name="pick" value="${o.orderId}" ${id===o.orderId && o.cod>0?'checked':''}>${o.code} · ${e(o.carrier)}</label>
         <p>${e(o.tracking)} · Còn ${m(o.cod)}</p></div>
       ${cash('Gốc thu hộ','amount',o.cod,true)}${cash('Phí giữ lại','fee',0,true)}
     </div>`).join('')}</div>
+    <output class="py-line py-remaining" data-expected></output>
+    <small data-kept></small>
     <div class="py-fields py-bank">${bank()}${cash('Thực nhận cả đợt','net','',true)}</div>
     <button class="py-primary">Xem trước đối soát</button></form>
     <div class="py-result"></div>`;
@@ -93,7 +103,8 @@ function qrArea(data,row,m) {
   const current=requests.find(r=>r.state==='pending');
   return `<div class="py-grid"><article class="py-card">
     ${selector(data.orders,row)}
-    <h2>Chuyển khoản thủ công</h2>
+    ${row.deposit?`<h2>Yêu cầu cọc</h2><p>${e(row.deposit.ready?'Đã đủ điều kiện cọc':'Theo dõi và ghi nhận chuyển khoản tại đơn.')}</p>
+      ${button('Mở '+row.code,'order',row.orderId)}`:`<h2>Chuyển khoản thủ công</h2>
     ${row.due>0 && (!row.tracking||row.stock==='held')?
       `<form data-form="manual"><div class="py-fields">${cash('Số tiền', 'amount',row.due)}${bank()}</div>
       ${verified()}<button class="py-primary">Ghi nhận chuyển khoản</button></form>`:
@@ -102,21 +113,23 @@ function qrArea(data,row,m) {
     <p>${e(data.payment.reason)}</p>
     ${data.payment.issuing && row.held && row.due>0 && !current?button('Tạo QR · '+m(row.due),'issue','','py-primary'):''}
     ${!row.held?'<p>Cần giữ hàng để tạo QR.</p>':''}
+    `}
     ${requests.map(q=>`<div class="py-record"><span>${m(q.amount)} · ${e(qrLabels[q.state])}</span>
       ${button('Xem yêu cầu','request',q.requestId)}</div>`).join('')}
     <div class="py-result"></div>
     </article>${details(row,m)}</div>`;
 }
 function showQR(result,m) {
-  const sim=result.provider==='practice';
-  return `<section class="py-qr"><h3>${sim?'Mô phỏng':'payOS'} · ${m(result.amount)}</h3>
+  const sim=result.provider==='practice',local=result.provider==='local';
+  const share=result.shareUrl?.startsWith('https://')?result.shareUrl:null;
+  return `<section class="py-qr"><h3>${sim?'Mô phỏng':local?'Tại shop':'payOS'} · ${m(result.amount)}</h3>
     <p>${qrLabels[result.state]} · Hạn ${stamp(result.expiresAt)}</p>
     ${result.image?`<img width="220" height="220" alt="${sim?'QR thực hành, không thể thanh toán':'QR payOS'}" src="${e(result.image)}">`:''}
     ${result.checkout?`<a href="${e(result.checkout)}" rel="noopener noreferrer" target="_blank">Mở trang payOS</a>`:''}
-    ${result.shareUrl?`<label>Liên kết riêng cho khách<input readonly name="share" autocomplete="off" value="${e(result.shareUrl)}"></label>
+    ${share?`<label>Liên kết riêng cho khách<input readonly name="share" autocomplete="off" value="${e(share)}"></label>
       ${button('Sao chép liên kết','copy','','py-primary')}<p>Chỉ gửi cho người đặt đơn. Mã sẽ khóa khi đơn, cọc hoặc lượt giữ thay đổi.</p>`:''}
-    ${result.state!=='paid'?button(sim?'Tra lại từ cổng mô phỏng':'Tra lại từ payOS','sync',result.requestId):''}
-    ${sim?`<form data-form="simulate"><label>Tình huống thử<select name="kind">
+    ${!local&&result.state!=='paid'?button(sim?'Tra lại từ cổng mô phỏng':'Tra lại từ payOS','sync',result.requestId):''}
+    ${sim?`<details open class="py-history"><summary>Công cụ thử · Không chuyển tiền thật</summary><form data-form="simulate"><label>Tình huống thử<select name="kind">
       <option value="ok">Thành công hoặc gửi lại</option><option value="amount">Lệch số tiền</option>
       <option value="signature">Sai chữ ký</option><option value="order">Sai đơn</option>
       <option value="currency">Sai đơn vị tiền</option><option value="status">Chưa thành công</option>
@@ -124,7 +137,7 @@ function showQR(result,m) {
       ${field('Tham chiếu mô phỏng','reference','TH-'+result.orderCode,'maxlength="100"')}
       <button class="py-primary">Mô phỏng webhook</button>
       <p>Chọn lại một yêu cầu cũ để thử giao dịch đến muộn. Cùng tham chiếu sẽ không cộng tiền lần hai.</p>
-      </form>`:''}
+      </form></details>`:''}
     </section>`;
 }
 function history(data,m) {
@@ -150,7 +163,7 @@ function reviews(data,m) {
   return `<article class="py-card"><h2>Giao dịch cần đối chiếu</h2>
     <p>Ghi nhận kết quả kiểm tra ở đây không đổi tiền hoặc tự giao hàng. Nếu xác minh có tiền về, ghi đúng ở đơn hoặc đợt COD.</p>
     ${data.reviews.map(v=>`<section class="py-history"><div class="py-record"><strong>${e(v.reference)} · ${v.amount==null?'Chưa rõ số tiền':m(v.amount)}</strong>
-      <span>${e(({practice:'Thử nghiệm',payos:'payOS',cod:'COD'})[v.source])} · ${stamp(v.at)}</span></div>
+      <span>${e(({practice:'Thử nghiệm',payos:'payOS',local:'Chuyển khoản tại shop',cod:'COD'})[v.source])} · ${stamp(v.at)}</span></div>
       <p>${e(v.reason)}</p>
       ${v.orderId?button('Mở '+paycode(v.orderId),'order',v.orderId):''}
       ${v.detail.items?.map(i=>`<div>${button(paycode(i.orderId),'order',i.orderId)} · ${m(i.amount)} · Phí ${m(i.fee)}</div>`).join('')||''}
@@ -165,6 +178,7 @@ export async function render(root,api) {
   let active=Object.hasOwn(tabs,api.params?.tab)?api.params.tab:'shipments',selection=Number(api.params?.orderId);
   let data,row,plan,request,busy=false;
   const keys=new Map();
+  const batchKey=JSON.stringify([api.shop,api.room,api.actor]);
   const info=msg=>{const s=host.querySelector('[role=status]');s.textContent=msg;s.scrollIntoView({block:'nearest'});};
   async function act(fn) {
     if(busy)return;
@@ -188,6 +202,30 @@ export async function render(root,api) {
       <nav aria-label="Thanh toán">${Object.entries(tabs).map(([k,v])=>button(v,'tab',k,k===active?'py-selected':'')).join('')}</nav>
       <p role="status"></p>${active==='shipments'?shipping(data,row,m):active==='cod'?cod(data,selection,m):
         active==='qr'?qrArea(data,row,m):active==='history'?history(data,m):reviews(data,m)}`;
+    const form=host.querySelector('[data-form=preview]');
+    if(form){
+      const draft=batches.get(batchKey);
+      if(draft){
+        const chosen=form.querySelector('[name=pick]:checked');
+        if(!chosen||draft.items.some(line=>line.id===chosen.value&&line.pick)){
+          let changed=false;
+          for(const item of draft.items){
+            const line=form.querySelector('[data-line="'+item.id+'"]');
+            if(!line||line.dataset.due!==item.due){
+              changed=true;
+              if(line)line.querySelector('[name=pick]').checked=false;
+              continue;
+            }
+            line.querySelector('[name=pick]').checked=item.pick;
+            line.querySelector('[name=amount]').value=item.amount;
+            line.querySelector('[name=fee]').value=item.fee;
+          }
+          for(const [key,value] of Object.entries(draft.fields))form.elements[key].value=value;
+          form.querySelector('[data-kept]').textContent=changed?'Số dư đã đổi. Kiểm tra lại từng dòng trước khi ghi.':'Đã mở nháp trong tab này. Chưa ghi sổ.';
+        }
+      }
+      updateExpected();
+    }
     if(message)info(message);
   }
   async function load(message) {
@@ -200,13 +238,45 @@ export async function render(root,api) {
   host.onchange=ev=>{
     if(ev.target.matches('[data-choose]')) {selection=Number(ev.target.value);paint();}
   };
+  function updateExpected(remember=false){
+    const form=host.querySelector('[data-form=preview]');
+    if(!form)return;
+    const {items}=readBatch(form);
+    const gross=items.reduce((n,l)=>n+l.amount,0),fees=items.reduce((n,l)=>n+l.fee,0);
+    const net=gross-fees;
+    if(remember){
+      const lines=[...form.querySelectorAll('[data-line]')].map(line=>({
+        id:line.dataset.line,due:line.dataset.due,pick:line.querySelector('[name=pick]').checked,
+        amount:line.querySelector('[name=amount]').value,fee:line.querySelector('[name=fee]').value}));
+      const fields=Object.fromEntries(['account','at','net','reference'].map(k=>[k,form.elements[k].value]));
+      batches.set(batchKey,{items:lines,fields});
+      form.querySelector('[data-kept]').textContent='Đã giữ nháp trong tab này. Chưa ghi sổ.';
+    }
+    if(![gross,fees,net].every(Number.isSafeInteger)){
+      form.querySelector('[data-expected]').textContent='Kiểm tra số tiền nguyên đồng của từng vận đơn.';
+      return;
+    }
+    form.querySelector('[data-expected]').textContent=items.length+' đơn · Gốc '+m(gross)+' · Phí '+m(fees)+' · Ròng dự kiến '+m(net);
+    form.elements.net.placeholder=m(net);
+  }
   host.oninput=ev=>{
+    if(ev.target.closest('[data-form=preview]'))updateExpected(true);
     if(ev.target.closest('[data-form=preview]') && plan){plan=null;result('');}
   };
   host.onclick=ev=>{
     const btn=ev.target.closest('button[type=button]');if(!btn)return;
     const d=btn.dataset;
     act(async()=>{
+      if(d.carrier){
+        const picks=[...host.querySelectorAll('[data-line]')].filter(l=>l.dataset.group===d.carrier&&+l.dataset.due>0)
+          .map(l=>l.querySelector('[name=pick]'));
+        if(!picks.length)return info('Hãng này chưa có khoản chờ đối soát.');
+        const selected=picks.every(p=>p.checked);
+        for(const input of picks)input.checked=!selected;
+        btn.textContent=selected?'Chọn đơn chờ tiền':'Bỏ chọn các đơn của hãng';
+        if(plan){plan=null;result('');}
+        updateExpected(true);
+      }
       if(d.tab){active=d.tab;if(row)selection=row.orderId;paint();}
       if(d.order)api.go('order',{id:Number(d.order)});
       if(d.go)api.go(d.go);
@@ -219,7 +289,7 @@ export async function render(root,api) {
       }
       if(d.copy!=null) {
         const latest=await api.call('pay','qrView',{requestId:request});
-        if(!latest.shareUrl){
+        if(!latest.shareUrl?.startsWith('https://')){
           await load(latest.state==='paid'?'Đã nhận tiền. Không cần gửi lại liên kết.':'Yêu cầu đã hết hiệu lực.');
           return;
         }
@@ -255,6 +325,7 @@ export async function render(root,api) {
       if(op==='settle'||op==='flag') {
         if(!plan)throw new Error('Hãy xem trước đợt đối soát.');
         const res=await write(op,op==='flag'?{...plan,reason:values.reason}:plan);
+        batches.delete(batchKey);
         active=op==='flag'?'review':'history';
         await load(op==='flag'?'Đã đưa vào cần đối chiếu. Chưa ghi tiền.':res.replayed?'Đợt này đã ghi trước đó.':'Đã ghi nhận tiền về.');
       }
@@ -273,4 +344,11 @@ export async function render(root,api) {
     });
   };
   await load();
+  if(active==='qr'&&selection&&row?.deposit){
+    const current=data.requests.find(r=>r.orderId===selection&&r.purpose==='deposit');
+    if(current){
+      request=current.requestId;
+      result(showQR(await api.call('pay','qrView',{requestId:request}),m));
+    }
+  }
 }

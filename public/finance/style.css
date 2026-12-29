@@ -93,7 +93,14 @@
 .fin .fn-tag { font-size: 11px; font-weight: 600; border-radius: 6px; color: #376763; background: #eaf4f1; padding: 3px 6px; }
 .fin .fn-positive { color: var(--fn-accent); }
 .fin .fn-loss { color: #b4412f; }
+@media (min-width:1150px) {
+  .fin .fn-ledger { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
+  .fin .fn-ledger > :first-child { grid-column: 2; grid-row: 1; }
+  .fin .fn-ledger > :last-child { grid-column: 1; grid-row: 1; }
+}
 @media (max-width: 760px) {
+  .fin :is(input:not([type=checkbox]),select) { font-size: 16px; }
+  .fin .fn-card > .fn-row:last-child { padding-bottom: max(4px,env(safe-area-inset-bottom)); }
   .fin .fn-summary { grid-template-columns: 1fr; gap: 18px; padding: 16px; }
   .fin .fn-card { padding: 15px; gap: 12px; }
   .fin .fn-stats { grid-template-columns: repeat(2,minmax(0,1fr)); }

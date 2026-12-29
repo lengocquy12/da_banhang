@@ -1,12 +1,10 @@
 # Lộ trình phát triển hệ thống bán hàng và quản lý shop trẻ em
 
-**Mốc hiện tại · Giai đoạn 4 · FIX-01 QR · Chờ kiểm chứng thực tế**
+**Mốc hiện tại · UX-01 · Chờ kiểm chứng thực tế**
 
-[FIX-01 QR · Kết quả kiểm thử và ảnh 375 px](KIEM_THU_GD4_FIX_01_QR.md) · [Nhật ký ngày 28/12/2026](#gd4-fix-01-qr). Sau khi đối chiếu khớp chuyển khoản đã nhập tay, khách thấy **Shop đã nhận tiền**. Hệ thống giữ nguyên biên nhận, tiền, tồn kho và bill.
+[Quản lý thử](http://127.0.0.2:3122/) · [Cửa hàng thử](http://localhost:3123/shop/) · [Bán hàng nhanh](UX_01_BAN_HANG_NHANH.md) · [Ảnh, số liệu và bài thử 5 phút](UX_01_KIEM_THU.md) · [Nhật ký](#ux-01)
 
-Mở [Quản lý](http://127.0.0.2:3022/) và [Cửa hàng](http://localhost:3023/shop/) của **bản nghiệm thu cô lập**. Nếu đã tắt, bấm đúp [Thu-Goc-Shop.cmd](../Thu-Goc-Shop.cmd). [Bài thử 10 phút và cách đăng nhập](GD4_VAN_HANH.md) · [Kết quả 10 tình huống và ảnh](KIEM_THU_GIAI_DOAN_4.md) · [Nhật ký triển khai](#gd4-van-hanh). Dùng tên khách giả. Máy in, LIVE và cổng thanh toán tại hai trang này đều mô phỏng.
-
-Đã tích hợp bốn nhóm trên `integration/shop-phase-4` từ [dfbecfc](https://github.com/lengocquy12/da_banhang/commit/dfbecfc890762b5f8edc9243b559ee36a7c80c04). Đã kiểm tra PostgreSQL 17, nâng từ 009 lên 012 và diễn tập phục hồi. Chưa thay đổi DB bán, tích hợp vào nhánh chung, công khai website hay bật thiết bị và thanh toán thật.
+Mở [Thu-Goc-Shop.cmd](../Thu-Goc-Shop.cmd) trong thư mục của nhánh `ux/UX-01`. Đơn thử dùng mức cọc 50.000đ. Máy in, cổng thu và LIVE đều mô phỏng. Chưa triển khai lên môi trường bán. [Mốc GD4](KIEM_THU_GIAI_DOAN_4.md) và [FIX-01 QR](KIEM_THU_GD4_FIX_01_QR.md) được lưu để đối chiếu.
 
 **Mốc trước · PAY-01 FIX-01 · Đối soát COD theo từng lần giao**
 
@@ -53,6 +51,7 @@ Mỗi mã tương ứng với một phần có thể giao và nghiệm thu độ
 | 4 | B · Đơn và in | Đầu ca, LIVE, web và Zalo, giữ tồn và một bill mỗi lần xác nhận | A, STOCK-01, PRINT-02 | Chờ kiểm chứng thực tế · Đã thử đơn đa kênh và in mô phỏng, cần kênh và giấy tại shop |
 | 4 | C · Website | Giỏ nhiều món, ảnh, tra đơn và thanh toán riêng, proxy HTTPS | A, B, WEB-01 | Chờ kiểm chứng thực tế · Đã thử HTTPS tại máy, cần URL, chính sách và mạng ngoài |
 | 4 | D · Tiền và dữ liệu | payOS, đối soát COD, kiểm kê vốn, chốt ngày, sao lưu và phục hồi | A, B, C, FIN-01, PAY-01 | Chờ kiểm chứng thực tế · [FIX-01 QR](#gd4-fix-01-qr) đã đối chiếu trên dữ liệu giả, cần kiểm kê và xác minh giao dịch được phép |
+| UX | UX-01 | Việc hôm nay, chốt đa kênh, cọc cố định, tự cấp QR, một bill, COD và sổ theo nguồn | GĐ4 FIX-01 QR | Chờ kiểm chứng thực tế · [Nghiệm thu cô lập](UX_01_KIEM_THU.md) |
 
 Dùng các trạng thái **Chưa triển khai**, **Đang làm**, **Chờ kiểm chứng thực tế**, **Bị chặn** hoặc **Đã nghiệm thu**. Nếu đã chạy test cục bộ nhưng thiếu phiên LIVE thật, ghi **Chờ kiểm chứng thực tế** và giữ nguyên kết quả đã đạt.
 
@@ -372,3 +371,14 @@ Cập nhật hàng tương ứng trong bảng tiến độ và thêm một mục
 - Sửa thêm trang khách đang mở ngừng cập nhật khi mã bị ẩn và số cảnh báo cũ trên trang quản lý. Chrome 375 px xác nhận cả [tra đơn](anh_giai_doan_4/qr-fix-order-375.png) và [QR riêng](anh_giai_doan_4/qr-fix-link-375.png) hiện **Shop đã nhận tiền**, không còn nút thanh toán khi đang mở và khi mở lại.
 - [Báo cáo kiểm thử](KIEM_THU_GD4_FIX_01_QR.md) ghi nhận 5/5 ca nghiệp vụ trên từng hệ quản trị, 1/1 ca Chrome riêng, 238/238 PostgreSQL, 319/319 mặc định, 1/1 nghiệm thu QA và 1/1 phục hồi khớp 49 bảng. Không lỗi, hủy hay bỏ qua. Không cộng gộp các bộ có ca trùng nhau.
 - **Đạt nghiệm thu kỹ thuật**, đủ điều kiện gộp fast-forward nếu lịch sử cho phép. Chỉ dùng DB thử và QA riêng trong khi kiểm thử. Các dịch vụ thật vẫn **Chờ kiểm chứng thực tế** theo [quy trình vận hành](GD4_VAN_HANH.md).
+
+<a id="ux-01"></a>
+
+### 29/12/2026 · UX-01 · Chờ kiểm chứng thực tế
+
+- Triển khai trong worktree `ux/UX-01` từ `main` tại `cb2ea5d`. Giữ nguyên nhánh chính, dữ liệu cũ và cấu hình bán. PostgreSQL 17.9 thử tại 127.0.0.1 cổng 55481. Chỉ chạy [Quản lý thử](http://127.0.0.2:3122/) và [Web thử](http://localhost:3123/shop/). Chưa commit, đẩy, gộp hay mở bán.
+- Sáu mục cho chủ shop. Mở thẳng Việc hôm nay, thống nhất đơn web, LIVE, Zalo và nhập tay, giữ thao tác và bộ lọc theo ngữ cảnh. Tích hợp vận đơn, bàn giao, nhận trả, kiểm, duyệt, hoàn và đối soát. Tồn kho mở mặc định, có ma trận SKU, nhập theo lô, xem trước đăng web, sổ nguồn, năm quỹ và chốt ngày.
+- Migration 013 giữ lịch sử 012, lưu chính sách cọc theo phiên bản, thời điểm giữ và xác nhận web, tác vụ QR bền vững và phiên bản bill khi lấy lệnh. Bản thử dùng mức 50.000đ. Quy trình web đã nhập đủ đến khi thấy QR giảm từ 3 lượt khách và 6 lượt shop xuống 1 lượt khách. Chốt chat một lần, tự in theo cấu hình. Chuyển khoản local cần chủ shop so báo có. Không cấp mã phần COD.
+- Bài 240.000đ nhận cọc 50.000đ, thu hộ 190.000đ, phí 20.000đ, thực về 170.000đ, tiền tăng 220.000đ. Đối chiếu kho mẫu 10 bộ, vốn 620.000đ, bình quân 62.000đ, nợ nhà cung cấp 140.000đ. Đã sửa kiểm tra quyền sát commit, QR khuất trên điện thoại, nhả tồn khi hết giữ, kiểm tra hóa đơn trước in và thời điểm đọc mã đơn trên trình duyệt.
+- Hồi quy **354/354** mặc định và **273/273** PostgreSQL, gồm 33 bài UX-01 mỗi bộ. Nghiệm thu GD4 cũ **1/1**, phục hồi **1/1** đối chiếu 51 bảng. Xác minh riêng bản sao nghiệm thu UX-01. Đã thử Chrome 375 và 1366 px với chủ, nhân viên và khách. Bản thử không chứng minh hiệu lực trên máy in vật lý, FLive, kênh TikTok thật, ngân hàng, payOS thật, hãng vận chuyển hay HTTPS công khai.
+- [Hướng dẫn tại quầy](UX_01_BAN_HANG_NHANH.md) · [PDF A4](UX_01_BAN_HANG_NHANH.pdf) · [Bài thử 5 phút, số liệu và ảnh](UX_01_KIEM_THU.md). Dừng ở bản nghiệm thu UX-01.

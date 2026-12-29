@@ -23,7 +23,7 @@ before(async () => {
     db = postgresDatabase('test');
     const info = await db.check();
     assert.equal(info.schema, 'shop_tests');
-    assert.equal(info.migration,'012');
+    assert.equal(info.migration,'013');
   } else db = await testDatabase();
   store = createStore(db);
 });

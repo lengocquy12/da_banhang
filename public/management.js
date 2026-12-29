@@ -4,6 +4,8 @@ import { overview,detailView,editForm,cancelView,paymentForm } from './managed-v
 import { preview } from './packing.js';
 import { showBill,printCurrent } from './bill.js';
 import { printerLink,orderPrints,printerSettings,reprintForm } from './printer.js';
+import {liveDesk} from './desk/live.js';
+import {loadQR} from './desk/deposit.js';
 
 export function management(socket,eligible,desk) {
   const dialog=$('#management'),openButton=$('#manage-open'),scenario=$('#try-manage');
@@ -61,6 +63,9 @@ export function management(socket,eligible,desk) {
     if (next==='detail') {
       detailView(api,order,source);
       printPanel=orderPrints(api,order);
+      if(order.deposit&&body.querySelector('[data-qr]')){
+        loadQR(body,order,desk?.call||liveDesk(socket).call,()=>sync());
+      }
     }
     if (next==='printer') printerSettings(api);
     if (next==='reprint') reprintForm(api,order,details);

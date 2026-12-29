@@ -107,14 +107,12 @@ test('GĐ4 02/09 · nghiệm thu riêng trên PG17, qua điện thoại, hai tab
   assert.equal((await orders(server.ownerContext(),'detail',{id})).stock.holds.length,1);
   await click(desk,'Bắt đầu soạn');
   await click(desk,'Sẵn sàng giao');
-  await desk.locator('.ds-tag').filter({hasText:'Sẵn sàng giao'}).waitFor();
-  await click(desk,'Vận đơn, QR và COD');
+  await desk.locator('.ds-tag:not(table *)').filter({hasText:'Sẵn sàng giao'}).last().waitFor();
   const ref=code+'-QA';
   await desk.getByLabel('Hãng vận chuyển').fill('Hãng mô phỏng');
   await desk.getByLabel('Mã vận đơn').fill(ref);
   await click(desk,'Lưu vận đơn');
   await desk.getByText(/Đã lưu vận đơn/).waitFor();
-  await click(desk,'Giao, nhận hoặc trả hàng →');
   await desk.getByLabel('Đã giao hàng cho hãng').check();
   await click(desk,'Ghi bàn giao');
   await desk.getByLabel('Mã chứng từ giao thành công').fill(ref+'-G');
@@ -139,6 +137,7 @@ test('GĐ4 02/09 · nghiệm thu riêng trên PG17, qua điện thoại, hai tab
   assert.equal(after.cod,before.cod);
   await click(desk,'Tổng quan');
   await desk.getByText(/Tài sản ròng/).first().waitFor();
+  await click(desk,'Cài đặt');
   await click(desk,'Vận hành');
   await desk.getByText(/Tình trạng vận hành/).waitFor();
   assert.equal(await desk.getByText('Đang đọc dữ liệu…',{exact:true}).count(),0);

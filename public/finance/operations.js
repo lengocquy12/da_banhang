@@ -13,8 +13,10 @@ const atTime=()=>{
   return at;
 };
 
-function entryForm({model,save,guard,show},params={}) {
+function entryForm({model,save,guard,show,cache,track,discardDraft},params={}) {
   const reversal=params.reverse,external=params.external;
+  const key=JSON.stringify(['entry',reversal?.key,external,params.refersTo,params.purchase,params.type]);
+  const saved=cache.drafts.get(key);
   const type=select('type',only(types,entries),params.type??'expense');
   const value=moneyField('amount','','VND');
   const account=select('account',accounts);
@@ -49,6 +51,8 @@ function entryForm({model,save,guard,show},params={}) {
     if(external==='cod')account.value='bank';
   }
   if(model.accounts && Object.keys(model.accounts).length===1)bank.value=Object.keys(model.accounts)[0];
+  const fields={type,value,account,bank,party,at,reference,note,fee,category,purchase};
+  if(saved)for(const [name,control] of Object.entries(fields))control.value=saved.fields[name];
   type.onchange=update;account.onchange=update;update();
   if(reversal)party.value=reversal.party??'';
   const verify=input('verified','','checkbox');
@@ -68,13 +72,21 @@ function entryForm({model,save,guard,show},params={}) {
     if(!record.party.trim()||!record.reference.trim())throw new Error('Nhập đối tượng và mã chứng từ.');
     await save('entry',record,'ledger','Đã ghi sổ. Xem chứng từ để kiểm tra.');
   });
-  return card(heading(reversal?'Đảo chứng từ '+reversal.document:'Ghi thu chi',button('Đóng',()=>show('ledger'),'fn-sub')),
+  const panel=card(heading(reversal?'Đảo chứng từ '+reversal.document:'Thu chi ngoài hệ thống',
+    row(button('Đóng',()=>show('ledger'),'fn-sub'),button('Bỏ nháp',()=>{
+      if(confirm('Bỏ nội dung chưa ghi sổ của phiếu này?')){discardDraft();show('ledger');}
+    },'fn-sub'))),
+    saved&&notice('Đã mở lại nháp của tab này. Chưa ghi sổ.'+
+      (saved.version!==model.version?' Sổ vừa đổi. Kiểm tra số dư trước khi lưu.':'')),
+    text('Cọc, hoàn khách, COD và tiền đã trả trên phiếu nhập tự vào sổ. Không nhập lại các khoản này.'),
     reversal?notice('Ghi bút toán ngược '+amount(reversal.amount)+' và giữ chứng từ gốc. Sau đó ghi lại phiếu đúng.'):
       stack(grid(external?text('Khoản đầu kỳ · '+params.refersTo):field('Loại giao dịch',type),
         field(external==='cod'?'Tiền gốc thu hộ (đ)':'Số tiền (đ)',value)),method,extra),
     grid(field('Ngày giờ Việt Nam',at),field('Đối tượng',party),field('Mã chứng từ',reference),
       field(reversal?'Lý do điều chỉnh':'Ghi chú',note)),
     el('label','fn-check',verify,'Đã kiểm tra tiền thực tế và chứng từ.'),row(primary(reversal?'Xác nhận đảo phiếu':'Ghi sổ',submit)));
+  track(key,panel,()=>Object.fromEntries(Object.entries(fields).map(([name,input])=>[name,input.value])));
+  return panel;
 }
 
 function transaction(ui,item) {
@@ -99,8 +111,9 @@ function transaction(ui,item) {
       box('fn-subcard',title('Biến động'),...Object.keys(labels).filter(k=>Object.hasOwn(d,k)&&d[k]!=='0')
         .map(k=>pair(labels[k],signed(d[k]))),
         ...((s.lines??[]).map(l=>pair(l.sku,amount(l.value)))))),
-    row(openOrder(api,s.order),s.stockNo&&button('Mở kho',()=>api.go('stock'),'fn-sub'),
-      s.type==='settlement'&&button('Xem đối soát',()=>api.go('pay'),'fn-sub'),
+    row(openOrder(api,s.order),s.stockNo&&button(s.receiptId?'Mở phiếu nhập':'Mở kho',
+      ()=>api.go('stock',s.receiptId?{tab:'receipts',key:s.receiptId}:s.sku?{sku:s.sku}:{}),'fn-sub'),
+      s.type==='settlement'&&button('Xem đối soát',()=>api.go('pay',{tab:'history',orderId:s.order}),'fn-sub'),
       s.type==='opening'&&button('Xem kiểm kê',()=>show('opening'),'fn-sub'),
       original&&button('Xem chứng từ gốc',()=>show('ledger',{key:s.original}),'fn-sub'),
       reversed&&button('Xem dòng đã liên kết',()=>show('ledger',{key:reversed.source.key}),'fn-sub'),
@@ -108,13 +121,16 @@ function transaction(ui,item) {
 }
 
 export function ledger(ui,params={}) {
-  const {model:m,show,refresh}=ui;
-  const source=select('source',{'':'Tất cả nguồn',...channels});
-  const kind=select('type',{'':'Tất cả loại',...types});
-  const from=input('from','','date'),to=input('to','','date');
-  const search=input('search','','search','Mã đơn, đối tượng, phiếu…');
+  const {model:m,show,refresh,cache}=ui;
+  const current=cache.ledger;
+  const source=select('source',{'':'Tất cả nguồn',...channels},params.source??current.source);
+  const kind=select('type',{'':'Tất cả loại',...types},(!params.new&&params.type)||current.type);
+  const from=input('from',params.from??current.from,'date'),to=input('to',params.to??current.to,'date');
+  const search=input('search',current.query,'search','Mã đơn, đối tượng, phiếu…');
   const list=stack();
-  function filter() {
+  function filter(event) {
+    Object.assign(current,{type:kind.value,source:source.value,query:search.value,from:from.value,to:to.value});
+    if(event)current.scroll=0;
     const query=search.value.trim().toLocaleLowerCase('vi');
     const rows=m.journal.filter(({source:s})=>{
       const date=local(s.at).slice(0,10);
@@ -123,14 +139,23 @@ export function ledger(ui,params={}) {
           [s.key,s.document,s.party,s.reference,s.order&&orderCode(s.order),s.sku,s.note,s.roomId].join(' ').toLocaleLowerCase('vi').includes(query));
     }).reverse();
     list.replaceChildren(text(rows.length+' chứng từ · Lọc ngày phát sinh theo giờ Việt Nam'),
-      entriesList(rows,key=>{show('ledger',{key});}));
+      entriesList(rows,key=>{current.scroll=window.scrollY;show('ledger',{key});}));
   }
   for(const control of [source,kind,from,to,search])control.oninput=filter;
   filter();
-  return stack(params.new||params.reverse?entryForm(ui,params):null,
-    params.key&&transaction(ui,m.journal.find(r=>r.source.key===params.key)),
-    card(heading('Sổ thu chi',row(button('Làm mới',refresh,'fn-sub'),primary('+ Ghi thu chi',()=>show('ledger',{new:true})))),
-      grid(field('Từ ngày',from),field('Đến ngày',to),field('Nguồn',source),field('Loại',kind),field('Tìm chứng từ',search)),list));
+  const open=params.new||params.reverse;
+  const panel=open?entryForm(ui,params):params.key&&transaction(ui,m.journal.find(r=>r.source.key===params.key));
+  const reset=button('Xóa lọc',()=>{
+    for(const control of [source,kind,from,to,search])control.value='';
+    filter(true);
+  },'fn-sub');
+  const index=card(heading('Sổ thu chi',row(reset,button('Làm mới',refresh,'fn-sub'),
+    !open&&primary('+ Ghi thu chi',()=>show('ledger',{new:true})))),
+    text('Tự cập nhật từ chứng từ nguồn. Chọn một dòng để xem biến động và mở chứng từ gốc.'),
+    grid(field('Từ ngày',from),field('Đến ngày',to),field('Nguồn',source),field('Loại',kind),field('Tìm chứng từ',search)),list);
+  const result=box(panel?'fn-two fn-ledger':'fn-stack',panel,index);
+  requestAnimationFrame(()=>{if(result.isConnected)window.scrollTo(0,panel?0:current.scroll??0);});
+  return result;
 }
 
 function reviewItem(item,{api,save,guard}) {
@@ -157,29 +182,31 @@ function reviewItem(item,{api,save,guard}) {
     grid(field('Cách xử lý',decision),field('Lý do',note)),row(button('Lưu đối chiếu',submit)));
 }
 
-export function debts(ui) {
+export function debts(ui,params={}) {
   const {api,model:m,show,refresh}=ui;
   const groups={cod:'COD đang chờ',customerDebt:'Khách còn nợ',advances:'Tiền khách ứng trước',refunds:'Chờ hoàn khách',supplierDebt:'Nợ nhà cung cấp'};
-  return stack(card(heading('Cần đối chiếu',button('Làm mới',refresh,'fn-sub')),
+  const group=Object.hasOwn(groups,params.group)?params.group:null;
+  return stack(group?button('Xem tất cả công nợ',()=>show('debts'),'fn-sub'):card(heading('Cần đối chiếu',button('Làm mới',refresh,'fn-sub')),
       !m.review.length&&!m.missing.length?text('Chưa có khoản cần xử lý.'):null,...m.missing.map(notice),
-      ...m.review.map(i=>reviewItem(i,ui)),
+      ...m.review.slice().sort((a,b)=>Number(b.key===params.key)-Number(a.key===params.key)).map(i=>reviewItem(i,ui)),
       m.decisions?.length?detail('Đã đối chiếu '+m.decisions.length+' khoản',...m.decisions.map(d=>
         pair(d.key+' · '+(d.decision==='count'?'Ghi riêng':'Đã kiểm kê'),d.reason+' · '+d.actor))):null),
-    box('fn-two',...Object.entries(groups).map(([k,label])=>{
+    box('fn-two',...Object.entries(groups).filter(([k])=>!group||k===group).map(([k,label])=>{
       const items=Object.entries(m[k]??m.outstanding[k]);
       return card(title(label),!items.length&&text('Không có số dư.'),
         ...items.map(([key,n])=>box('fn-pair',strong(amount(n)),k==='supplierDebt'?
           button('Trả '+key,()=>show('ledger',{new:true,type:'paySupplier',purchase:key}),'fn-sub'):
           openOrder(api,key)??button((k==='advances'||k==='refunds'?'Hoàn ':'Thu ')+key,()=>show('ledger',
             {new:true,external:k==='refunds'?'advances':k,refersTo:key}),'fn-sub'))),
-        k==='cod'&&items.length>0&&button('Đối soát COD',()=>api.go('pay'),'fn-sub'));
-    }),card(title('Khoản khác'),...['otherReceivables','otherPayables'].map(k=>pair(labels[k],amount(m.totals[k]))),
+        k==='cod'&&items.length>0&&button('Đối soát theo đợt',()=>api.go('pay',{tab:'cod'}),'fn-sub'));
+    }),!group&&card(title('Khoản khác'),...['otherReceivables','otherPayables'].map(k=>pair(labels[k],amount(m.totals[k]))),
       row(button('Thu hồi',()=>show('ledger',{new:true,type:'collect'}),'fn-sub'),
         button('Trả nợ',()=>show('ledger',{new:true,type:'payOther'}),'fn-sub')))));
 }
 
-export function fundPanel({model:m,save,read,guard}) {
-  const cfg=m.config??{},table=box('fn-funds'),rows={};
+export function fundPanel({model:m,save,read,guard,track,cache,discardDraft,show}) {
+  const saved=cache.drafts.get('funds');
+  const cfg=saved?.fields??m.config??{},table=box('fn-funds'),rows={};
   const rateTotal=strong(''),result=stack();
   const min=moneyField('minimumReserve',cfg.minimumReserve),upcoming=moneyField('upcoming',cfg.upcoming);
   table.append(...['Quỹ','Tỷ lệ %','Ngân sách đầu kỳ (đ)'].map(label=>muted(label)));
@@ -196,7 +223,7 @@ export function fundPanel({model:m,save,read,guard}) {
     rateTotal.textContent='Tổng tỷ lệ '+ratio+'%';
     rateTotal.className=ratio===100?'fn-positive':'fn-loss';
   }
-  table.oninput=update;update();
+  update();
   function preview(plan) {
     const limits=stack();
     if(plan.limits) {
@@ -220,10 +247,42 @@ export function fundPanel({model:m,save,read,guard}) {
       ...Object.entries(funds).map(([k,label])=>box('fn-pair',strong(label),box('fn-value',
         strong(amount(plan.remaining?.[k])),muted('Phân bổ '+amount(plan.allocation?.[k]))))),limits));
   }
+  let revision=0,timer;
+  function recompute() {
+    clearTimeout(timer);
+    update();
+    const token=++revision;
+    const values=data();
+    const inputs=[min,upcoming,...table.querySelectorAll('input')];
+    if(inputs.some(i=>!i.value||!i.validity.valid)||rateTotal.className!=='fn-positive') {
+      result.replaceChildren(notice('Điền đủ ngân sách, tỷ lệ tổng 100%, dự phòng và khoản sắp chi để xem gợi ý.'));
+      return;
+    }
+    result.replaceChildren(text('Đang tính lại đề xuất…'));
+    timer=setTimeout(async()=>{
+      if(!result.isConnected)return;
+      try {
+        const plan=await read('plan',values);
+        if(token===revision)preview(plan);
+      } catch(e) {if(token===revision)result.replaceChildren(notice(e.message));}
+    },260);
+  }
   preview(m.plan);
-  return box('fn-two',card(title('Cấu hình năm quỹ'),text('Nhập đủ năm mức, kể cả 0. Chỉ phân bổ lợi nhuận đã thu. Khoản chờ COD và khách còn nợ chưa được chia.'),
+  const panel=card(title('Cấu hình năm quỹ'),text('Nhập đủ năm mức, kể cả 0. Chỉ phân bổ lợi nhuận đã thu. Khoản chờ COD và khách còn nợ chưa được chia.'),
+    saved&&notice('Nháp trong tab này. Chưa lưu cấu hình.'+(saved.version!==m.version?' Dữ liệu đã đổi, vui lòng đối chiếu lại.':'')),
+    saved&&button('Bỏ nháp và xem cấu hình đã lưu',()=>{discardDraft();show('funds');},'fn-sub'),
     table,rateTotal,grid(field('Dự phòng tối thiểu (đ)',min),field('Khoản sắp chi khác (đ)',upcoming)),
     text('Loại trừ khoản nợ hoặc tiền phải hoàn đã ghi trong sổ. Dự phòng lấy mức cao hơn giữa quỹ và số tối thiểu.'),
-    row(button('Xem trước',guard(async()=>preview(await read('plan',data())))),
-      primary('Lưu cấu hình',guard(()=>save('policy',data(),'funds','Đã lưu cấu hình quỹ. Không có chuyển tiền.'))))),result);
+    row(button('Xem trước',guard(async()=>{
+      clearTimeout(timer);
+      const id=++revision,plan=await read('plan',data());
+      if(id===revision)preview(plan);
+    })),primary('Lưu cấu hình',guard(()=>{
+      if(saved && saved.version!==m.version && !confirm('Sổ đã đổi ở tab khác. Xác nhận đã đối chiếu và dùng tỷ lệ đang nhập?'))return;
+      return save('policy',data(),'funds','Đã lưu cấu hình quỹ. Không có chuyển tiền.');
+    }))));
+  panel.oninput=recompute;
+  if(saved)recompute();
+  track('funds',panel,data);
+  return box('fn-two',panel,result);
 }

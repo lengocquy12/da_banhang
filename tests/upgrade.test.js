@@ -4,7 +4,7 @@ import { testDatabase } from './engine.js';
 import { postgresDatabase } from '../lib/orders/database.js';
 import { migrations, latest } from '../lib/orders/migrations.js';
 
-test('012 • nâng 001 và 005 có đơn, cọc và lịch sử, lỗi giữa chừng rollback, chạy lại an toàn', async t => {
+test('013 • nâng 001 và 005 có đơn, cọc và lịch sử, lỗi giữa chừng rollback, chạy lại an toàn', async t => {
   const pg = process.env.ORDER_PG_TEST === '1';
   const db = pg ? postgresDatabase('test') : await testDatabase(false);
   t.after(() => db.close());
@@ -47,8 +47,20 @@ test('012 • nâng 001 và 005 có đơn, cọc và lịch sử, lỗi giữa c
       INSERT INTO managed_payments(channel,order_id,version,direction,amount,occurred_at,method,account,reference,reason)
       VALUES('try',1,1,'in',50000,now(),'bank','Quỹ cũ','CU-01','')`);
     await tx.query('SET CONSTRAINTS ALL IMMEDIATE');
+    for(const m of migrations.slice(5,12))await run(m.sql);
+    assert.equal((await rows('SELECT max(version) v FROM draft_migrations'))[0].v,12);
+    await run(`INSERT INTO pay_qr(channel,request_id,order_id,version,stock_version,amount,provider,
+      order_code,link_id,account,return_id,state,expires_at)
+      VALUES('try',gen_random_uuid(),1,1,1,80000,'practice',8000000001,'link-cu',
+        'Quỹ cũ',gen_random_uuid(),'pending',clock_timestamp()+interval '10 minutes')`);
+    const pending=await rows('SELECT channel,request_id,order_id,version,amount,account,link_id,state,expires_at FROM pay_qr');
     for(let i=0;i<2;i++)for(const m of migrations.slice(5))await run(m.sql);
-    assert.equal(latest,'012');
+    assert.equal(latest,'013');
+    for(const name of ['deposit_policies','order_deposits'])assert.deepEqual(await rows('SELECT * FROM '+name),[]);
+    assert.deepEqual(await rows('SELECT channel,request_id,order_id,version,amount,account,link_id,state,expires_at FROM pay_qr'),pending);
+    assert.deepEqual(await rows('SELECT purpose,claimed_at,next_check_at FROM pay_qr'),[
+      {purpose:'balance',claimed_at:null,next_check_at:null}
+    ]);
     assert.deepEqual(await rows('SELECT version FROM draft_migrations ORDER BY version'),migrations.map(m=>({version:Number(m.version)})));
     await run(migrations.at(-1).sql);
     assert.deepEqual(await rows('SELECT id FROM print_jobs'),[]);

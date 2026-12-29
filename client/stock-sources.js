@@ -1,5 +1,7 @@
 // So sánh như external_key của 004. Không loại dấu tiếng Việt hay dấu gạch trên chứng từ.
 export const sourceKey=s=>s.normalize('NFKC').replace(/\s+/gu,'').toUpperCase();
+export const variantKey=({color,size})=>JSON.stringify([color,size].map(s=>
+  s.normalize('NFKC').trim().replace(/\s+/gu,' ').toUpperCase()));
 export function openingMatch(debts,supplier,external) {
   const rows=debts.filter(d=>d.supplier===supplier);
   const match=external && rows.find(d=>sourceKey(d.source)===sourceKey(external));

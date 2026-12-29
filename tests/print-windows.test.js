@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import childProcess from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import {Writable} from 'node:stream';
-import {isAbsolute,basename} from 'node:path';
+import {isAbsolute,basename,dirname} from 'node:path';
 import {windows,renderSample} from '../lib/print/windows.js';
 import {buildTest} from '../tools/print/build.js';
 
@@ -103,7 +103,8 @@ test('Windows • Mô phỏng GDI, lỗi từng bước, nhiều trang một job
     const invoke=childProcess.execFile;
     t.mock.method(childProcess,'execFile',(file,args,options,done)=>{
       assert.deepEqual(args,['render']);
-      return invoke(offline,args,options,done);
+      // Bản thử được biên dịch trong print-tests, kể cả trên máy chưa cài tiện ích in thật.
+      return invoke(offline,args,{...options,cwd:dirname(offline)},done);
     });
     const long=[...rows,...Array(80).fill({kind:'strong',text:'Bộ Gấu hồng cho bé mặc ngày hè · size 90'}),
       {kind:'text',text:'Á'.repeat(120)},{kind:'pair',text:'Đã nhận ròng',right:'50.000đ'},{kind:'edge',text:''}];

@@ -69,6 +69,7 @@ async function imageFile(file) {
   } finally { bitmap.close(); }
 }
 
+const catalogDrafts=new Map();
 function settings(root,api,model,update) {
   const {products}=model;
   const save=writer(api,'save');
@@ -99,6 +100,15 @@ function settings(root,api,model,update) {
   const note=$(root,'[role="status"]'),submit=$(form,'[type="submit"]');
   const productLink=$(form,'[data-product-link]');
   let current=null,photo='',processing=false;
+  const key=JSON.stringify([api.shop,api.room,api.actor]);
+  const rows=()=>[...form.querySelectorAll('.web-variant')];
+  const controls=()=>[...form.querySelectorAll('input:not([type=file]),textarea')];
+  function remember(){
+    if(!current||processing)return;
+    const values=controls().map(el=>el.type==='checkbox'?el.checked:el.value);
+    catalogDrafts.set(key,{version:model.version,code:current.code,photo,values,skus:current.variants.map(v=>v.sku)});
+  }
+  form.oninput=e=>{if(!e.target.matches('[type=file],select'))remember();};
   function picture() {
     const box=$(content,'[data-image]');
     box.innerHTML=photo?`<button type="button" aria-label="Xem trước ảnh sản phẩm"><img src="${esc(photo)}" alt="Ảnh mẫu đang chọn"></button>`:'<span>Chưa có ảnh</span>';
@@ -137,6 +147,7 @@ function settings(root,api,model,update) {
       <label>Bảng size riêng của mẫu<textarea name="chart" rows="2" maxlength="1400" placeholder="Thêm số đo, lưu ý chọn size…">${esc(p.chart)}</textarea></label>
       <div><h4>Giá và size theo SKU</h4>
         <p>Để trống giá web nếu dùng giá gốc. Giá được đặt riêng trong phiên LIVE không áp dụng tại đây.</p></div>
+      <details class="web-policy" data-preview><summary>Xem trước trên web</summary><div data-summary></div></details>
       ${p.variants.map(v=>`
         <div class="web-variant">
           <div class="web-row"><label class="web-switch">
@@ -149,9 +160,33 @@ function settings(root,api,model,update) {
             <label>Đến (kg)<input class="max" type="number" min="0.5" max="120" step="0.1" value="${esc(v.max)}"></label>
           </div>
         </div>`).join('')}`;
+    const draft=catalogDrafts.get(key);
+    if(draft?.code===p.code){
+      if(draft.version===model.version&&draft.skus.join()===p.variants.map(v=>v.sku).join()){
+        photo=draft.photo;
+        controls().forEach((el,i)=>{
+          if(el.type==='checkbox')el.checked=!el.disabled&&draft.values[i];
+          else el.value=draft.values[i]??'';
+        });
+        message(note,'Đã mở nháp trong tab này. Chưa đăng thay đổi.');
+      }else message(note,'Mẫu đã thay đổi ở nơi khác. Kiểm tra lại trước khi sửa.',true);
+    }
+    $(content,'[data-preview]').ontoggle=()=>{
+      const shown=rows().flatMap((row,i)=>{
+        const v=p.variants[i];
+        if(!v.active||!$(row,'.publish').checked)return [];
+        const price=nullable($(row,'.price'))??v.basePrice;
+        return [label(v)+' · '+stock(v)+' · '+(Number.isSafeInteger(price)&&price>0?api.money(price):'Kiểm tra giá')];
+      });
+      const preview=$(content,'[data-summary]');
+      preview.replaceChildren();
+      for(const line of [p.name,fields.description.value,...(shown.length?shown:['Chưa chọn SKU để đăng bán.'])]){
+        const item=document.createElement('p');item.textContent=line;preview.append(item);
+      }
+    };
     picture();
     $(content,'[data-clear]').onclick=()=>{
-      photo=''; fields.photo.value=''; picture();
+      photo=''; fields.photo.value=''; picture();remember();
     };
     fields.photo.onchange=async()=>{
       const file=fields.photo.files[0];
@@ -160,9 +195,11 @@ function settings(root,api,model,update) {
       message(note,'Đang thu nhỏ ảnh…');
       try { photo=await imageFile(file); picture(); message(note,''); }
       catch (error) { fields.photo.value=''; picture(); message(note,error instanceof DOMException?'Không đọc được ảnh, hãy thử tệp khác.':error.message,true); }
-      finally { processing=fields.product.disabled=submit.disabled=fields.photo.disabled=false; }
+      finally { processing=fields.product.disabled=submit.disabled=fields.photo.disabled=false;remember(); }
     };
   }
+  const requested=products.findIndex(p=>p.code===(api.params?.code||catalogDrafts.get(key)?.code));
+  if(requested>=0)fields.product.value=requested;
   fields.product.onchange=select;
   select();
   productLink.onclick=()=>copy(root.parentElement,link(api,'product',current.code));
@@ -178,9 +215,8 @@ function settings(root,api,model,update) {
     const data={version:model.version,name:fields.name.value.trim(),enabled:fields.enabled.checked,policy:rules,products:[]};
     const p=current;
     if (p) {
-      const rows=[...content.querySelectorAll('.web-variant')];
       data.products.push({code:p.code,description:fields.description.value,category:fields.category.value,chart:fields.chart.value,
-        image:photo,art:p.art,variants:rows.map((row,i)=>({
+        image:photo,art:p.art,variants:rows().map((row,i)=>({
           sku:p.variants[i].sku,enabled:!$(row,'.publish').disabled && $(row,'.publish').checked,
           price:nullable($(row,'.price')),min:nullable($(row,'.min')),max:nullable($(row,'.max'))
         }))});
@@ -190,6 +226,7 @@ function settings(root,api,model,update) {
     message(note,'Đang lưu…');
     try {
       const result=await save(data);
+      catalogDrafts.delete(key);
       model.version=result.version; model.name=data.name; model.enabled=data.enabled;
       model.policy=data.policy;
       if (p) {
@@ -211,16 +248,28 @@ function settings(root,api,model,update) {
   };
 }
 
-function zalo(root,api,model) {
+// Nháp cục bộ chỉ sống trong tab này. Dữ liệu khách không nằm trong URL hay localStorage.
+const drafts=new Map();
+const fold=s=>s.normalize('NFD').replace(/\p{M}/gu,'').replace(/đ/gi,'d').toLowerCase().trim();
+function zalo(root,api,model,policy) {
   const save=writer(api,'zalo');
   const list=()=>model.products.flatMap(p=>p.variants.filter(v=>v.active!==false).map(v=>({...v,name:p.name,
     published:api.webEnabled!==false && (v.published ?? (model.enabled && v.enabled)),code:p.code})));
   let variants=list();
   const items=new Map();
   let busy=false;
+  const modern=!!policy;
+  const key=JSON.stringify([api.shop,api.room,api.actor,api.role]);
+  const draft=drafts.get(key);
   root.innerHTML=`<form class="web-grid">
     <fieldset class="web-card web-stack">
-      <h3>Thông tin từ tin nhắn</h3>
+      <h3>Người nhận</h3>
+      ${modern?`<label>Nguồn đơn<select name="source"><option value="zalo">Zalo</option>
+        <option value="manual">Nhập tay</option></select></label>
+        <details class="web-policy"><summary>Dán liên hệ từ tin nhắn riêng</summary>
+          <label>Tên, số di động, địa chỉ<textarea name="paste" rows="2" placeholder="Dán liên hệ rồi kiểm tra từng ô bên dưới"></textarea></label>
+          <p data-parsed></p>
+        </details>`:''}
       ${api.practice || model.acceptance?'<button type="button" data-fill>Điền liên hệ mẫu</button>':''}
       <label>Người nhận<input name="recipient" autocomplete="off" required maxlength="100"></label>
       <label>Số di động<input name="phone" type="tel" autocomplete="off" required maxlength="22" placeholder="09…"></label>
@@ -229,6 +278,8 @@ function zalo(root,api,model) {
     </fieldset>
     <fieldset class="web-card web-stack">
       <h3>Chọn sản phẩm</h3>
+      <label>Tìm sản phẩm<input type="search" name="search" placeholder="SKU, tên, màu, size…" autocomplete="off"></label>
+      <div class="web-hits" data-hits></div>
       <label>Mẫu, màu và size<select name="sku">${variants.map(v=>option(v.sku,
         [v.name,label(v),api.money(v.price),stock(v)].join(' · '),!v.stock)).join('')}</select></label>
       <div class="web-row">
@@ -237,15 +288,58 @@ function zalo(root,api,model) {
       </div>
       <div data-cart class="web-stack"></div>
       <div class="web-row"><b>Tiền hàng</b><strong data-total></strong></div>
-      <button type="button" data-share>Sao chép liên kết giỏ</button>
-      <p data-guide></p><p>Đơn sẽ chờ shop xác nhận. Khi xác nhận mới kiểm tra và giữ hàng lần cuối.</p>
+      <div data-deposit class="web-stack"></div>
+      <details class="web-policy" ${modern?'':'open'}><summary>Gửi giỏ để khách tự đặt</summary>
+        <button type="button" data-share>Sao chép liên kết giỏ</button>
+        <p data-guide></p><p>Nếu khách tự đặt, dừng tại đây để tránh nhập trùng đơn.</p></details>
     </fieldset>
     <div class="web-end"><span role="status" class="web-msg" hidden></span>
-      <button class="web-primary" type="submit">Tạo đơn Zalo</button>
+      ${modern?'<button type="button" data-draft>Lưu nháp</button>':''}
+      <button class="web-primary" type="submit">${modern?'Xác nhận đơn':'Tạo đơn Zalo'}</button>
     </div>
   </form>`;
   const form=$(root,'form'),fields=form.elements,note=$(form,'[role="status"]'),cart=$(form,'[data-cart]');
   const add=$(form,'[data-add]'),share=$(form,'[data-share]'),product=$(form,'[data-product]'),submit=$(form,'[type="submit"]');
+  const contactKeys=['recipient','phone','address','note'];
+  const currentContact=()=>Object.fromEntries(contactKeys.map(k=>[k,fields[k].value.trim()]));
+  const draftButton=$(form,'[data-draft]');
+  function remember(){
+    if(!modern||busy)return;
+    drafts.set(key,{contact:currentContact(),source:fields.source.value,search:fields.search.value,revision:policy.revision,
+      amount:policy.amount,lines:[...items.values()].map(({v,input})=>({sku:v.sku,quantity:input.value,price:v.price}))});
+  }
+  function finder() {
+    const target=$(root,'[data-hits]'),words=fold(fields.search.value).split(/\s+/);
+    target.replaceChildren();
+    if(!words[0])return;
+    const matches=variants.filter(v=>words.every(w=>fold([v.code,v.name,label(v)].join(' ')).includes(w)));
+    if(!matches.length)target.textContent='Chưa tìm thấy mã phù hợp.';
+    for(const v of matches.slice(0,8)){
+      const b=document.createElement('button');
+      b.type='button';b.disabled=!v.stock;
+      b.textContent='+ '+v.name+' · '+v.sku+' · '+stock(v)+' · '+api.money(v.price);
+      b.onclick=()=>{fields.sku.value=v.sku;append(v);fields.search.focus();fields.search.select();};
+      target.append(b);
+    }
+  }
+  fields.search.oninput=finder;
+  if(modern){
+    fields.source.value=api.params?.source||draft?.source||'zalo';
+    fields.paste.oninput=()=>{
+      const text=fields.paste.value.trim();
+      const phone=text.match(/(?:\+84|0)[35789](?:[\s.()-]*\d){8}(?!\d)/);
+      const pieces=phone?[text.slice(0,phone.index),text.slice(phone.index+phone[0].length)]:[];
+      const [name,address]=pieces.map(s=>s.replace(/^[\s,;:–-]+|[\s,;:–-]+$/gu,'')
+        .replace(/^(?:địa chỉ|đc|tên|người nhận)\s*[:\-]?\s*/iu,'').replace(/(?:sđt|điện thoại)\s*:?$/iu,'').trim());
+      if(phone&&!fields.phone.value)fields.phone.value=phone[0].replace(/[ .()\s-]/g,'');
+      if(name&&!fields.recipient.value)fields.recipient.value=name.slice(0,100);
+      if(address&&!fields.address.value)fields.address.value=address.slice(0,400);
+      const missing=contactKeys.slice(0,3).map(k=>fields[k]).find(el=>!el.value.trim());
+      $(form,'[data-parsed]').textContent='Kiểm tra lại các ô vừa điền. Chỉ điền vào ô trống.';
+      if(missing&&text.length>15)missing.focus();
+    };
+    form.addEventListener('input',remember);
+  }
   const current=()=>variants.find(v=>v.sku===fields.sku.value);
   function totals() {
     const rows=[...items.values()];
@@ -256,8 +350,20 @@ function zalo(root,api,model) {
     }
     $(root,'[data-total]').textContent=invalid?'Kiểm tra số lượng':api.money(total);
     const unavailable=rows.some(row=>!row.v.published);
-    submit.disabled=busy || invalid || !rows.length;
-    share.disabled=submit.disabled || unavailable;
+    const blocked=busy || invalid || !rows.length;
+    submit.disabled=blocked || (modern && !policy.ready && (policy.required||policy.configured));
+    if(draftButton)draftButton.disabled=blocked;
+    share.disabled=blocked || unavailable;
+    if(modern) {
+      const box=$(form,'[data-deposit]');
+      box.innerHTML=policy.ready && policy.amount && !invalid?
+        `<div class="web-row"><span>Cọc ${api.money(Math.min(total,policy.amount))}</span>
+        <b>COD dự kiến ${api.money(Math.max(0,total-policy.amount))}</b></div>`:'';
+      const status=document.createElement('p');
+      status.textContent=(policy.printer?.enabled?'Tự in một bill'+(policy.printer.simulated?' · Mô phỏng':''):'Tự in đang tắt')+
+        (policy.ready?' · Chỉ tính tiền hàng.':' · '+(policy.reason||'Chưa thiết lập mức cọc.'));
+      box.append(status);
+    }
     $(root,'[data-guide]').textContent=unavailable?'Giỏ có mã chưa mở bán trên web, chỉ nhập trực tiếp được.':
       'Liên kết không có thông tin khách. Không tự gửi Zalo.'+(local(api)?' Chỉ mở được trên máy này.':'');
     product.disabled=!current()?.published;
@@ -277,43 +383,72 @@ function zalo(root,api,model) {
       input.value=row.input?.value ?? '1';
       row.input=input;
       input.oninput=totals;
-      $(line,'button').onclick=()=>{items.delete(sku);display();};
+      $(line,'button').onclick=()=>{items.delete(sku);display();remember();};
       cart.append(line);
     }
     totals();
   }
   fields.sku.onchange=totals;
+  if(draft){
+    for(const k of contactKeys)fields[k].value=draft.contact[k];
+    fields.search.value=draft.search;
+    finder();
+    const changes=[];
+    for(const line of draft.lines) {
+      const v=variants.find(v=>v.sku===line.sku);
+      if(v?.price!==line.price)changes.push(line.sku+' · '+api.money(line.price)+' → '+(v?api.money(v.price):'Đã ngừng bán'));
+      items.set(line.sku,{v:v||{...line,name:'Đã ngừng bán',stock:null},input:{value:line.quantity}});
+    }
+    if(policy.revision!==draft.revision)changes.push('Cọc '+api.money(draft.amount)+' → '+api.money(policy.amount));
+    message(note,changes.length?'Kiểm tra thay đổi · '+changes.join(' · '):'Đã mở nháp trong tab này. Chưa ghi đơn.',!!changes.length);
+  }
   display();
   if ($(root,'[data-fill]')) $(root,'[data-fill]').onclick=()=>{
-    fields.recipient.value='Khách Zalo mẫu'; fields.phone.value='0900000022'; fields.address.value='Đường thử số 2, phường Mây';
+    fields.recipient.value='Khách Zalo mẫu'; fields.phone.value='0900000022'; fields.address.value='Đường thử số 2, phường Mây';remember();
   };
-  add.onclick=()=>{
-    const v=current(),row=items.get(v.sku);
+  add.onclick=()=>append(current());
+  function append(v){
+    if(!v||!v.stock||items.size>=50&&!items.has(v.sku))return;
+    const row=items.get(v.sku);
     if (row) {
       if (row.input.valueAsNumber>=Math.min(v.stock,999)) return message(note,'Đã chọn hết số lượng khả dụng.',true);
       row.input.stepUp();
     } else items.set(v.sku,{v});
-    message(note,''); display();
-  };
+    message(note,''); display(); remember();
+  }
   product.onclick=()=>copy(root.parentElement,link(api,'product',current().code));
   share.onclick=()=>copy(root.parentElement,link(api,'zalo',[...items].map(([sku,row])=>sku+':'+row.input.valueAsNumber).join(',')));
-  form.onsubmit=async event=>{
-    event.preventDefault();
-    if (busy || !items.size || submit.disabled) return;
-    const contact=Object.fromEntries(['recipient','phone','address','note'].map(key=>[key,fields[key].value]));
+  form.onsubmit=event=>{event.preventDefault();submitOrder(true);};
+  if(draftButton)draftButton.onclick=()=>submitOrder(false);
+  async function submitOrder(confirm){
+    if (busy || !items.size || (confirm?submit:draftButton).disabled) return;
+    const contact=currentContact();
     const lines=[...items.values()].map(({v,input})=>({sku:v.sku,quantity:input.valueAsNumber,price:v.price}));
     busy=submit.disabled=true;
     for (const fieldset of form.querySelectorAll('fieldset')) fieldset.disabled=true;
     message(note,'Đang kiểm tra giá và tồn…');
     try {
-      const result=await save({contact,lines});
+      const result=await save({contact,lines,...(modern?{source:fields.source.value,confirm,
+        printerRevision:policy.printer?.revision,policyRevision:policy.revision}:{})});
+      drafts.delete(key);
       form.reset(); items.clear(); display();
+      if(modern) {
+        if(root.isConnected)api.go('order',{id:result.orderId});
+        return;
+      }
       message(note,'Đã tạo '+result.code+' · Chờ shop xác nhận.');
       const view=document.createElement('button');
       view.type='button'; view.textContent='Mở đơn';
       view.onclick=()=>api.go('order',{id:result.orderId});
       note.append(' ',view);
-    } catch (error) { message(note,error.message,true); }
+    } catch (error) {
+      message(note,error.message,true);
+      if(modern&&['WEB_REVIEW','PRICE','POLICY_CHANGED','PRINTER_CHANGED','STALE','POLICY'].includes(error.code)){
+        const compare=document.createElement('button');
+        compare.type='button';compare.textContent='Xem thay đổi';compare.onclick=()=>api.refresh();
+        note.append(' ',compare);
+      }
+    }
     finally {
       busy=false;
       for (const fieldset of form.querySelectorAll('fieldset')) fieldset.disabled=false;
@@ -333,15 +468,17 @@ function zalo(root,api,model) {
 
 export async function render(root,api) {
   const owner=api.role==='owner';
-  const model=await api.call('web',owner?'catalog':'options');
+  const sales=api.view==='sales';
+  const [model,policy]=await Promise.all([api.call('web',owner&&!sales?'catalog':'options'),sales?api.call('orders','policy'):null]);
   const container=document.createElement('div');
   container.className='web-admin';
   container.innerHTML=`
-    <header class="web-head"><div><h2></h2><p></p></div>
+    <header class="web-head" ${sales?'hidden':''}><div><h2></h2><p></p></div>
       <div class="web-row" ${api.webEnabled===false?'hidden':''}><button type="button" data-copy-shop>Sao chép link</button>
         <a href="${esc(link(api))}" target="_blank" rel="noopener">Mở cửa hàng ↗</a></div>
     </header>
-    <div class="web-tabs" ${owner?'':'hidden'}>${owner?'<button type="button" data-settings>Cấu hình cửa hàng</button>':''}
+    ${sales?`<div class="web-row"><h3>Đơn mới</h3>${owner?'<button type="button" data-live>TikTok LIVE</button>':''}</div>`:''}
+    <div class="web-tabs" ${owner&&!sales?'':'hidden'}>${owner?'<button type="button" data-settings>Cấu hình cửa hàng</button>':''}
       <button type="button" data-zalo>Nhập đơn từ Zalo</button></div>
     <div class="web-share" hidden><label>${local(api)?'Liên kết trên máy này':'Liên kết khách hàng'}<input data-url readonly></label><p data-copy></p></div>
     <div class="web-config"></div><div class="web-zalo"></div>`;
@@ -359,17 +496,18 @@ export async function render(root,api) {
     config.hidden=orders; entry.hidden=!orders;
     if (settingsButton) settingsButton.setAttribute('aria-pressed',String(!orders));
     zaloButton.setAttribute('aria-pressed',String(orders));
-    if (orders && !refreshOrderForm) refreshOrderForm=zalo(entry,api,model);
+    if (orders && !refreshOrderForm) refreshOrderForm=zalo(entry,api,model,policy);
     $(container,'.web-share').hidden=true;
   }
-  if (owner) {
+  if(sales&&owner)$(container,'[data-live]').onclick=()=>api.go('live');
+  if (owner&&!sales) {
     settings(config,api,model,()=>{
       update();
       refreshOrderForm?.();
     });
     settingsButton.onclick=()=>show(false);
   }
-  zaloButton.onclick=()=>show(true);
+  zaloButton.onclick=()=>api.view?api.go('sales'):show(true);
   $(container,'[data-copy-shop]').onclick=()=>copy(container,link(api));
   update(); show(!owner || api.params?.tab==='zalo');
 }
