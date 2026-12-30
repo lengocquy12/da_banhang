@@ -1,6 +1,12 @@
 # Lộ trình phát triển hệ thống bán hàng và quản lý shop trẻ em
 
-**Mốc hiện tại · payOS · Đối chiếu nhiều giao dịch trong một lần tra cọc**
+**Mốc hiện tại · GO-LIVE-01 · Đã mở quản lý tại máy, chưa bật nhận cọc thật**
+
+[Quản lý tại máy](http://127.0.0.3:3032/) · [Biên bản kiểm thử và cách mở kênh thu](GO_LIVE_01_payOS.md) · [Nhật ký triển khai](#go-live-01)
+
+Đã nâng dữ liệu bán từ 012 lên 013 với bản `feb096f`. Chủ shop chưa có kênh thu payOS và tên miền. Đã chuẩn bị hai mẫu để điền sau tại máy. Giữ đơn mới ở nháp, web và tự in tắt. Chưa gửi link cho khách, chưa chuyển sang thu cọc thủ công.
+
+**Mốc trước · payOS · Đối chiếu nhiều giao dịch trong một lần tra cọc**
 
 [Báo cáo và ảnh kiểm thử](PAYOS_NHIEU_KHOAN_KIEM_THU.md) · [Nhận tiền và đối chiếu](GD4_TIEN.md#nhận-tiền) · [PDF bán hàng nhanh](UX_01_BAN_HANG_NHANH.pdf) · [Nhật ký payOS](#payos-nhieu-khoan)
 
@@ -415,3 +421,12 @@ Cập nhật hàng tương ứng trong bảng tiến độ và thêm một mục
 - Ưu tiên nối đúng chứng từ đã ghi tay. Giữ riêng quyết định không thuộc đơn và xác nhận tiền về muộn. Thử hai tab, webhook lặp, thứ tự đảo, ba khoản và chờ qua hạn một phút. Đơn web 240.000đ nhận 20.000đ rồi 30.000đ có đúng hai biên nhận, COD 190.000đ và một bill tự động. Khi còn khoản chưa rõ, không cấp QR, nhắc khách, nhả hàng, soạn, giao hoặc tự in web. Đã lưu vận đơn thì phải sửa số thu hộ trước khi giao.
 - Chrome 375 px và 1366 px đã kiểm tra chủ shop, nhân viên, khách và nút tra lại. [Báo cáo, sáu ảnh và các tệp thay đổi](PAYOS_NHIEU_KHOAN_KIEM_THU.md) · [Hướng dẫn tại quầy](GD4_TIEN.md#nhận-tiền). Chỉ dùng cổng mô phỏng, tài khoản giả, máy in giả lập và DB thử. Giữ nguyên migration 013 và dữ liệu bán. Chưa triển khai thực tế.
 - Đạt **18/18 ca mới** trên cả PGlite và PostgreSQL 17.9. Đã sửa cả trường hợp lỗi tái diễn sau một lần tra đúng và đổi mã giao dịch khi webhook tới trước bảng kê. Hồi quy mặc định **417/417**, PostgreSQL **336/336**, đồng hồ FIX-02 chạy riêng **4/4**, nghiệm thu **1/1**, phục hồi **1/1** khớp 51 bảng, 10 đơn và 7 phân bổ. Không có ca lỗi, bị hủy hoặc bỏ qua ở lượt cuối.
+
+<a id="go-live-01"></a>
+
+### 30/12/2026 · GO-LIVE-01 · Quản lý tại máy và chuẩn bị payOS
+
+- Xác minh [feb096f](https://github.com/lengocquy12/da_banhang/commit/feb096f6956f03ab7d398bdb5dadb01881b48c76) đã có trên `main`. Bản phát hành và bản kiểm thử cùng SHA, giữ bản tương thích 012 và cấu hình cũ riêng ngoài Git. Không cần gộp hay đẩy lại mã nguồn.
+- Kiểm thử độc lập **417/417** PGlite, **336/336** PostgreSQL 17.9, trong đó nhiều khoản **18/18** mỗi hệ. Đồng hồ FIX-02 **4/4** và bài bổ sung HTTPS với cửa hàng đóng **1/1** trên mỗi hệ. Nghiệm thu **1/1**, phục hồi thử **1/1**. Chrome 375 và 1366 px, máy in mô phỏng và thông báo ký thử. Chưa gọi payOS thật.
+- Khi chủ shop xác nhận ngừng ghi, đã sao lưu 012, thử phục hồi đủ 49 bảng và diễn tập nâng bản sao. Nâng 013 trên DB bán, kiểm tra quyền, dữ liệu 48 bảng cũ ngoài lịch sử giữ nguyên, hai bảng mới trống. Đã sao lưu 013, kiểm tra hai bản và phục hồi đúng cặp dump và manifest, khớp 51 bảng. Mở một tiến trình quản lý tại máy, giữ tài khoản chủ hiện có.
+- **Chưa sẵn sàng cho khách.** Đã chuẩn bị mẫu riêng và lệnh kiểm tra tại máy. Bước đầu là tạo kênh thu payOS. Còn chờ HTTPS, giới hạn PostgreSQL ở máy cục bộ, ID số chủ LIVE, kiểm kê kho và quỹ, thử giấy, xác minh webhook và một giao dịch thật có kiểm soát. Xem [biên bản bàn giao](GO_LIVE_01_payOS.md).
