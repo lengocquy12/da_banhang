@@ -57,7 +57,8 @@ async function setup(t,width,policy=true) {
     await p.fill('[name=password]',role==='owner'?password:staffPassword);
     await click(p,'Đăng nhập');
     await p.locator('.shift-work h2').waitFor();
-    assert.ok(await p.locator('#menu button').count()<=6);
+    assert.deepEqual(await p.locator('#menu button').evaluateAll(list=>list.map(b=>b.dataset.view)),
+      ['shift','sales','orders',...(role==='owner'?['stock','web','finance']:[]),'settings']);
     return p;
   }
   const shot=async(p,name)=>{

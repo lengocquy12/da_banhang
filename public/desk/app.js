@@ -54,7 +54,7 @@ function go(view,params={}) {
 }
 function menu() {
   const staff=session.role==='staff';
-  const items=['shift','sales','orders',...(staff?[]:['stock','finance']),...(!staff||!session.practice?['settings']:[])];
+  const items=['shift','sales','orders',...(staff?[]:['stock','web','finance']),...(!staff||!session.practice?['settings']:[])];
   $('#menu').innerHTML=items.map(view=>
     `<button type="button" data-view="${view}">${icon(view)}${labels[view]}</button>`).join('');
   $('#menu').onclick=e=>{
@@ -136,7 +136,7 @@ async function display() {
     params.tab??='shipments';
     view='finance';
   }
-  const selected=({order:'orders',manage:'orders',web:'settings',policy:'settings',printer:'settings',operations:'settings',
+  const selected=({order:'orders',manage:'orders',policy:'settings',printer:'settings',operations:'settings',
     accounts:'settings',report:'shift',pay:'finance',demo:'settings',product:'stock'})[view]||view;
   document.querySelectorAll('#menu button').forEach(el=>{
     el.classList.toggle('active',el.dataset.view===selected);

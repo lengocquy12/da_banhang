@@ -79,7 +79,7 @@ function settings(root,api,model,update) {
         <h3>Thông tin cửa hàng</h3>
         <label>Tên hiển thị<input name="name" maxlength="72" required value="${esc(model.name)}"></label>
         <label class="web-switch"><input name="enabled" type="checkbox" ${model.enabled?'checked':''} ${model.catalogOnly?'disabled':''}> Nhận đơn trên web</label>
-        <p>${model.catalogOnly?'Khách chỉ xem và chọn hàng. Tích các SKU muốn hiện công khai rồi bấm Lưu cài đặt. Bỏ tích để ẩn.':'Khi tắt, khách vẫn tra được đơn đã gửi. Nhân viên vẫn có thể nhập đơn Zalo.'}</p>
+        <p>${model.catalogOnly?'Khách chỉ xem và chọn hàng. Tích màu và size muốn hiển thị, bỏ tích để ẩn rồi bấm Lưu cài đặt.':'Khi tắt, khách vẫn tra được đơn đã gửi. Nhân viên vẫn có thể nhập đơn Zalo.'}</p>
         <details class="web-policy" ${model.needsPolicy&&!model.catalogOnly?'open':''}>
           <summary>Liên hệ và chính sách bán hàng</summary>
           <p>${model.catalogOnly?'Chính sách được lưu riêng đến khi chuyển sang nhận đơn.':'Khách xem nội dung này tại cửa hàng và khi nhập địa chỉ. Cần điền đủ trước khi mở bán qua Internet.'}</p>
@@ -88,7 +88,7 @@ function settings(root,api,model,update) {
         <details class="web-policy"><summary>Khi khách không mở được trang</summary><p>${guidance}</p></details>
         <hr>
         <label>Chọn mẫu để cập nhật<select name="product">${products.map((p,i)=>option(i,p.code+' · '+p.name)).join('')}</select></label>
-        <p>Thêm mã, màu hoặc size trong Danh mục dùng chung. Chỉ mẫu đang chọn được cập nhật khi bấm lưu.</p>
+        <p>Chỉnh ảnh, mô tả, giá và size cho từng mẫu. Lưu cài đặt trước khi chọn mẫu khác.</p>
         <button type="button" data-product-link>Sao chép liên kết sản phẩm</button>
       </fieldset>
       <fieldset class="web-card web-stack" data-product></fieldset>
@@ -129,7 +129,13 @@ function settings(root,api,model,update) {
     message(note,'');
     productLink.disabled=api.webEnabled===false || !current || !(model.enabled || model.catalogOnly) || !current.variants.some(v=>v.active && v.enabled);
     if (!current) {
-      content.innerHTML='<h3>Chưa có sản phẩm</h3><p>Thêm mẫu trong Danh mục, nhập kho và mở bán SKU trước khi gửi giỏ cho khách.</p>';
+      content.innerHTML='<h3>Chưa có sản phẩm</h3><p>Vào Sản phẩm, thêm mẫu đầu tiên và tích Đăng lên web để khách thấy mẫu này.</p>';
+      if(api.view==='web'){
+        const add=document.createElement('button');
+        add.type='button';add.className='web-primary';add.textContent='Thêm sản phẩm';
+        add.onclick=()=>api.go('product');
+        content.append(add);
+      }
       return;
     }
     const p=current;
@@ -145,7 +151,7 @@ function settings(root,api,model,update) {
       <label>Nhóm sản phẩm<input name="category" maxlength="40" value="${esc(p.group)}"></label>
       <label>Mô tả<textarea name="description" rows="2" maxlength="1200">${esc(p.detail)}</textarea></label>
       <label>Bảng size riêng của mẫu<textarea name="chart" rows="2" maxlength="1400" placeholder="Thêm số đo, lưu ý chọn size…">${esc(p.chart)}</textarea></label>
-      <div><h4>Giá và size theo SKU</h4>
+      <div><h4>Màu, size và giá hiển thị trên web</h4>
         <p>Để trống giá web nếu dùng giá gốc. Giá được đặt riêng trong phiên LIVE không áp dụng tại đây.</p></div>
       <details class="web-policy" data-preview><summary>Xem trước trên web</summary><div data-summary></div></details>
       ${p.variants.map(v=>`
@@ -478,7 +484,7 @@ export async function render(root,api) {
         <a href="${esc(link(api))}" target="_blank" rel="noopener">Mở cửa hàng ↗</a></div>
     </header>
     ${sales?`<div class="web-row"><h3>Đơn mới</h3>${owner?'<button type="button" data-live>TikTok LIVE</button>':''}</div>`:''}
-    <div class="web-tabs" ${owner&&!sales?'':'hidden'}>${owner?'<button type="button" data-settings>Cấu hình cửa hàng</button>':''}
+    <div class="web-tabs" ${owner&&!api.view?'':'hidden'}>${owner?'<button type="button" data-settings>Cấu hình cửa hàng</button>':''}
       <button type="button" data-zalo>Nhập đơn từ Zalo</button></div>
     <div class="web-share" hidden><label>${local(api)?'Liên kết trên máy này':'Liên kết khách hàng'}<input data-url readonly></label><p data-copy></p></div>
     <div class="web-config"></div><div class="web-zalo"></div>`;
@@ -486,7 +492,7 @@ export async function render(root,api) {
   const config=$(container,'.web-config'),entry=$(container,'.web-zalo');
   const settingsButton=$(container,'[data-settings]'),zaloButton=$(container,'[data-zalo]');
   const update=()=>{
-    $(container,'h2').textContent=model.name;
+    $(container,'h2').textContent=api.view==='web'?'Nội dung hiển thị trên web':model.name;
     $(container,'header p').textContent=api.webEnabled===false?'Cổng khách đang tắt. Vẫn nhập đơn từ Zalo được.':
       (model.catalogOnly?'Chỉ xem sản phẩm · Chưa nhận đơn':model.enabled?'Đang nhận đơn web':'Đang tạm dừng web')+
       (local(api)?' · Chỉ mở trên máy này':' · '+new URL(api.shopUrl).host+' · Thử qua 4G trước khi chia sẻ');

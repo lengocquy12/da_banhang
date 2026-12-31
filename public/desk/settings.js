@@ -2,7 +2,6 @@ import {esc,icon,send} from './ui.js';
 
 const tools=[
   ['policy','Cọc và thanh toán','Mức cọc mỗi đơn và tài khoản nhận','pay'],
-  ['web','Cửa hàng','Tên shop, sản phẩm đăng bán và chính sách'],
   ['printer','Máy in bill','Khổ giấy, in thử và lệnh in'],
   ['stock','Hạn giữ hàng','Thời gian dành hàng cho khách','stock',{tab:'settings'}],
   ['accounts','Tài khoản','Đổi mật khẩu và quản lý phiên'],

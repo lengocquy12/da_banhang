@@ -11,43 +11,11 @@ const mapAmounts=values=>Object.entries(values??{}).map(([k,n])=>pair(k,amount(n
 // Phiếu chưa xác nhận chỉ nằm trong bộ nhớ của tab này.
 const caches=new Map();
 
-function navigation(nav,current,select,includePay) {
-  const choices=includePay?{...tabs,...payments}:tabs;
-  nav.replaceChildren(...Object.entries(choices).map(([key,label])=>{
-    const b=button(label,()=>select(key));
-    if(current===key)b.setAttribute('aria-current','page');
-    return b;
-  }));
-}
-
-async function paymentPage(root,api) {
-  const {render:renderPayments}=await import('../pay/index.js');
-  const nav=el('nav','fn-nav'),panel=box(''),label=title('');
-  nav.setAttribute('aria-label','Tài chính');
-  const back=Object.hasOwn(tabs,api.params.back)?api.params.back:'overview';
-  const select=tab=>api.go('finance',tab==='overview'?{}:{tab,...(Object.hasOwn(payments,tab)?{back}:{})});
-  const head=box('fin',nav,box('fn-heading',label,button('← Về Tài chính',()=>select(back),'fn-sub')));
-  root.replaceChildren(box('ds-stack',head,panel));
-  const update=(tab,name,orderId)=>{
-    navigation(nav,tab,select,true);
-    label.textContent=name;
-    api.syncTab?.(tab,{back,orderId:Number.isSafeInteger(orderId)?orderId:undefined});
-  };
-  navigation(nav,api.params.tab,select,true);
-  try {
-    await renderPayments(panel,api,update);
-  } catch(error) {
-    panel.replaceChildren(box('fin',notice(error.message),button('Thử lại',api.refresh)));
-  }
-  return {leave:()=>!panel.querySelector('[aria-busy=true]'),dispose(){}};
-}
-
 export async function render(root,api) {
   if(api.role!=='owner') {
     root.replaceChildren(notice('Chỉ chủ shop có quyền mở sổ tài chính.'));
     return;
   }
-  if(api.go && paymentTabs.includes(api.params?.tab))return paymentPage(root,api);
   const section=el('section','fin'),nav=el('nav','fn-nav'),content=box('fn-stack'),status=box('fn-message');
   nav.setAttribute('aria-label','Tài chính');
   status.setAttribute('role','status');status.hidden=true;
@@ -58,6 +26,20 @@ export async function render(root,api) {
   if(!caches.has(scope))caches.set(scope,{drafts:new Map(),ledger:{}});
   const cache=caches.get(scope);
   let current,writing=false,action,draft,dirty=false,params={},sequence=0;
+  const isPayment=key=>!!api.go&&paymentTabs.includes(key);
+  const paymentBusy=()=>!!content.querySelector('.py-pay[aria-busy=true]');
+  for(const [key,label] of Object.entries(api.go?{...tabs,...payments}:tabs)){
+    const item=button(label,()=>{if(key!==current)return show(key);});
+    item.dataset.tab=key;
+    nav.append(item);
+  }
+  function selectTab(key){
+    const parent={shipments:'cod',history:'cod',qr:'review'}[key]??key;
+    for(const b of nav.children){
+      if(b.dataset.tab===parent)b.setAttribute('aria-current','page');
+      else b.removeAttribute('aria-current');
+    }
+  }
   content.addEventListener('input',event=>{
     if(!draft || event.target.name==='verified' || !draft.panel.contains(event.target))return;
     dirty=true;
@@ -102,7 +84,7 @@ export async function render(root,api) {
     draft={key,panel,fields};
   }
   async function leave() {
-    if(writing)return false;
+    if(writing||paymentBusy())return false;
     if(!dirty||!draft)return true;
     try {
       if(draft.key==='opening') {
@@ -130,24 +112,49 @@ export async function render(root,api) {
     const saving=draft?.key;
     const changed=dirty;
     if(!await leave())return;
+    // Một đợt đối soát có thể đã thay đổi số dư và công nợ.
+    if(isPayment(current)&&!isPayment(name)){
+      writing=true;
+      section.inert=true;
+      try {model=await api.call('finance','snapshot');}
+      catch(error){message(error.message,true);return;}
+      finally {writing=false;section.inert=false;}
+    }
     paint(name,options);
     if(changed && (saving==='opening'||cache.drafts.has(saving)))
       message(saving==='opening'?'Đã lưu nháp kiểm kê.':'Đã giữ nháp trong tab này. Chưa ghi sổ.');
   }
   const go=(page,options={})=>page==='pay'
-    ?api.go('finance',{...options,tab:options.tab??'shipments',back:current})
+    ?show(options.tab??'shipments',options)
     :api.go(page,options);
+  async function showPayments(turn,tab,options){
+    const panel=box('',text('Đang đọc giao dịch…'));
+    content.replaceChildren(panel);
+    try {
+      const {render:renderPayments}=await import('../pay/index.js');
+      if(turn!==sequence||!panel.isConnected)return;
+      await renderPayments(panel,{...api,params:{...options,tab}},(active,label,orderId)=>{
+        if(turn!==sequence||!panel.isConnected)return;
+        current=active;
+        selectTab(active);
+        api.syncTab?.(active,{orderId:Number.isSafeInteger(orderId)?orderId:undefined});
+      });
+    } catch(error) {
+      if(turn===sequence)panel.replaceChildren(notice(error.message),button('Thử lại',()=>show(tab,options)));
+    }
+  }
   function paint(name,options={}) {
     sequence++;
     params=options;
     dirty=false;
     draft=null;
     const previous=current;
-    current=Object.hasOwn(tabs,name)?name:'overview';
+    current=Object.hasOwn(tabs,name)||isPayment(name)?name:'overview';
     if(previous && previous!==current)api.syncTab?.(current);
     message('');
-    navigation(nav,current,key=>Object.hasOwn(payments,key)?go('pay',{tab:key}):show(key),!!api.go);
+    selectTab(current);
     const turn=sequence;
+    if(isPayment(current))return showPayments(turn,current,options);
     const ui={model,api:api.go?{...api,go}:api,show,save,read,refresh,guard,message,cache,discardDraft,
       track:(...args)=>{if(turn===sequence)track(...args);}};
     const pages={overview,opening,ledger,debts,funds:fundPanel,day:daily};
@@ -176,7 +183,7 @@ export async function render(root,api) {
       }
     }
   };
-  const guardExit=event=>{if(dirty||writing){event.preventDefault();event.returnValue='';}};
+  const guardExit=event=>{if(dirty||writing||paymentBusy()){event.preventDefault();event.returnValue='';}};
   const timer=api.go&&setInterval(tick,10000);
   window.addEventListener('beforeunload',guardExit);
   return {leave,dispose(){sequence++;clearInterval(timer);window.removeEventListener('beforeunload',guardExit);}};

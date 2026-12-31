@@ -381,7 +381,8 @@ test('Menu quản lý • Kho, máy in và xử lý đơn nằm trong trang, ch�
   };
   const check=async view=>{
     assert.equal(new URL(p.url()).pathname,'/');
-    assert.ok(await p.locator('#menu button').count()<=6);
+    assert.deepEqual(await p.locator('#menu button').evaluateAll(list=>list.map(b=>b.dataset.view)),
+      ['shift','sales','orders','stock','web','finance','settings']);
     assert.equal(await p.locator('#menu button.active').getAttribute('data-view'),view==='printer'?'settings':view);
     assert.equal(await p.locator(':modal').count(),0);
     assert.ok(await p.isVisible(p.viewportSize().width>990?'#side':'#hamburger'));
