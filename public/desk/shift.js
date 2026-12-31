@@ -39,10 +39,18 @@ export function monitor(root,read,delay=5000) {
   return load(true);
 }
 
+const groups={
+  draft:['Chờ xác nhận','orders','Tất cả các kênh','Đã xử lý hết đơn chờ. Đơn mới sẽ hiện ở đây.'],
+  deposit:['Chờ cọc','pay','Đã giữ hàng','Không có đơn đang chờ khách đặt cọc.'],
+  packing:['Cần soạn','bag','Kiểm tra từng món','Không có đơn cần soạn hàng.'],
+  ready:['Sẵn sàng giao','check','Đã giữ hàng','Chưa có đơn đã soạn xong để bàn giao.'],
+  review:['Cần đối chiếu','operations','Xử lý sự cố','Không có đơn cần đối chiếu.']
+};
+const countOf=(counts,key)=>counts[key==='draft'?'waiting':key]??0;
 const metric=(key,label,value,kind,note,attention=false)=>`
-  <button class="shift-metric${attention&&value?' attention':''}" data-filter="${key}">
+  <button type="button" class="shift-metric${attention&&value?' attention':''}" data-filter="${key}" aria-controls="shift-work">
     <span>${icon(kind)}${label}</span><b>${value}</b>
-    <small>${note}${icon('arrow')}</small>
+    <small>${note}${Object.hasOwn(groups,key)?'':icon('arrow')}</small>
   </button>`;
 const line=(label,value,available)=>`<div class="shift-connection"><span>${label}</span><strong data-on="${!!available}">${esc(value)}</strong></div>`;
 export async function render(root,api) {
@@ -53,10 +61,10 @@ export async function render(root,api) {
       ${owner?`<button class="ds-btn" data-target="live">${icon('live')} TikTok LIVE</button>`:''}
     </div>${connection}</div>
     <div data-setup hidden></div>
-    <div class="shift-grid"><p class="ds-muted">Đang tải công việc…</p></div>
-    <div class="ds-card" data-expired hidden></div>
+    <div class="shift-grid" role="group" aria-label="Lọc đơn trên Tổng quan"><p class="ds-muted">Đang tải công việc…</p></div>
     <div class="shift-main">
-      <div class="ds-stack"><section class="ds-card shift-work"></section>
+      <div class="ds-stack"><section id="shift-work" class="ds-card shift-work" aria-labelledby="shift-title"></section>
+        <div class="ds-card" data-expired hidden></div>
         <div class="shift-more"></div></div>
       <section class="ds-card shift-health"></section>
     </div>
@@ -64,18 +72,25 @@ export async function render(root,api) {
   </div>`;
   const find=s=>root.querySelector(s);
   const panel=find('.shift-work');
-  let snapshot,lastMoney=0,selected='pending';
+  let snapshot,lastMoney=0;
+  let selected=Object.hasOwn(groups,history.state?.shiftFilter)?history.state.shiftFilter:'draft';
   function work() {
     if(!snapshot)return;
-    const {pending,low,print,stock}=snapshot;
-    const title={pending:'Chờ xác nhận gần đây',low:'Hàng sắp hết',print:'Lệnh in cần kiểm tra'}[selected];
-    const action={pending:'orders',low:'stock',print:'printer'}[selected];
-    let body='';
-    if(selected==='pending')body=pending.map((row,i)=>`<button class="shift-row" data-pending="${i}">
-      <span class="shift-channel" title="${channels[row.source]}">${icon(row.source)}</span>
-      <span><b>${esc(row.recipient||'Khách tạm')}</b><small>${channels[row.source]} · ${date(row.at)}</small></span>
-      <b>${row.id?code(row.id):'Nháp #'+row.number}</b>${icon('arrow')}</button>`).join('')||
-      '<p class="ds-muted">Đã xử lý hết đơn chờ. Đơn mới sẽ hiện ở đây.</p>';
+    const {pending,recent,counts,low,print,stock}=snapshot;
+    const group=groups[selected];
+    const title=group?group[0]:selected==='low'?'Hàng sắp hết':'Lệnh in cần kiểm tra';
+    const action=group?'orders':selected==='low'?'stock':'printer';
+    let body='',summary='';
+    if(group){
+      const rows=selected==='draft'?pending:recent[selected];
+      const count=countOf(counts,selected);
+      summary=count>rows.length?`<small>${rows.length} đơn mới nhất trong ${count} đơn</small>`:'';
+      body=rows.map(row=>`<div class="shift-row">
+        <span class="shift-channel">${icon(row.source)}</span>
+        <span><b>${esc(row.recipient||'Khách tạm')}</b><small>${channels[row.source]} · ${date(row.at)}</small></span>
+        <span class="shift-code"><b>${row.id?code(row.id):'Nháp #'+row.number}</b><small>${row.items} món</small></span>
+      </div>`).join('')||`<p class="ds-muted">${group[3]}</p>`;
+    }
     if(selected==='low')body=low.map(v=>`<div class="shift-row"><span><b>${esc(v.name)}</b>
       <small>${esc([v.sku,v.color,v.size&&'Size '+v.size].filter(Boolean).join(' · '))}</small></span>
       <strong class="ds-tag ${v.available?'ds-draft':'ds-review'}">${v.available?'Còn '+v.available:'Hết hàng'}</strong></div>`).join('')||
@@ -85,9 +100,9 @@ export async function render(root,api) {
         <span><b>${code(row.id)}</b><small>${date(row.at)}</small></span>
         <span class="ds-tag ds-review">${['unknown','sending'].includes(row.state)?'Chưa rõ kết quả':'Cần kiểm tra'}</span>${icon('arrow')}</button>`).join('')||
         '<p class="ds-muted">Không có bill nào cần kiểm tra.</p>');
-    panel.innerHTML=`<div class="ds-row ds-between"><h2>${title}</h2>
+    panel.innerHTML=`<div class="ds-row ds-between"><div aria-live="polite"><h2 id="shift-title">${title}</h2>${summary}</div>
       ${owner||action==='orders'?`<button class="ds-btn" data-target="${action}">${({orders:'Xem tất cả',stock:'Mở kho',printer:'Máy in bill'})[action]}</button>`:''}</div>
-      ${body}${selected!=='pending'?'<button class="ds-btn" data-filter="pending">Về đơn chờ</button>':''}`;
+      ${body}${!group?'<button class="ds-btn" data-filter="draft">Về đơn chờ</button>':''}`;
     for(const b of root.querySelectorAll('.shift-metric'))b.setAttribute('aria-pressed',String(b.dataset.filter===selected));
   }
   function draw(data) {
@@ -104,13 +119,15 @@ export async function render(root,api) {
       setup.innerHTML=`<span>${esc(policy.reason||'Cần thiết lập cọc. Vẫn có thể lưu đơn nháp.')}</span>
         ${owner?'<button class="ds-btn" data-target="policy">Thiết lập mức cọc</button>':''}`;
     }
-    find('.shift-grid').innerHTML=[
-      metric('draft','Chờ xác nhận',counts.waiting,'orders','Tất cả các kênh'),
-      metric('deposit','Chờ cọc',counts.deposit??0,'pay','Đã giữ hàng'),
-      metric('packing','Cần soạn',counts.packing,'bag','Kiểm tra từng món'),
-      metric('ready','Sẵn sàng giao',counts.ready,'check','Đã giữ hàng'),
-      metric('review','Cần đối chiếu',counts.review??0,'operations','Xử lý sự cố',true)
-    ].join('');
+    const grid=find('.shift-grid');
+    if(!grid.querySelector('button')){
+      grid.innerHTML=Object.entries(groups).map(([key,[label,kind,note]])=>metric(key,label,0,kind,note)).join('');
+    }
+    for(const b of grid.querySelectorAll('button')){
+      const key=b.dataset.filter,count=countOf(counts,key);
+      b.querySelector('b').textContent=count;
+      b.classList.toggle('attention',key==='review'&&count>0);
+    }
     find('.shift-more').innerHTML=[
       metric('low','Hàng sắp hết',low.length,'stock','Tối đa 3 món mỗi mã',true),
       metric('print','Kiểm tra in',print.length,'printer','Xem các bill cần xử lý',true)
@@ -128,23 +145,21 @@ export async function render(root,api) {
   root.addEventListener('click',e=>{
     const b=e.target.closest('button');
     if(!b)return;
-    const {filter,target,pending,order}=b.dataset;
+    const {filter,target,order}=b.dataset;
     if(target==='stock')return api.go('stock',{filter:'low'});
     if(target==='allStock')return api.go('stock');
     if(target==='ledger')return api.go('finance',{tab:'ledger'});
     if(target==='cod')return api.go('pay',{tab:'cod'});
     if(target==='debts')return api.go('finance',{tab:'debts'});
-    if(target)return api.go(target,target==='orders'?{status:'draft'}:{});
+    if(target)return api.go(target,target==='orders'?{status:selected}:{});
     if(order)return api.go('order',{id:Number(order)});
-    if(pending!=null) {
-      const o=snapshot.pending[Number(pending)];
-      return api.go('order',o.id?{id:o.id}:{customer:o.customer,roomId:o.roomId});
-    }
     if(filter) {
-      if(['draft','deposit','packing','ready','review'].includes(filter))return api.go('orders',{status:filter});
       selected=filter;
+      if(Object.hasOwn(groups,selected))history.replaceState({...history.state,shiftFilter:selected},'');
       work();
-      panel.scrollIntoView({block:'nearest'});
+      const heading=panel.querySelector('.ds-row');
+      const first=heading.nextElementSibling;
+      (first&&first.getBoundingClientRect().bottom>innerHeight?first:heading).scrollIntoView({block:'nearest'});
     }
   });
   return monitor(root,async manual=>{

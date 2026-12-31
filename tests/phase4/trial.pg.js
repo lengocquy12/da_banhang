@@ -97,7 +97,8 @@ test('GĐ4 02/09 · nghiệm thu riêng trên PG17, qua điện thoại, hai tab
   const row=desk.locator('.shift-work').getByText(code);
   await row.waitFor();
   await shot('nghiem-thu');
-  await row.click();
+  await desk.locator('.shift-work [data-target=orders]').click();
+  await click(desk,'Mở '+code);
   const id=Number(code.slice(2));
   const jobs=()=>sql("SELECT state FROM print_jobs WHERE channel=$1 AND order_id=$2 AND origin='auto'",[shop,id]);
   assert.deepEqual(await jobs(),[]);

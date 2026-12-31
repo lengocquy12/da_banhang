@@ -1,10 +1,7 @@
 import {date,esc} from './ui.js';
 import {money} from '../rules.js';
-
-export const stateOf=o=>o.state||o.stock?.state||o.stock;
-export const needsReview=o=>o.review||o.refund>0||o.unheldPayment||o.deposit?.review;
-export const held=o=>o.status==='confirmed'&&stateOf(o)==='held';
-export const packable=o=>held(o)&&!needsReview(o)&&(!o.deposit||o.deposit.ready&&!o.deposit.temporary);
+import {stateOf,needsReview,held} from './order-status.js';
+export {stateOf,needsReview,held,packable} from './order-status.js';
 
 export function depositLabel(o) {
   const d=o.deposit;

@@ -83,6 +83,79 @@ async function setup(t,width,policy=true) {
   return {...a,url,shopUrl,login,shot,menu,connections};
 }
 
+test('Tổng quan · năm ô lọc tại chỗ, chỉ Xem tất cả mở danh sách đúng trạng thái',options,async t=>{
+  const a=await setup(t,1366),p=await a.login();
+  const groups={draft:'Chờ xác nhận',deposit:'Chờ cọc',packing:'Cần soạn',ready:'Sẵn sàng giao',review:'Cần đối chiếu'};
+  const tab=key=>p.locator('.shift-grid [data-filter='+key+']');
+  const panel=p.locator('.shift-work');
+  const select=async key=>{
+    const before=p.url(),length=await p.evaluate(()=>history.length);
+    await tab(key).click();
+    assert.equal(p.url(),before);
+    assert.equal(await p.evaluate(()=>history.length),length);
+    assert.equal(await p.locator('#menu .active').getAttribute('data-view'),'shift');
+    assert.equal(await p.locator('.shift-grid [aria-pressed=true]').getAttribute('data-filter'),key);
+    assert.ok((await panel.locator('h2').innerText()).includes(groups[key]));
+  };
+  const viewAll=()=>panel.getByRole('button',{name:'Xem tất cả',exact:true}).click();
+  const empty=new Set();
+  for(const key of Object.keys(groups)){
+    await select(key);
+    empty.add(await panel.locator('.ds-muted').innerText());
+  }
+  assert.equal(empty.size,5);
+  const codes={draft:[]};
+  for(let i=1;i<=7;i++){
+    const draft=await a.chat({source:'manual',confirm:false,contact:{recipient:'Khách nháp '+i}});
+    codes.draft.unshift(draft.code);
+  }
+  const pending=await a.chat(),packing=await a.chat(),ready=await a.chat(),review=await a.place();
+  await a.run();
+  await a.send(packing.orderId,'ok','GOI-01');
+  await a.send(ready.orderId,'ok','GOI-02');
+  await a.write(ready.orderId,'stage',{stage:'ready'});
+  await a.send(review.orderId,'amount','LECH-01');
+  Object.assign(codes,{deposit:[pending.code],packing:[packing.code],ready:[ready.code],review:[review.code]});
+  await p.click('#ds-reload');
+  await panel.getByText(review.code,{exact:true}).waitFor();
+  const version=(await finance(a.ctx(),'snapshot')).version;
+  for(const key of Object.keys(groups)){
+    await select(key);
+    assert.equal(await tab(key).locator('b').innerText(),String(codes[key].length));
+    assert.equal(await panel.locator('.shift-row').count(),Math.min(6,codes[key].length));
+    for(const code of codes[key].slice(0,6))assert.ok(await panel.getByText(code,{exact:true}).isVisible(),code);
+    await panel.locator('.shift-row').first().click();
+    assert.ok(await panel.isVisible());
+    if(key==='deposit')await a.shot(p,'tong-quan-cho-coc');
+    await viewAll();
+    await p.waitForURL('**/#orders?status='+key);
+    await p.locator('.ds-open').first().waitFor();
+    assert.equal(await p.inputValue('.ds-filters [name=status]'),key);
+    assert.deepEqual((await p.locator('.ds-order-table tbody td:first-child b').allTextContents()).sort(),[...codes[key]].sort());
+    if(key==='draft')await p.fill('.ds-filters [name=text]','không khớp');
+    await p.goBack();
+    await panel.locator('h2').waitFor();
+    assert.equal(await tab(key).getAttribute('aria-pressed'),'true');
+    if(key==='draft'){
+      await viewAll();
+      await p.locator('.ds-open').first().waitFor();
+      assert.equal(await p.inputValue('.ds-filters [name=text]'),'');
+      await p.goBack();
+    }
+  }
+  await p.setViewportSize({width:375,height:812});
+  await select('packing');
+  await a.shot(p,'tong-quan-can-soan');
+  await a.write(packing.orderId,'stage',{stage:'ready'});
+  await panel.locator('.ds-muted').waitFor();
+  assert.equal(await tab('packing').getAttribute('aria-pressed'),'true');
+  await select('ready');
+  assert.equal(await panel.locator('.shift-row').count(),2);
+  await p.setViewportSize({width:320,height:640});
+  await a.shot(p,'tong-quan-san-sang');
+  assert.equal((await finance(a.ctx(),'snapshot')).version,version);
+});
+
 test('UX-01 · 1366 px · chốt hai món, QR tự cập nhật, vận đơn, phí COD và sổ quỹ',options,async t=>{
   const a=await setup(t,1366,false),p=await a.login();
   await a.menu(p,'Cài đặt');
@@ -194,6 +267,7 @@ test('UX-01 · 375 px · nhập tay, quay lại nháp, nhân viên, miễn cọc
   assert.equal(await p.locator('[data-copy-deposit],[data-command=manual],[data-command=waive],[data-stage],#menu [data-view=finance]').count(),0);
   const owner=await a.login();
   await owner.click('[data-filter=deposit]');
+  await owner.locator('.shift-work [data-target=orders]').click();
   await owner.locator('.ds-open').click();
   await owner.locator('[data-copy-deposit]').waitFor();
   await owner.locator('.ds-current [data-deposit]').evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));

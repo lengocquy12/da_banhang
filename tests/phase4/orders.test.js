@@ -75,7 +75,8 @@ test('GĐ4 02 • nhân viên chốt một lần, giữ hai SKU, tờ giao 58 mm
   const {orderId:id}=await a.webOrder();
   const staff=()=>a.owner('staff');
   const first=await orders(staff(),'shift');
-  assert.deepEqual(first.counts,{waiting:1,packing:0,ready:0});
+  assert.deepEqual(first.counts,{waiting:1,deposit:0,packing:0,ready:0,review:0});
+  assert.deepEqual(first.pending.map(o=>o.id),[id]);
   assert.equal(first.low.length,2);
   const list=await orders(staff(),'list');
   assert.deepEqual(list[0].goods.map(i=>i.sku),lines.map(i=>i.sku));
@@ -87,11 +88,18 @@ test('GĐ4 02 • nhân viên chốt một lần, giữ hai SKU, tờ giao 58 mm
   const result=await orders(ctx,'staff',confirm);
   assert.deepEqual(await orders(ctx,'staff',confirm),result);
   await assert.rejects(orders(a.owner(),'write',confirm),{code:'STALE'});
-  assert.equal((await orders(staff(),'shift')).counts.packing,1);
+  const packing=await orders(staff(),'shift');
+  assert.equal(packing.counts.packing,1);
+  assert.equal(packing.pending.length,0);
+  assert.deepEqual(packing.recent.packing.map(o=>o.id),[id]);
+  assert.deepEqual(Object.keys(packing.recent.packing[0]).sort(),['at','id','items','number','recipient','source']);
   await a.write(id,'stage',{stage:'packing'},'staff');
   await a.write(id,'stage',{stage:'ready'},'staff');
   await a.store.printing.tick([a.channel]);
-  assert.equal((await orders(staff(),'shift')).counts.ready,1);
+  const ready=await orders(staff(),'shift');
+  assert.equal(ready.counts.ready,1);
+  assert.equal(ready.recent.packing.length,0);
+  assert.deepEqual(ready.recent.ready.map(o=>o.id),[id]);
   assert.equal(a.printer.calls.length,2); // in thử + một bill duy nhất
   const {rows,paper}=a.printer.calls[1];
   assert.equal(paper,58);
@@ -223,6 +231,7 @@ test('GĐ4 02 • Chrome đăng nhập, đầu ca và tìm SKU khi đang nhận 
   await p.setViewportSize({width:375,height:812});
   await snap('dau-ca');
   await p.locator('[data-filter=draft]').click();
+  await p.locator('.shift-work [data-target=orders]').click();
   await p.locator('[name=text]').fill('a01-h');
   await p.locator('.ds-open').waitFor();
   const z=await a.webOrder('zalo');

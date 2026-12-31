@@ -1,5 +1,5 @@
 import {login,accounts,diagnose} from './access.js';
-import {render as renderOrders} from './orders.js';
+import {render as renderOrders,resetOrderFilters} from './orders.js';
 import {esc,icon,btn,notice} from './ui.js';
 
 const $=s=>document.querySelector(s);
@@ -129,6 +129,7 @@ async function display() {
   if(['zalo','manual'].includes(view)||view==='web'&&(['zalo','manual'].includes(params.tab)||session.role==='staff'))view='sales';
   if(key==='manual'||params.tab==='manual')params.source='manual';
   if(view==='sales')params.tab='zalo';
+  if(view==='shift')resetOrderFilters();
   if(view==='settings'&&session.role==='staff')view='accounts';
   if(view==='order')params.id??=params.orderId;
   if(view==='pay'){

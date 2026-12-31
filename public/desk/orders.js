@@ -1,7 +1,8 @@
 import {date,esc,icon,notice,send} from './ui.js';
 import {connection,monitor} from './shift.js';
 
-import {depositLabel,paymentPanel,loadQR,packable,held,needsReview} from './deposit.js';
+import {depositLabel,paymentPanel,loadQR} from './deposit.js';
+import {packable,held,orderStatus as status,matchesStatus as match,newestFirst} from './order-status.js';
 import {logistics,receiving,other,bindHandling,editLines} from './handling.js';
 
 const channels={web:'Website',tiktok_live:'TikTok LIVE',zalo:'Zalo',manual:'Nhập tay'};
@@ -9,26 +10,14 @@ const states={draft:'Chờ xác nhận',confirmed:'Đã chốt',deposit:'Chờ c
   shipped:'Đã giao',released:'Đã nhả hàng',review:'Cần đối chiếu',cancelled:'Đã hủy'};
 const fields=(label,name,values,v)=>`<label>${label}<select name="${name}"><option value="">Tất cả</option>
   ${Object.entries(values).map(([id,label])=>`<option value="${esc(id)}" ${id===v?'selected':''}>${esc(label)}</option>`).join('')}</select></label>`;
-const review=needsReview;
-function status(r) {
-  const state=r.state||r.stock?.state||r.stock;
-  if(r.status==='cancelled')return 'cancelled';
-  if(review(r))return 'review';
-  if(r.moving||r.stock?.parcels?.some(p=>p.transit))return 'moving';
-  if(held(r)&&r.deposit&&!r.deposit.ready)return 'deposit';
-  if(state==='held')return r.stage==='ready'?'ready':'packing';
-  if(state==='shipped'||state==='released')return state;
-  return r.status;
-}
 const idOf=o=>o.id?{id:o.id}:{roomId:o.roomId,customer:o.customer};
 const tag=r=>`<span class="ds-tag ds-${status(r)}">${states[status(r)]}</span>`;
 const keyOf=o=>JSON.stringify(idOf(o));
-const match=(row,state)=>!state||row.status===state||(state==='review'?review(row):state==='packing'||state==='ready'?
-  packable(row) && (state==='ready')===(row.stage==='ready'):status(row)===state);
 const fold=value=>value.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replaceAll('đ','d').trim();
 // Không ghi nội dung tìm kiếm hay liên hệ chưa lưu vào URL hoặc bộ nhớ lâu dài.
 const drafts=new Map();
 let previous,flash;
+export function resetOrderFilters(){previous=undefined;}
 
 async function list(root,api,open,side) {
   let rows=[],fresh=new Set(),first=true;
@@ -108,7 +97,7 @@ async function list(root,api,open,side) {
     if(term!==fold(form.elements.text.value))return;
     activeSearch=search;
     if(!root.isConnected)return;
-    result.sort((a,b)=>new Date(b.updated||b.createdAt)-new Date(a.updated||a.createdAt));
+    result.sort(newestFirst);
     if(!first && !manual && JSON.stringify(result)===JSON.stringify(rows))return;
     const old=new Set(rows.map(keyOf));
     fresh=new Set(first?[]:result.map(keyOf).filter(k=>!old.has(k)));
