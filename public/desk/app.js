@@ -131,7 +131,11 @@ async function display() {
   if(view==='sales')params.tab='zalo';
   if(view==='settings'&&session.role==='staff')view='accounts';
   if(view==='order')params.id??=params.orderId;
-  if(view==='pay')params.orderId??=params.id;
+  if(view==='pay'){
+    params.orderId??=params.id;
+    params.tab??='shipments';
+    view='finance';
+  }
   const selected=({order:'orders',manage:'orders',web:'settings',policy:'settings',printer:'settings',operations:'settings',
     accounts:'settings',report:'shift',pay:'finance',demo:'settings',product:'stock'})[view]||view;
   document.querySelectorAll('#menu button').forEach(el=>{
@@ -147,6 +151,12 @@ async function display() {
   $('#desk-content').replaceChildren(root);
   window.scrollTo(0,0);
   const api={...session,go,money,call,params,view,refresh:display,account:(op,data)=>post('accounts',{op,data})};
+  // Tab changes within a form shouldn't remount it. Keep refresh and browser Back in sync.
+  if(view==='finance')api.syncTab=(tab,options={})=>{
+    if(!root.isConnected || currentHash!==location.hash)return;
+    currentHash=address('finance',{...options,tab:tab==='overview'?undefined:tab});
+    history.replaceState(history.state,'',currentHash);
+  };
   try {
     if(view==='product'){
       const {mount}=await import('./product.js');

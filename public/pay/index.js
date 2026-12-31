@@ -174,7 +174,7 @@ function reviews(data,m) {
     </section>`).join('')||'<p>Chưa có giao dịch cần kiểm tra.</p>'}</article>`;
 }
 
-export async function render(root,api) {
+export async function render(root,api,onFinanceTab) {
   const host=document.createElement('div');host.className='py-pay';root.replaceChildren(host);
   const m=n=>api.money(n);
   let active=Object.hasOwn(tabs,api.params?.tab)?api.params.tab:'shipments',selection=Number(api.params?.orderId);
@@ -201,9 +201,11 @@ export async function render(root,api) {
     const count=data.orders.filter(o=>o.cod>0).length;
     plan=request=null;
     host.innerHTML=`<div class="py-head"><div><b>${count} vận đơn chờ tiền</b> · ${pending} cần kiểm tra</div>${button('Làm mới','reload')}</div>
-      <nav aria-label="Thanh toán">${Object.entries(tabs).map(([k,v])=>button(v,'tab',k,k===active?'py-selected':'')).join('')}</nav>
+      <nav aria-label="Thanh toán">${Object.entries(tabs).filter(([k])=>!onFinanceTab || !['cod','review'].includes(k))
+        .map(([k,v])=>button(v,'tab',k,k===active?'py-selected':'')).join('')}</nav>
       <p role="status"></p>${active==='shipments'?shipping(data,row,m):active==='cod'?cod(data,selection,m):
         active==='qr'?qrArea(data,row,m):active==='history'?history(data,m):reviews(data,m)}`;
+    onFinanceTab?.(active,tabs[active],selection);
     const form=host.querySelector('[data-form=preview]');
     if(form){
       const draft=batches.get(batchKey);

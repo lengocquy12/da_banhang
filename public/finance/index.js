@@ -4,16 +4,50 @@ import { ledger, debts, fundPanel } from './operations.js';
 import { daily } from './day.js';
 
 const tabs={overview:'Tổng quan',opening:'Kiểm kê đầu kỳ',ledger:'Sổ thu chi',debts:'Công nợ',funds:'Quỹ',day:'Chốt ngày'};
+const payments={cod:'Đối soát COD',review:'Cần đối chiếu'};
+const paymentTabs=[...Object.keys(payments),'shipments','qr','history'];
 const primary=(s,fn)=>button(s,fn,'fn-primary');
 const mapAmounts=values=>Object.entries(values??{}).map(([k,n])=>pair(k,amount(n)));
 // Phiếu chưa xác nhận chỉ nằm trong bộ nhớ của tab này.
 const caches=new Map();
+
+function navigation(nav,current,select,includePay) {
+  const choices=includePay?{...tabs,...payments}:tabs;
+  nav.replaceChildren(...Object.entries(choices).map(([key,label])=>{
+    const b=button(label,()=>select(key));
+    if(current===key)b.setAttribute('aria-current','page');
+    return b;
+  }));
+}
+
+async function paymentPage(root,api) {
+  const {render:renderPayments}=await import('../pay/index.js');
+  const nav=el('nav','fn-nav'),panel=box(''),label=title('');
+  nav.setAttribute('aria-label','Tài chính');
+  const back=Object.hasOwn(tabs,api.params.back)?api.params.back:'overview';
+  const select=tab=>api.go('finance',tab==='overview'?{}:{tab,...(Object.hasOwn(payments,tab)?{back}:{})});
+  const head=box('fin',nav,box('fn-heading',label,button('← Về Tài chính',()=>select(back),'fn-sub')));
+  root.replaceChildren(box('ds-stack',head,panel));
+  const update=(tab,name,orderId)=>{
+    navigation(nav,tab,select,true);
+    label.textContent=name;
+    api.syncTab?.(tab,{back,orderId:Number.isSafeInteger(orderId)?orderId:undefined});
+  };
+  navigation(nav,api.params.tab,select,true);
+  try {
+    await renderPayments(panel,api,update);
+  } catch(error) {
+    panel.replaceChildren(box('fin',notice(error.message),button('Thử lại',api.refresh)));
+  }
+  return {leave:()=>!panel.querySelector('[aria-busy=true]'),dispose(){}};
+}
 
 export async function render(root,api) {
   if(api.role!=='owner') {
     root.replaceChildren(notice('Chỉ chủ shop có quyền mở sổ tài chính.'));
     return;
   }
+  if(api.go && paymentTabs.includes(api.params?.tab))return paymentPage(root,api);
   const section=el('section','fin'),nav=el('nav','fn-nav'),content=box('fn-stack'),status=box('fn-message');
   nav.setAttribute('aria-label','Tài chính');
   status.setAttribute('role','status');status.hidden=true;
@@ -100,25 +134,24 @@ export async function render(root,api) {
     if(changed && (saving==='opening'||cache.drafts.has(saving)))
       message(saving==='opening'?'Đã lưu nháp kiểm kê.':'Đã giữ nháp trong tab này. Chưa ghi sổ.');
   }
+  const go=(page,options={})=>page==='pay'
+    ?api.go('finance',{...options,tab:options.tab??'shipments',back:current})
+    :api.go(page,options);
   function paint(name,options={}) {
     sequence++;
     params=options;
     dirty=false;
     draft=null;
+    const previous=current;
     current=Object.hasOwn(tabs,name)?name:'overview';
+    if(previous && previous!==current)api.syncTab?.(current);
     message('');
-    nav.replaceChildren(...Object.entries(tabs).filter(([key])=>!model.opened||key!=='opening').map(([key,label])=>{
-      const b=button(label,()=>show(key));
-      if(current===key)b.setAttribute('aria-current','page');
-      return b;
-    }));
-    if(api.go)nav.append(button('Đối soát COD',()=>api.go('pay',{tab:'cod'})),
-      button('Cần đối chiếu',()=>api.go('pay',{tab:'review'})));
+    navigation(nav,current,key=>Object.hasOwn(payments,key)?go('pay',{tab:key}):show(key),!!api.go);
     const turn=sequence;
-    const ui={model,api,show,save,read,refresh,guard,message,cache,discardDraft,
+    const ui={model,api:api.go?{...api,go}:api,show,save,read,refresh,guard,message,cache,discardDraft,
       track:(...args)=>{if(turn===sequence)track(...args);}};
     const pages={overview,opening,ledger,debts,funds:fundPanel,day:daily};
-    content.replaceChildren(!model.opened && !['opening','overview'].includes(current)?start(ui):pages[current](ui,params));
+    content.replaceChildren(!model.opened && !['opening','overview'].includes(current)?beforeOpening(ui,current):pages[current](ui,params));
   }
   const pending=api.params?.key && model.review.some(r=>r.key===api.params.key);
   paint(pending?'debts':api.params?.tab,api.params);
@@ -149,6 +182,41 @@ export async function render(root,api) {
   return {leave,dispose(){sequence++;clearInterval(timer);window.removeEventListener('beforeunload',guardExit);}};
 }
 
+// Before the opening is posted, display only the count draft or source documents.
+// Unknown balances must not be interpreted as zero or available to spend.
+function beforeOpening({model:m,show,api},key) {
+  const draft=m.draft, balances=draft??m.suggested;
+  const intro={
+    ledger:'Sau khi chốt số dư đầu kỳ, bạn có thể ghi thu, chi, chuyển quỹ và tra từng chứng từ.',
+    debts:'Đối chiếu các khoản còn phải thu và phải trả tại thời điểm mở sổ. Mỗi khoản chỉ ghi một lần.',
+    funds:'Sau khi mở sổ, bạn có thể đặt mức dự phòng và chia phần lãi đã thu cho năm quỹ.',
+    day:'Cần có số dư đầu kỳ để so tiền cuối ngày với số tiền trên sổ. Bạn có thể kiểm tra hàng và đơn trước.'
+  };
+  const top=card(heading(tabs[key],el('span','fn-tag','Chưa mở sổ')),text(intro[key]),
+    row(primary(draft?'Tiếp tục kiểm kê đầu kỳ':'Bắt đầu kiểm kê',()=>show('opening'))));
+  if(key==='ledger')return stack(top,card(title(draft?'Số dư trong nháp kiểm kê':'Số dư cần kiểm kê'),
+    grid(metric('Tiền mặt',draft?.cash),metric('Ngân hàng',draft?.bank)),
+    text('Chưa ghi sổ. Đếm tiền thực có và xem số dư ngân hàng. Không nhập lại các khoản đã ghi ở đơn hàng.')));
+  if(key==='debts'){
+    const types={cod:'Hãng chưa chuyển COD',customerDebt:'Khách còn nợ',advances:'Khách đã cọc',
+      refunds:'Cần hoàn cho khách',supplierDebt:'Nợ nhà cung cấp'};
+    const groups=Object.entries(types).flatMap(([key,label])=>{
+      const rows=mapAmounts(balances[key]);
+      return rows.length?[box('fn-subcard',strong(label),...rows)]:[];
+    });
+    return stack(top,card(title(draft?'Các khoản trong nháp kiểm kê':'Gợi ý từ chứng từ đã lưu'),
+      ...groups,!groups.length&&text('Chưa có khoản nào trong danh sách. Bổ sung nợ cũ ở phần 2 của kiểm kê đầu kỳ.'),
+      ...m.suggested.review.map(r=>notice(r.message))));
+  }
+  if(key==='funds')return stack(top,card(title('Năm quỹ của shop'),
+    text('Nhập hàng · Vận hành · Marketing · Dự phòng · Cá nhân'),
+    text('Tiền hãng chưa chuyển và tiền khách còn nợ chưa được chia quỹ.')));
+  return stack(top,card(title('Chuẩn bị chốt ngày'),
+    text('Kiểm tra đơn đã giao, đợt COD và phí. Đếm tiền mặt rồi đối chiếu riêng từng tài khoản ngân hàng.'),
+    ...m.stock.missing.map(notice),
+    api.go&&row(button('Xem đơn hàng',()=>api.go('orders')),button('Kiểm tra kho',()=>api.go('stock')))));
+}
+
 function start({model:m,show,api}) {
   return stack(card(box('fn-intro',box('',el('span','fn-kicker','BẮT ĐẦU GHI SỔ'),title('Vốn đang ở đâu?'),
       text('Kiểm đếm tiền đang có, đối chiếu hàng trong kho và các khoản còn nợ. Có thể bắt đầu từ hôm nay dù chưa đủ lịch sử.')),
@@ -173,8 +241,7 @@ function overview(ui) {
     s.title=label+' · '+amount(v);bar.append(s);
   }
   const summary=box('fn-summary',box('fn-total',muted('Tiền thực có'),strong(amount(t.money)),
-    text('Tài sản ròng '+amount(t.netAssets)),text('Vốn gốc lịch sử '+amount(t.initialCapital)+' · Từ '+when(m.opening.asOf)),
-    button('Kiểm kê đầu kỳ',()=>show('opening'),'fn-sub')),
+    text('Tài sản ròng '+amount(t.netAssets)),text('Vốn gốc lịch sử '+amount(t.initialCapital)+' · Từ '+when(m.opening.asOf))),
     box('fn-share',total?bar:null,grid(...metrics.map(([label,v,cls])=>box('fn-key',
       row(el('i',cls),muted(label)),strong(amount(v)))))));
   const warning=[...m.missing,...m.review.map(r=>r.message)];
