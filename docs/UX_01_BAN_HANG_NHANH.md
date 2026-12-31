@@ -1,6 +1,6 @@
 # Tiem Sua Kid · Bán hàng nhanh
 
-**Đầu ca** · Mở **Tổng quan → Việc hôm nay**. Kiểm tra đúng shop và trạng thái máy in. Bấm vào số đơn để xử lý từng nhóm. Nếu thấy **Nghiệm thu** hoặc **Thực hành**, chỉ dùng dữ liệu giả.
+**Đầu ca** · Mở **Tổng quan → Việc hôm nay**. Kiểm tra đúng shop và trạng thái máy in. Chọn một trong 5 ô để xem tối đa 6 đơn gần nhất ngay bên dưới. Bấm **Xem tất cả** để mở danh sách đã lọc trong **Đơn hàng**. Nếu thấy **Nghiệm thu** hoặc **Thực hành**, chỉ dùng dữ liệu giả.
 
 ## 1. Nhận đơn
 
