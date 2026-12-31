@@ -1,12 +1,18 @@
 # Tiem Sua Kid · Bán hàng đa kênh và quản lý vốn
 
+## Hướng dẫn sử dụng cho shop
+
+[Sổ tay 15 trang có mục lục và ảnh minh họa](docs/HUONG_DAN_TIEM_SUA_KID.pdf) · [Bản HTML cho điện thoại và máy tính](docs/HUONG_DAN_TIEM_SUA_KID.html)
+
+Chủ shop mở **Cửa hàng** ngay dưới **Sản phẩm** để chỉnh nội dung hiển thị trên web. Nút **Xem cửa hàng** mở trang khách. Trong **Tài chính**, chọn **Đối soát COD** hoặc **Cần đối chiếu** ngay trên thanh tab. Bấm **Tổng quan** trên cùng thanh để xem lại số liệu chung. Nếu chưa mở sổ, mỗi tab giải thích việc cần chuẩn bị. Chuyển tab không tự chốt kiểm kê hoặc ghi tiền.
+
 ## Cho khách xem sản phẩm trước khi nhận đơn
 
 [Hướng dẫn đăng mẫu đầu tiên](docs/DANG_SAN_PHAM_DAU_TIEN.md) có ví dụ tạo nhiều size, chọn ảnh và kiểm tra sản phẩm trên trang khách.
 
 Khi website ở chế độ **Chỉ xem sản phẩm**, khách xem giá, lọc size, thích mẫu và chọn đồ vào giỏ. Giỏ không giữ hàng, không hỏi địa chỉ và không tạo đơn hay yêu cầu thanh toán. Nếu chưa có sản phẩm, trang hiện mẹo chọn đồ cho bé.
 
-Chủ shop vào **Sản phẩm → Thêm sản phẩm**, chọn ảnh, nhập tên, giá bán, giá vốn mỗi món và số lượng từng màu, size. Tích **Đăng lên web** rồi bấm **Lưu và đăng web**. Mã hàng được tạo tự động. Bỏ chọn để lưu nội bộ. Nếu cần sửa ảnh, mô tả, nhóm hàng, bảng size hoặc ẩn một số màu, vào **Cài đặt → Cửa hàng**.
+Chủ shop vào **Sản phẩm → Thêm sản phẩm**, chọn ảnh, nhập tên, giá bán, giá vốn mỗi món và số lượng từng màu, size. Tích **Đăng lên web** rồi bấm **Lưu và đăng web**. Mã hàng được tạo tự động. Bỏ chọn để lưu nội bộ. Nếu cần sửa ảnh, mô tả, nhóm hàng, bảng size hoặc ẩn một số màu, vào **Cửa hàng → Chọn mẫu để cập nhật**.
 
 Số lượng là hàng tốt thực tế tại shop. Với kho hoàn toàn mới, lần lưu đầu tiên bắt đầu quản lý tồn. Nếu kho chưa chốt và đã có hàng, đơn cần đối chiếu hoặc nháp kiểm kê, số lượng được thêm vào nháp đầu kỳ để chủ shop kiểm tra. Với kho đang hoạt động, hệ thống ghi lần đếm đầu cho từng mã mới. Thao tác này không tạo phiếu chi hay công nợ. Dùng **Nhập hàng** khi nhận thêm một lô hàng.
 
@@ -57,7 +63,7 @@ Các mục dưới ghi cách chạy của các mốc trước. Giữ nguyên phi
 
 Mở [Tổng quan trên 3012](http://127.0.0.1:3012/?phien=1798010252214354#report) và [Cửa hàng trên 3013](http://127.0.0.1:3013/shop/?trial=1798010252214354). Hai tab đọc cùng shop thực hành. Dữ liệu được lưu trong PostgreSQL local `da_banhang_phase3_test.shop_practice`. Đăng nhập quản lý chỉ có hiệu lực trên cổng quản lý. Chỉ dùng tên, địa chỉ và giao dịch giả.
 
-1. **Xem vốn.** Shop mẫu có 4.000.000đ tiền mặt, 5.880.000đ hàng và 240.000đ hãng chưa chuyển. Bấm một chỉ tiêu để xem các chứng từ. Tại **Thanh toán → Đối soát COD**, chọn DH000002, nhập gốc 240.000đ, phí 20.000đ và thực nhận 220.000đ. Đối chiếu trước khi ghi. Về **Tổng quan** kiểm tra lãi còn 100.000đ.
+1. **Xem vốn.** Shop mẫu có 4.000.000đ tiền mặt, 5.880.000đ hàng và 240.000đ hãng chưa chuyển. Bấm một chỉ tiêu để xem các chứng từ. Tại **Tài chính → Đối soát COD**, chọn DH000002, nhập gốc 240.000đ, phí 20.000đ và thực nhận 220.000đ. Đối chiếu trước khi ghi. Về **Tổng quan** kiểm tra lãi còn 100.000đ.
 2. **Thử bán.** Tại cửa hàng, chọn màu, size và đặt bằng liên hệ giả. Quay lại **Đơn hàng → Làm mới → Website**. Yêu cầu đang chờ, chưa giữ kho. Mở đơn, bấm **Kiểm tra và xác nhận**, kiểm tra số lượng rồi chốt. Có thể thử với nháp Zalo DH000003 hoặc vào **TikTok LIVE** để chốt từ bình luận mẫu. Xem lịch sử in, ghi cọc, tạo vận đơn, soạn và giao. Nút **Quản lý shop** đưa về bàn quản lý.
 3. **Thử lại độc lập.** Mở [kết quả sáu bước](http://127.0.0.1:3012/?phien=1798010251774200#demo) hoặc bấm **Thực hành → Thử một vòng vốn 10 triệu**. Đi lần lượt sáu bước và so hai dòng số ở mỗi ô. **Tạo shop mẫu đa kênh** tạo lại 8 mẫu và hai đơn thử. **Tạo shop trống** dành cho kiểm kê, tạo danh mục và nhập số tự chọn. Mỗi lần tạo có đường dẫn riêng, không xóa lần trước.
 4. **Mở sổ riêng.** Kiểm kê kho theo SKU trước. Vào **Tài chính → Kiểm kê đầu kỳ**, xác nhận số thật sự đã đếm trong bài, tiền ứng trước, COD, nợ và lịch sử góp rút. Lưu nháp, xem trước rồi chốt một lần. Mốc vốn gốc không tự cộng vào tiền mặt. Khai báo năm quỹ và tỷ lệ trong **Quỹ** nếu cần hạn mức nhập và rút.

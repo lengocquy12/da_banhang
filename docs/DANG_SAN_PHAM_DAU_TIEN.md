@@ -22,4 +22,6 @@ Tổng cộng **5 áo**. Hệ thống tạo một mã mẫu và hai mã hàng. M
 - **Kho đã có nháp, mẫu cũ hoặc đơn cần đối chiếu** nhưng chưa chốt đầu kỳ sẽ giữ số lượng mới trong nháp. Bấm **Kiểm tra đầu kỳ** và chỉ chốt sau khi đã kiểm tra đủ hàng, đơn và công nợ.
 - **Kho đang hoạt động** ghi số lượng của mẫu mới ngay khi lưu. Khi nhận lô hàng tiếp theo, dùng **Nhập hàng** để theo dõi nhà cung cấp, giá mua và công nợ.
 
-Muốn sửa ảnh, thêm mô tả, bảng size hay ẩn bớt màu đã đăng, mở [Cài đặt → Cửa hàng](https://admin.tiemsuakid.com/#web), chọn mẫu và bấm **Lưu cài đặt** sau khi sửa. Đăng sản phẩm không tự bật nhận đơn hay thanh toán.
+Muốn sửa ảnh, thêm mô tả, bảng size hay ẩn bớt màu đã đăng, mở [Cửa hàng](https://admin.tiemsuakid.com/#web) ngay dưới **Sản phẩm** trong menu. Chọn mẫu và bấm **Lưu cài đặt** sau khi sửa. Đăng sản phẩm không tự bật nhận đơn hay thanh toán.
+
+[Sổ tay sử dụng có hình minh họa](HUONG_DAN_TIEM_SUA_KID.pdf) · [Bản HTML cho điện thoại và máy tính](HUONG_DAN_TIEM_SUA_KID.html)
