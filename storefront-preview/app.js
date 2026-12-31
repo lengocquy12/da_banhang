@@ -43,9 +43,11 @@ const privateKey=online?privateLink(memory):null;
 let products=[];
 let loadError=false;
 try { products=await shop.readCatalog(); } catch { loadError=true; }
-const { name:brand='Mây Nhỏ',practice=false,acceptance=false,enabled=true,policy={} }=shop.info ?? {};
+const { name:brand='Mây Nhỏ',practice=false,acceptance=false,enabled=true,policy={},catalogOnly=false }=shop.info ?? {};
 const sample=!online || practice || acceptance;
 const {picture,example}=sample?await import('./art.js'):{};
+const showTips=catalogOnly && !products.length;
+const guidePicture=showTips?(await import('./illustrations.js')).picture:null;
 const local=location.protocol!=='https:';
 const policyLabels={contact:'Liên hệ shop',delivery:'Giao hàng',returns:'Đổi trả',privacy:'Sử dụng thông tin khách'};
 const conditions=Object.entries(policyLabels).filter(([key])=>policy[key]).map(([key,title])=>
@@ -53,7 +55,7 @@ const conditions=Object.entries(policyLabels).filter(([key])=>policy[key]).map((
 if (conditions) $('footer').insertAdjacentHTML('beforebegin',`<section class="wrap conditions" aria-label="Thông tin cửa hàng">${conditions}</section>`);
 const params=new URLSearchParams(location.search);
 const home=online ? shop.home : '/';
-const guest=online ? bindGuest(shop,openSheet,memory) : null;
+const guest=online && !catalogOnly && !loadError ? bindGuest(shop,openSheet,memory) : null;
 const art=(product,color)=>{
   if (!online) return picture(product.code,color);
   if (product?.image) return `<img class="web-photo" src="${esc(product.image)}" alt="">`;
@@ -68,6 +70,21 @@ $('.notice span').textContent=online ? (loadError?'Chưa kết nối được c�
 $('footer span').textContent=online
   ? (sample?'Hình minh họa · Không giao hàng thật':'Đặt hàng không cần tài khoản')
   : 'Mây Nhỏ · Hình vẽ và dữ liệu minh họa';
+if (catalogOnly) {
+  document.body.classList.add('browsing');
+  $('.notice span').textContent='Bạn có thể xem và chọn đồ · Shop chưa nhận đơn trên web';
+  $('footer span').textContent=brand+' · Đồ xinh cho bé';
+  if (location.hostname==='tiemsuakid.com') {
+    $('.brand img').src='/logo.png';
+    $('link[rel=icon]').href='/logo.png';
+    const follow=$('footer a');
+    follow.href='https://www.tiktok.com/@tiemnhasuaday';
+    follow.textContent='TikTok · @tiemnhasuaday';
+    follow.hidden=false;
+    follow.rel='noopener noreferrer';
+    follow.target='_blank';
+  }
+}
 if (!online) {
   $('footer a').hidden=false;
   $('footer a').href=shop.sampleCart;
@@ -79,7 +96,11 @@ for (const category of unique(products.map(p=>p.group))) {
   button.textContent=category;
   $('nav').append(button);
 }
-if (online && (!enabled || !products.length)) {
+if (showTips) {
+  $('.filters').hidden=$('nav').hidden=$('#search').hidden=$('#likes').hidden=true;
+  $('#explore').textContent='Xem gợi ý';
+  $('.hero p').textContent='Shop đang cập nhật các mẫu mới cho bé.';
+} else if (online && (!enabled && !catalogOnly || !products.length)) {
   $('.hero').hidden=true;
   $('.toolbar').hidden=true;
   $('#search').hidden=$('#likes').hidden=true;
@@ -89,13 +110,14 @@ const variantBySKU = sku => productBySKU(sku)?.variants.find(v => v.sku === sku)
 const liked = new Set();
 let favorites = false;
 let group = '';
-const saved=memory?.load('draft');
+const draftKey=catalogOnly?'selection':'draft';
+const saved=memory?.load(draftKey);
 let cart=saved?.cart ?? [];
 let issues = [];
 let source = saved?.source==='zalo'?'zalo':'web';
 let recipient=saved?.recipient ?? {name:'',phone:'',address:'',note:''};
-let pending=saved?.pending ?? null;
-const persist=()=>memory?.set('draft',cart.length || pending ? {cart,recipient,pending,source} : null);
+let pending=catalogOnly || loadError ? null : saved?.pending ?? null;
+const persist=()=>memory?.set(draftKey,cart.length || pending ? (catalogOnly?{cart,source}:{cart,recipient,pending,source}) : null);
 let busy = false;
 
 const query = $('#searchbar input');
@@ -147,7 +169,24 @@ function render() {
   $('#found').textContent = visible.length + ' sản phẩm';
   $('#likes').setAttribute('aria-pressed', favorites);
   $('#likes').classList.toggle('marked', liked.size > 0);
-  if (online && (loadError || !enabled || !products.length)) {
+  if (showTips) {
+    $('#heading').textContent='Mẹo chọn đồ cho bé';
+    const tips=[
+      ['A01','rose','Chọn đồ bộ','Trải phẳng chiếc áo bé đang mặc vừa. Đo ngang ngực từ nách này sang nách kia và đo dài áo từ vai đến gấu.'],
+      ['V01','butter','Chọn váy','Đo từ vai xuống vị trí muốn váy chạm tới. So với chiều dài váy trong bảng size của từng mẫu.'],
+      ['N01','sky','Chọn mũ','Dùng thước dây đo quanh đầu bé, ngang trán và phía trên tai. Giữ thước vừa chạm, không siết chặt.'],
+      ['A03','mint','Chọn quần','Đo ngang cạp và chiều dài ngoài của chiếc quần bé mặc thoải mái. Để cạp chun tự nhiên khi đo.']
+    ];
+    $('.grid').innerHTML=tips.map(([id,tone,title,copy])=>
+      `<button class="view guide" data-tip="${id}"><span class="photo ${tone}">${guidePicture(id)}</span>
+        <span class="line">${title}${icon('next')}</span></button>`).join('');
+    for (const button of document.querySelectorAll('[data-tip]')) button.onclick=()=>{
+      const [id,tone,title,copy]=tips.find(([key])=>key===button.dataset.tip);
+      openSheet(title,`<div class="body"><div class="feature ${tone}">${guidePicture(id)}</div><p>${copy}</p></div>`);
+    };
+    return;
+  }
+  if (online && (loadError || (!enabled && !catalogOnly) || !products.length)) {
     $('.grid').innerHTML=`<div class="empty"><img src="./cloud.svg" width="110" alt="">
       <h2>${loadError?'Chưa thể mở cửa hàng':!enabled?'Shop đang tạm nghỉ':'Sắp có đồ xinh cho bé'}</h2>
       <p>${loadError?'Kiểm tra kết nối rồi thử lại.':'Bạn quay lại sau nhé.'}</p>
@@ -331,7 +370,7 @@ function detail(product, editing) {
 }
 
 let quote=null;
-const summary = amount => quote?`<div class="line"><b>Tổng tiền hàng</b><strong data-total>${money(amount)}</strong></div>
+const summary = amount => catalogOnly?`<div class="line"><b>Tạm tính</b><strong data-total>${money(amount)}</strong></div>`:quote?`<div class="line"><b>Tổng tiền hàng</b><strong data-total>${money(amount)}</strong></div>
   ${quote.ready?`<div class="line"><span>${quote.cod?'Cọc bây giờ':'Thanh toán ngay'}</span><b>${money(quote.target)}</b></div>
   <div class="line"><span>Khi nhận hàng</span><b>${money(quote.cod)}</b></div>`:'<p class="alert">Shop đang tạm dừng nhận cọc.</p>'}`:`${online?'<div class="line"><small>Tiền hàng</small><b>'+money(amount)+'</b></div><div class="line"><small>Phí giao hàng</small><small>Chưa gồm, shop báo sau</small></div>':''}
   <div class="line total">${online?'Còn phải trả':'Tổng tiền'}<strong data-total>${money(amount)}</strong></div>`;
@@ -390,7 +429,7 @@ function showCart() {
   if (!cart.length) {
     source = 'web';
     openSheet('Giỏ hàng', `<div class="empty body"><img src="./cloud.svg" width="90" alt="">
-      <h3>Giỏ hàng đang trống</h3><button id="shop" class="primary">Chọn đồ cho bé</button>
+      <h3>Giỏ hàng đang trống</h3><button id="shop" class="primary">${showTips?'Xem gợi ý':'Chọn đồ cho bé'}</button>
       ${online?'':'<a href="'+shop.sampleCart+'">Thử giỏ từ Zalo</a>'}</div>`);
     $('#shop').onclick = () => { dialog.close(); scrollToList(); };
     return;
@@ -413,7 +452,8 @@ function showCart() {
       </div>
     </div>
     <div class="bottom">${summary(cartSum())}
-      <button class="primary" id="proceed"${disabled(issues.length || cartError)}>Tiếp tục đặt hàng ${icon('next')}</button>
+      ${catalogOnly?'<p>Shop chưa nhận đơn trên web. Giỏ chỉ lưu lựa chọn trong tab này và không giữ hàng.</p>':
+        `<button class="primary" id="proceed"${disabled(issues.length || cartError)}>Tiếp tục đặt hàng ${icon('next')}</button>`}
     </div>`);
   if ($('#retry-cart')) $('#retry-cart').onclick=()=>refreshCart();
   $('#continue').onclick = () => dialog.close();
@@ -442,11 +482,12 @@ function showCart() {
       refreshCart();
     };
   }
-  $('#proceed').onclick = ()=>refreshCart(true);
+  if (!catalogOnly) $('#proceed').onclick = ()=>refreshCart(true);
 }
 $('#cart').onclick = ()=>pending?checkout():refreshCart();
 
 function checkout(notice='') {
+  if (catalogOnly || loadError) return;
   if(pending?.quote)quote=pending.quote;
   const cta=quote?(!quote.ready?'Tạm dừng nhận đơn':(quote.cod?'Đặt hàng và cọc ':'Đặt hàng và thanh toán ')+money(quote.target)):
     online?'Gửi đơn cho shop':'Đặt đơn thử';

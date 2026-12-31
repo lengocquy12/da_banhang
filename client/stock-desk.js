@@ -112,6 +112,10 @@ function inventory(api) {
   });
   const plus = action('+ Thêm SKU',() => api.go('sku'));
   plus.id = 'stock-new-sku';
+  if(api.desk){
+    plus.classList.remove('accent');
+    plus.textContent='Thêm SKU thủ công';
+  }
   body.append(card(heading('Tồn theo biến thể',counter,plus),bar,table));
 }
 
@@ -370,6 +374,8 @@ export function stockDesk({read,write,history,check,preview},host,desk) {
   close.setAttribute('aria-label','Đóng kho hàng');
   const top = box('st-head',back,heading,status,reload,close);
   if(host){heading.remove();close.remove();}
+  const addProduct=desk && action('Thêm sản phẩm',()=>desk.go('product'));
+  if(addProduct)addProduct.id='stock-add-product';
   const nav = node('nav','','st-nav');
   nav.setAttribute('aria-label','Quản lý kho');
   for (const [key,label] of pages) {
@@ -467,6 +473,7 @@ export function stockDesk({read,write,history,check,preview},host,desk) {
     back.hidden = !resume && trail.length < 2;
     back.textContent = resume ? '‹ Sửa' : '‹ Trở về';
     nav.hidden = !!resume || !view || !pages.has(view.name);
+    if(addProduct)addProduct.hidden=nav.hidden;
     for (const el of nav.children) {
       el.hidden=el.dataset.page==='opening' && data?.enabled && view?.name!=='opening';
       if (view?.name === el.dataset.page) el.setAttribute('aria-current','page');
@@ -520,6 +527,20 @@ export function stockDesk({read,write,history,check,preview},host,desk) {
     status.className = 'st-chip '+(data.enabled ? 'positive' : 'warning');
     displayNav();
     const owner = session;
+    if(addProduct){
+      const first=view.name==='opening' && !data.enabled && !data.version && !data.opening &&
+        !data.orders.length && !data.catalog.length && !view.manual && !desk.params.tab && !draft;
+      if(first){
+        const logo=node('img');
+        logo.src='/desk/logo.svg';
+        logo.alt='';
+        body.append(box('st-card ds-first-product',logo,title('Thêm sản phẩm đầu tiên'),
+          hint('Chọn ảnh, nhập giá và số lượng từng màu, size. Mã hàng được tạo tự động.'),
+          addProduct,link('Mở kiểm kê đầu kỳ',()=>{view.manual=true;draw();})));
+        return;
+      }
+      top.append(addProduct);
+    }
     renderPage({
       body,actions,view,data,draft,desk,go,history,check,save,command,review,alert:tell,refresh:changed,
       selectVariant(sku) {

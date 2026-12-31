@@ -1,5 +1,17 @@
 # Tiem Sua Kid · Bán hàng đa kênh và quản lý vốn
 
+## Cho khách xem sản phẩm trước khi nhận đơn
+
+[Hướng dẫn đăng mẫu đầu tiên](docs/DANG_SAN_PHAM_DAU_TIEN.md) có ví dụ tạo nhiều size, chọn ảnh và kiểm tra sản phẩm trên trang khách.
+
+Khi website ở chế độ **Chỉ xem sản phẩm**, khách xem giá, lọc size, thích mẫu và chọn đồ vào giỏ. Giỏ không giữ hàng, không hỏi địa chỉ và không tạo đơn hay yêu cầu thanh toán. Nếu chưa có sản phẩm, trang hiện mẹo chọn đồ cho bé.
+
+Chủ shop vào **Sản phẩm → Thêm sản phẩm**, chọn ảnh, nhập tên, giá bán, giá vốn mỗi món và số lượng từng màu, size. Tích **Đăng lên web** rồi bấm **Lưu và đăng web**. Mã hàng được tạo tự động. Bỏ chọn để lưu nội bộ. Nếu cần sửa ảnh, mô tả, nhóm hàng, bảng size hoặc ẩn một số màu, vào **Cài đặt → Cửa hàng**.
+
+Số lượng là hàng tốt thực tế tại shop. Với kho hoàn toàn mới, lần lưu đầu tiên bắt đầu quản lý tồn. Nếu kho chưa chốt và đã có hàng, đơn cần đối chiếu hoặc nháp kiểm kê, số lượng được thêm vào nháp đầu kỳ để chủ shop kiểm tra. Với kho đang hoạt động, hệ thống ghi lần đếm đầu cho từng mã mới. Thao tác này không tạo phiếu chi hay công nợ. Dùng **Nhập hàng** khi nhận thêm một lô hàng.
+
+Trên VPS, chế độ này dùng `SHOP_WEB_ENABLED=1`, `SHOP_CATALOG_ONLY=1`, `PAYOS_ENABLED=0` và `PAYOS_RECONCILE=0`. [Cấu hình Caddy dành cho trang chỉ xem](deploy/catalog-only.Caddyfile) chỉ chuyển các tệp giao diện, danh mục và yêu cầu kiểm tra giỏ đến cổng khách. Khi muốn nhận đơn, cần kiểm tra chính sách, tồn kho, luồng thu tiền và cấu hình HTTPS trước khi chuyển chế độ.
+
 ## UX-01 · Bản nghiệm thu tại máy
 
 **Tra cọc payOS** · Khi cùng một mã có nhiều giao dịch, chủ shop đối chiếu từng khoản với sao kê ngay tại đơn. Giao dịch đã ghi tay có thể nối lại biên nhận. Không nhập thêm khoản tổng. [Hướng dẫn nhận tiền](docs/GD4_TIEN.md#nhận-tiền) · [Kiểm thử nhiều giao dịch](docs/PAYOS_NHIEU_KHOAN_KIEM_THU.md)

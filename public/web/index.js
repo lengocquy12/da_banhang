@@ -49,7 +49,7 @@ function message(target,text,error=false) {
   target.textContent=text;
 }
 
-async function imageFile(file) {
+export async function imageFile(file) {
   if (!['image/jpeg','image/png','image/webp'].includes(file.type) || file.size>24*1024*1024)
     throw new Error('Chọn ảnh JPG, PNG hoặc WebP tối đa 24 MB.');
   const bitmap=await createImageBitmap(file);
@@ -78,11 +78,11 @@ function settings(root,api,model,update) {
       <fieldset class="web-card web-stack">
         <h3>Thông tin cửa hàng</h3>
         <label>Tên hiển thị<input name="name" maxlength="72" required value="${esc(model.name)}"></label>
-        <label class="web-switch"><input name="enabled" type="checkbox" ${model.enabled?'checked':''}> Nhận đơn trên web</label>
-        <p>Khi tắt, khách vẫn tra được đơn đã gửi. Nhân viên vẫn có thể nhập đơn Zalo.</p>
-        <details class="web-policy" ${model.needsPolicy?'open':''}>
+        <label class="web-switch"><input name="enabled" type="checkbox" ${model.enabled?'checked':''} ${model.catalogOnly?'disabled':''}> Nhận đơn trên web</label>
+        <p>${model.catalogOnly?'Khách chỉ xem và chọn hàng. Tích các SKU muốn hiện công khai rồi bấm Lưu cài đặt. Bỏ tích để ẩn.':'Khi tắt, khách vẫn tra được đơn đã gửi. Nhân viên vẫn có thể nhập đơn Zalo.'}</p>
+        <details class="web-policy" ${model.needsPolicy&&!model.catalogOnly?'open':''}>
           <summary>Liên hệ và chính sách bán hàng</summary>
-          <p>Khách xem nội dung này tại cửa hàng và khi nhập địa chỉ. Cần điền đủ trước khi mở bán qua Internet.</p>
+          <p>${model.catalogOnly?'Chính sách được lưu riêng đến khi chuyển sang nhận đơn.':'Khách xem nội dung này tại cửa hàng và khi nhập địa chỉ. Cần điền đủ trước khi mở bán qua Internet.'}</p>
           ${Object.entries(policy).map(([key,name])=>`<label>${name}<textarea name="policy-${key}" rows="2" maxlength="1000">${esc(model.policy?.[key])}</textarea></label>`).join('')}
         </details>
         <details class="web-policy"><summary>Khi khách không mở được trang</summary><p>${guidance}</p></details>
@@ -127,7 +127,7 @@ function settings(root,api,model,update) {
   function select() {
     current=products[Number(fields.product.value)];
     message(note,'');
-    productLink.disabled=api.webEnabled===false || !current || !model.enabled || !current.variants.some(v=>v.active && v.enabled);
+    productLink.disabled=api.webEnabled===false || !current || !(model.enabled || model.catalogOnly) || !current.variants.some(v=>v.active && v.enabled);
     if (!current) {
       content.innerHTML='<h3>Chưa có sản phẩm</h3><p>Thêm mẫu trong Danh mục, nhập kho và mở bán SKU trước khi gửi giỏ cho khách.</p>';
       return;
@@ -236,7 +236,7 @@ function settings(root,api,model,update) {
           const {price,enabled,min,max}=saved.variants[i];
           Object.assign(v,{enabled,min,max,webPrice:price,price:price??v.basePrice});
         });
-        productLink.disabled=api.webEnabled===false || !model.enabled || !p.variants.some(v=>v.active && v.enabled);
+        productLink.disabled=api.webEnabled===false || !(model.enabled || model.catalogOnly) || !p.variants.some(v=>v.active && v.enabled);
       }
       update();
       message(note,'Đã lưu cài đặt. Tải lại trang khách để xem thay đổi.');
@@ -254,7 +254,7 @@ const fold=s=>s.normalize('NFD').replace(/\p{M}/gu,'').replace(/đ/gi,'d').toLow
 function zalo(root,api,model,policy) {
   const save=writer(api,'zalo');
   const list=()=>model.products.flatMap(p=>p.variants.filter(v=>v.active!==false).map(v=>({...v,name:p.name,
-    published:api.webEnabled!==false && (v.published ?? (model.enabled && v.enabled)),code:p.code})));
+    published:api.webEnabled!==false && (v.published ?? ((model.enabled || model.catalogOnly) && v.enabled)),code:p.code})));
   let variants=list();
   const items=new Map();
   let busy=false;
@@ -488,7 +488,7 @@ export async function render(root,api) {
   const update=()=>{
     $(container,'h2').textContent=model.name;
     $(container,'header p').textContent=api.webEnabled===false?'Cổng khách đang tắt. Vẫn nhập đơn từ Zalo được.':
-      (model.enabled?'Đang nhận đơn web':'Đang tạm dừng web')+
+      (model.catalogOnly?'Chỉ xem sản phẩm · Chưa nhận đơn':model.enabled?'Đang nhận đơn web':'Đang tạm dừng web')+
       (local(api)?' · Chỉ mở trên máy này':' · '+new URL(api.shopUrl).host+' · Thử qua 4G trước khi chia sẻ');
   };
   let refreshOrderForm;

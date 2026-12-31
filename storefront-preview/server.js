@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 const types = {
   'index.html': 'text/html', 'style.css': 'text/css',
   'guest.js': 'text/javascript', 'api.js': 'text/javascript', 'app.js': 'text/javascript', 'art.js': 'text/javascript',
-  'sky.svg': 'image/svg+xml', 'cloud.svg': 'image/svg+xml'
+  'sky.svg': 'image/svg+xml', 'cloud.svg': 'image/svg+xml', 'illustrations.js':'text/javascript'
 };
 
 export function createPreview() {

@@ -8,7 +8,7 @@ const tools=['stock','printer','manage'];
 let activeTool,currentHash;
 const page=new URL(location.href);
 let room=page.searchParams.get('phien')||'101';
-const labels={report:'Báo cáo',orders:'Đơn hàng',order:'Chi tiết đơn',stock:'Sản phẩm',finance:'Tài chính',
+const labels={report:'Báo cáo',orders:'Đơn hàng',order:'Chi tiết đơn',stock:'Sản phẩm',product:'Thêm sản phẩm',finance:'Tài chính',
   pay:'Thanh toán',live:'TikTok LIVE',web:'Cửa hàng',zalo:'Tạo đơn Zalo',printer:'Máy in bill',demo:'Thực hành',manage:'Quản lý đơn',
   shift:'Tổng quan',sales:'Bán hàng',settings:'Cài đặt',policy:'Cọc và thanh toán',accounts:'Tài khoản',operations:'Vận hành'};
 let token=localStorage.getItem('shop.device');
@@ -120,7 +120,7 @@ async function display() {
   const params=Object.fromEntries(new URLSearchParams(args));
   for(const k of ['id','orderId','number','step'])if(params[k])params[k]=Number(params[k]);
   const choices=['shift','sales','orders','order','web','zalo','manual'];
-  if(session.role==='owner')choices.push('report','finance','pay','settings','policy',...tools);
+  if(session.role==='owner')choices.push('report','finance','pay','settings','policy','product',...tools);
   if(!session.practice) {
     choices.push('accounts','settings');
     if(session.role==='owner')choices.push('operations');
@@ -133,7 +133,7 @@ async function display() {
   if(view==='order')params.id??=params.orderId;
   if(view==='pay')params.orderId??=params.id;
   const selected=({order:'orders',manage:'orders',web:'settings',policy:'settings',printer:'settings',operations:'settings',
-    accounts:'settings',report:'shift',pay:'finance',demo:'settings'})[view]||view;
+    accounts:'settings',report:'shift',pay:'finance',demo:'settings',product:'stock'})[view]||view;
   document.querySelectorAll('#menu button').forEach(el=>{
     el.classList.toggle('active',el.dataset.view===selected);
     if(el.dataset.view===selected)el.setAttribute('aria-current','page');
@@ -148,6 +148,11 @@ async function display() {
   window.scrollTo(0,0);
   const api={...session,go,money,call,params,view,refresh:display,account:(op,data)=>post('accounts',{op,data})};
   try {
+    if(view==='product'){
+      const {mount}=await import('./product.js');
+      if(root.isConnected)activeTool=mount(root,api);
+      return;
+    }
     if(tools.includes(view)){
       const {mount}=await import('./tools.js');
       const order=view==='manage'?await call('orders','detail',params):null;

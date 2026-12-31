@@ -58,3 +58,98 @@
   .ds-page #manage-actions { max-height: 32dvh; overflow: auto }
   .ds-page #manage-actions .footer-balance { flex: 1 1 100% }
 }
+
+/* Tạo sản phẩm từ trang quản lý, tách khỏi hộp thoại kho của LIVE. */
+.ds-page #stock-desk .ds-first-product {
+  display: grid; justify-items: center; text-align: center; gap: 12px;
+  padding: clamp(30px,8vh,84px) 18px; border-color: var(--line);
+}
+.ds-first-product img { width: 56px; height: 56px; margin-bottom: 6px }
+.ds-page #stock-desk .ds-first-product h3 { font-size: 21px; color: var(--ink); letter-spacing: -.5px }
+.ds-page #stock-desk .ds-first-product p { max-width: 360px; color: var(--sub); font-size: 14px }
+.ds-page #stock-desk #stock-add-product { gap: 9px; min-height: 42px }
+.ds-page #stock-desk #stock-add-product::before { content: ""; width: 14px; height: 14px;
+  background: linear-gradient(white,white) center/100% 2px no-repeat,linear-gradient(white,white) center/2px 100% no-repeat }
+.ds-page #stock-desk .ds-first-product #stock-add-product { margin-top: 10px; padding: 12px 22px; font-size: 15px }
+.pd-form,.pd-saved { max-width: 920px; margin-inline: auto }
+.pd-form { padding: clamp(18px,2.3vw,32px) }
+.pd-form fieldset { min-width: 0; margin: 0; padding: 0; border: 0 }
+.pd-main,.pd-fields,.pd-prices,.pd-variant,.pd-form [data-rows] { display: grid; min-width: 0; gap: 16px }
+.pd-main { grid-template-columns: 185px minmax(0,1fr); align-items: center; gap: 28px }
+.pd-photo { min-width: 0 }
+.pd-photo [data-pick] {
+  display: grid; place-items: center; width: 100%; height: 184px; border-radius: 14px;
+  background: #f2faf8; color: var(--sea); padding: 0; border: 1.5px dashed #81b6ac; overflow: hidden;
+}
+.pd-photo [data-pick]:hover { background: #e5f6f0; border-color: var(--sea) }
+.pd-photo [data-pick]:has(img:not([hidden])) { border: 1px solid var(--line); background: #f5f8f8 }
+.pd-photo [data-pick] span { display: grid; gap: 5px; justify-items: center }
+.pd-photo img { width: 100%; height: 100%; min-height: 0; object-fit: contain }
+.pd-photo-actions { display: flex; justify-content: center; gap: 8px; margin-top: 4px }
+.pd-photo-actions button,.pd-form [data-add] { color: var(--sea); font-weight: 600; min-height: 38px }
+.pd-photo-actions [data-clear] { color: #a12542 }
+.pd-prices { grid-template-columns: repeat(2,minmax(0,1fr)) }
+.pd-form label { min-width: 0; display: grid; gap: 6px; font-weight: 600 }
+.pd-form small { display: block; color: var(--sub); font-size: 13px; font-weight: 400; line-height: 1.5 }
+.pd-form .pd-image-error { color: #a12542; text-align: center }
+.pd-form input:not([type=checkbox]) {
+  border-radius: 9px; font-size: 16px; font-weight: 400; color: var(--ink);
+  min-width: 0; width: 100%; min-height: 44px; padding: 9px 12px; border: 1px solid #c6d7da;
+}
+.pd-form input::placeholder { color: #798b91 }
+.pd-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: space-between }
+.pd-stock { padding-block: 20px; border-top: 1px solid var(--line); margin-top: 22px }
+.pd-stock h2 { font-size: 17px }
+.pd-stock output { font-size: 13px; font-weight: 650; color: #096655; background: #e4f5ef; border-radius: 8px; padding: 4px 10px }
+.pd-form [data-rows] { margin-top: 12px; gap: 10px }
+.pd-variant { grid-template-columns: 1.3fr 1fr 1fr; align-items: end }
+.pd-variant:has(button:not([hidden])) { grid-template-columns: 1.3fr 1fr 1fr 40px }
+.pd-variant button { width: 100%; height: 44px; font-size: 24px; color: var(--sub); padding: 0; border-radius: 9px }
+.pd-variant button:hover { background: #fff1ed; color: #a12542 }
+.pd-form [data-add] { display: inline-flex; align-items: center; gap: 5px; padding: 0; margin-block: 5px }
+.pd-form [data-add] svg { width: 17px; height: 17px }
+.pd-form [data-add]:hover,.pd-photo-actions button:hover { text-decoration: underline }
+.pd-form .pd-publish { display: flex; align-items: center; gap: 12px; padding: 10px 14px; flex: 1;
+  background: #f4f8f8; border: 1px solid var(--line); border-radius: 12px; cursor: pointer }
+.pd-publish:has(:checked) { background: #eefaf5; border-color: #8fcabb }
+.pd-publish input { width: 21px; height: 21px; margin: 0; flex: none; accent-color: var(--sea) }
+.pd-publish strong { font-size: 15px }
+.pd-form .ds-error { margin: 0; flex-basis: 100% }
+.pd-form footer {
+  position: sticky; bottom: 0; padding-block: 12px max(12px,env(safe-area-inset-bottom));
+  background: white; justify-content: flex-end; border-top: 1px solid var(--line);
+}
+.pd-form { padding-bottom: 6px }
+.pd-form footer .ds-btn { min-height: 46px }
+.pd-form footer .ds-primary { min-width: 168px }
+.pd-saved { text-align: center; padding-block: 52px }
+.pd-saved h2 { overflow-wrap: anywhere }
+.pd-check { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%;
+  margin: 0 auto 16px; color: var(--sea); background: #ddf5eb }
+.pd-check svg { width: 29px; height: 29px }
+.pd-saved .pd-row { justify-content: center; margin-top: 22px }
+@media(max-width:720px){
+  .ds-page #stock-desk .st-head:has(#stock-add-product:not([hidden])) #stock-status { display:none }
+  .ds-page #stock-desk .st-head #stock-add-product { order:-1 }
+  .pd-form { padding: 16px 16px 3px }
+  .pd-main { grid-template-columns: minmax(0,1fr); gap: 12px }
+  .pd-photo [data-pick] { height: 106px }
+  .pd-photo [data-pick] span { display: grid; grid-template-columns: auto auto; align-items: center; gap: 0 12px; justify-items: start }
+  .pd-photo [data-pick] svg { grid-row: span 2 }
+  .pd-photo:has(img:not([hidden])) { display: grid; grid-template-columns: 100px 1fr; align-items: center; gap: 8px }
+  .pd-photo:has(img:not([hidden])) [data-pick] { height: 94px }
+  .pd-photo .pd-image-error { grid-column: 1/-1 }
+  .pd-fields,.pd-prices { gap: 10px }
+  .pd-stock { margin-top: 14px; padding-block: 14px }
+  .pd-form [data-rows] { margin-top: 8px }
+  .pd-form .pd-variant { gap: 7px; grid-template-columns: 1.2fr 1fr 1.1fr }
+  .pd-form .pd-variant:has(button:not([hidden])) { grid-template-columns: 1.2fr 1fr 1.1fr 32px }
+  .pd-form label { font-size: 13px; gap: 4px }
+  .pd-form input:not([type=checkbox]) { padding-inline: 8px }
+  .pd-form small { font-size: 12.5px }
+  .pd-form .pd-publish { padding: 10px; gap: 10px; flex-basis: 100% }
+  .pd-form .pd-publish small { display: none }
+  .pd-form footer .ds-btn { padding: 10px; min-width: 0 }
+  .pd-form footer .ds-primary { flex: 1 }
+  .pd-saved .ds-btn { width: 100% }
+}
